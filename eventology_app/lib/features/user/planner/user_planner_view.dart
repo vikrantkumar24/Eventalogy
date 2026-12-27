@@ -254,6 +254,33 @@ class _UserPlannerViewState extends State<UserPlannerView> {
 
   // ─── Validation & Navigation ──────────────────────────────────────────────
 
+  double? _parseCustomBudgetInr(String raw) {
+    final cleaned = raw
+        .toLowerCase()
+        .replaceAll('₹', '')
+        .replaceAll(',', '')
+        .replaceAll(RegExp(r'\s+'), '');
+    final match = RegExp(
+      r'^(\d+(?:\.\d+)?)(k|lakh|lakhs|lac|lacs|l|cr|crore|crores)?$',
+    ).firstMatch(cleaned);
+    if (match == null) return null;
+    final base = double.tryParse(match.group(1)!);
+    if (base == null) return null;
+    final unit = match.group(2) ?? '';
+    if (unit == 'k') return base * 1000;
+    if (unit == 'l' ||
+        unit == 'lakh' ||
+        unit == 'lakhs' ||
+        unit == 'lac' ||
+        unit == 'lacs') {
+      return base * 100000;
+    }
+    if (unit == 'cr' || unit == 'crore' || unit == 'crores') {
+      return base * 10000000;
+    }
+    return base;
+  }
+
   bool _validateStep(int index) {
     if (index == 0) {
       if (_selectedEventTypeOption.trim().isEmpty) {
@@ -333,17 +360,16 @@ class _UserPlannerViewState extends State<UserPlannerView> {
         return false;
       }
       if (custom.isNotEmpty) {
-        final cleaned = custom.replaceAll(RegExp(r'[₹,\s]'), '');
-        final amount = int.tryParse(cleaned);
+        final amount = _parseCustomBudgetInr(custom);
         if (amount == null || amount <= 0) {
           setState(
             () => _step4Error =
-                'Enter a valid positive budget amount (numbers only).',
+                'Enter a valid positive budget (e.g. 1800000 or 18 Lakhs).',
           );
           return false;
         }
         if (amount > 1000000000) {
-          setState(() => _step4Error = 'Enter a budget up to ₹100 Crore.');
+          setState(() => _step4Error = 'Enter a budget up to 100 Crore.');
           return false;
         }
       }
