@@ -360,7 +360,7 @@ export function buildPlanCritique(
     const first = plan.validation.issues.find((i) => i.severity === "error");
     if (first) improvements.push(`Fix geometry issue: ${first.message}`);
   }
-  if (unpriced > 0) improvements.push(`Add verified prices for ${unpriced} unpriced BOM line(s) in Admin → Equipment & Kits.`);
+  if (unpriced > 0) improvements.push(`Request or confirm prices for ${unpriced} unpriced BOM line(s) before locking the budget.`);
   if (plan.exits.some((e) => e.source === "assumed")) improvements.push("Confirm real venue exit positions and widths.");
   if (!plot.stagePresent) improvements.push("Add a stage if the programme needs a focal stage/presenter area.");
   if (plan.assumptions.length > 3) improvements.push("Replace key assumptions with verified venue/equipment data.");
