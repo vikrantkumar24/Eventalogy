@@ -54,12 +54,12 @@ const BudgetOutputSchema = z.object({
       electricalSpec: ElectricalSpecSchema.optional(),
       riggingSpec: RiggingSpecSchema.optional(),
     })),
-    withinBudget: z.boolean().optional(),
-    overageAmount: z.number().optional(),
-    notes: z.string().optional(),
+    withinBudget: z.boolean().nullish(),
+    overageAmount: z.number().nullish(),
+    notes: z.string().nullish(),
   }),
   budgetSufficient: z.boolean(),
-  alternativeOption: z.string().optional(),
+  alternativeOption: z.string().nullish(),
 });
 
 /**
