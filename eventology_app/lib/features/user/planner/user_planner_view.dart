@@ -620,8 +620,15 @@ class _UserPlannerViewState extends State<UserPlannerView> {
               actions: [
                 TextButton(
                   onPressed: () => context.push('/ai-chat'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   child: const Text(
                     'Stud',
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       color: AppColors.primary,
                       fontSize: 13,
@@ -1924,6 +1931,105 @@ class _UserPlannerViewState extends State<UserPlannerView> {
     required ValueChanged<String?> onChanged,
     String hint = 'Select',
   }) {
+    final selectedValue = value != null && items.contains(value) ? value : null;
+    Future<void> openPicker() async {
+      if (items.isEmpty) return;
+      final screenHeight = MediaQuery.of(context).size.height;
+      final panelHeight = (items.length * 36.0 + 120)
+          .clamp(120.0, screenHeight - 80)
+          .toDouble();
+      final picked = await showDialog<String>(
+        context: context,
+        builder: (dialogCtx) => Dialog(
+          backgroundColor: AppColors.surface,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 60,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: SizedBox(
+            width: 360,
+            height: panelHeight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: AppColors.textSecondary,
+                          size: 19,
+                        ),
+                        tooltip: 'Close',
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.glassBorder),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: items.map((item) {
+                        final selected = item == selectedValue;
+                        return InkWell(
+                          onTap: () => Navigator.of(dialogCtx).pop(item),
+                          child: Container(
+                            height: 36,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (selected)
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    color: AppColors.primary,
+                                    size: 17,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (picked != null) onChanged(picked);
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
@@ -1943,39 +2049,38 @@ class _UserPlannerViewState extends State<UserPlannerView> {
             ),
           ),
           const SizedBox(height: 2),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
               key: dropdownKey,
-              value: value,
-              hint: Text(
-                hint,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13.5,
+              onTap: items.isEmpty ? null : openPicker,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        selectedValue ?? hint,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: selectedValue == null
+                              ? AppColors.textSecondary
+                              : AppColors.textPrimary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textSecondary,
+                      size: 18,
+                    ),
+                  ],
                 ),
               ),
-              isExpanded: true,
-              isDense: true,
-              dropdownColor: AppColors.surfaceLighter,
-              icon: const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: AppColors.textSecondary,
-                size: 18,
-              ),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-              ),
-              items: items
-                  .map(
-                    (e) => DropdownMenuItem<String>(
-                      value: e,
-                      child: Text(e, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
-                  .toList(),
-              onChanged: items.isEmpty ? null : onChanged,
             ),
           ),
         ],

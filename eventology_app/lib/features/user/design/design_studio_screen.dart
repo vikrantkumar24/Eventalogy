@@ -76,6 +76,8 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
   bool _snapToGrid = true;
   bool _show3d = false;
   Map<String, dynamic>? _planDetails;
+  bool _planDetailsFailed = false;
+  bool _deleting = false;
   Map<String, dynamic>? _aiReview;
   bool _aiReviewLoading = false;
   bool _syncBusy = false;
@@ -166,6 +168,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         _transformBackup = null;
         _loading = false;
       });
+      if (current != null && current.designId.isNotEmpty) {
+        await _refreshPlanDetails(current.designId);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -190,6 +195,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
   }) async {
     final result = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
@@ -256,16 +262,26 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         _history = entries;
         if (entries.isNotEmpty) _currentEntryId = entries.first.entryId;
       });
-      await _refreshPlanDetails(designId);
-    } catch (_) {}
+    } catch (_) {
+      // History is optional; still load plan details below.
+    }
+    await _refreshPlanDetails(designId);
   }
 
   Future<void> _refreshPlanDetails(String designId) async {
+    if (!mounted || _current?.designId != designId) return;
+    setState(() => _planDetailsFailed = false);
     try {
       final details = await _api.planDetails(designId);
       if (!mounted || _current?.designId != designId) return;
-      setState(() => _planDetails = details);
-    } catch (_) {}
+      setState(() {
+        _planDetails = details;
+        _planDetailsFailed = false;
+      });
+    } catch (_) {
+      if (!mounted || _current?.designId != designId) return;
+      setState(() => _planDetailsFailed = true);
+    }
   }
 
   Future<void> _sendFeedback(String decision) async {
@@ -382,6 +398,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       _selectedEventId = design.eventId ?? '';
       _selectedWorkflowId = design.workflowId ?? '';
       _planDetails = null;
+      _planDetailsFailed = false;
       _aiReview = null;
       _show3d = false;
     });
@@ -415,6 +432,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       _selectedEventId = '';
       _selectedWorkflowId = '';
       _planDetails = null;
+      _planDetailsFailed = false;
       _aiReview = null;
       _show3d = false;
     });
@@ -770,21 +788,28 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
           notes: _titleCtrl.text.trim(),
         );
         if (!mounted) return;
-        AnalyticsService.instance.track('room_estimate_draft',
-            page: '/design-studio',
-            properties: {
-              'photos': photoRefs.length,
-              'shape': _roomShape,
-              'areaM2': draft['areaM2'] ?? 0,
-            });
+        AnalyticsService.instance.track(
+          'room_estimate_draft',
+          page: '/design-studio',
+          properties: {
+            'photos': photoRefs.length,
+            'shape': _roomShape,
+            'areaM2': draft['areaM2'] ?? 0,
+          },
+        );
         final confirmed = await _confirmRoomDraft(draft);
         if (confirmed != true) return;
-        AnalyticsService.instance.track('room_estimate_confirmed',
-            page: '/design-studio',
-            properties: {'photos': photoRefs.length, 'shape': _roomShape});
+        AnalyticsService.instance.track(
+          'room_estimate_confirmed',
+          page: '/design-studio',
+          properties: {'photos': photoRefs.length, 'shape': _roomShape},
+        );
       } catch (e) {
         _showMessage(
-          e.toString().replaceFirst('Exception: ', '').replaceFirst('DesignApiException: ', ''),
+          e
+              .toString()
+              .replaceFirst('Exception: ', '')
+              .replaceFirst('DesignApiException: ', ''),
         );
         return;
       }
@@ -826,9 +851,11 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       });
       if (plan.designId.isNotEmpty) await _refreshHistory(plan.designId);
       if (plan.designId.isNotEmpty) {
-        AnalyticsService.instance.track('plan_generated',
-            page: '/design-studio',
-            properties: {'designId': plan.designId, 'shape': plan.roomShape});
+        AnalyticsService.instance.track(
+          'plan_generated',
+          page: '/design-studio',
+          properties: {'designId': plan.designId, 'shape': plan.roomShape},
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -1506,28 +1533,41 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
 
   Future<void> _deleteCurrentPlan() async {
     final plan = _current;
-    if (plan == null || plan.designId.isEmpty || _saving) return;
+    if (plan == null || plan.designId.isEmpty || _saving || _deleting) return;
     final confirmed = await _confirm(
       'Delete this saved plan?',
       'This removes "${plan.eventTitle ?? '${plan.eventTypeLabel} plan'}" and its revision history from your account. This cannot be undone.',
       confirmLabel: 'Delete plan',
       destructive: true,
     );
-    if (!confirmed) return;
+    if (!confirmed || !mounted) return;
+    setState(() => _deleting = true);
     try {
       await _api.delete(plan.designId);
       if (!mounted) return;
+      final next = _designs.where((d) => d.designId != plan.designId).toList();
       setState(() {
-        _designs = _designs.where((d) => d.designId != plan.designId).toList();
-        _current = _designs.isNotEmpty ? _designs.first : null;
+        _designs = next;
+        _current = next.isNotEmpty ? next.first : null;
         _selectedIds = {};
         _undoStack.clear();
         _redoStack.clear();
+        _transformBackup = null;
         _history = [];
         _currentEntryId = null;
+        _planDetails = null;
+        _planDetailsFailed = false;
+        _aiReview = null;
+        _show3d = false;
+        _deleting = false;
       });
+      if (_current != null && _current!.designId.isNotEmpty) {
+        await _refreshHistory(_current!.designId);
+      }
       _showMessage('Plan deleted.');
     } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
       _showMessage(e.toString());
     }
   }
@@ -1562,8 +1602,28 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     }
   }
 
+  Future<void> _handlePlanMenuAction(String value) async {
+    switch (value) {
+      case 'undo':
+        await _undo();
+        break;
+      case 'redo':
+        await _redo();
+        break;
+      case 'delete':
+        await _deleteCurrentPlan();
+        break;
+      case 'new':
+        _newPlan();
+        break;
+      default:
+        await _download(value);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final compactHeader = MediaQuery.of(context).size.width < 700;
     return Focus(
       autofocus: true,
       onKeyEvent: _onKeyEvent,
@@ -1587,21 +1647,22 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               }
             },
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.architecture_rounded,
-                size: 19,
+                size: 18,
                 color: AppColors.primary,
               ),
-              SizedBox(width: 9),
+              const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  '2D Space Planner',
+                  compactHeader ? 'Space Planner' : '2D Space Planner',
                   overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
                   style: TextStyle(
                     color: AppColors.textPrimary,
-                    fontSize: 15.5,
+                    fontSize: compactHeader ? 14 : 15.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1610,130 +1671,191 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
           ),
           actions: [
             if (_current != null) ...[
-              IconButton(
-                tooltip: 'Undo (Ctrl+Z)',
-                onPressed: _undoStack.isEmpty || _saving ? null : _undo,
-                icon: Icon(
-                  Icons.undo_rounded,
-                  size: 20,
-                  color: _undoStack.isEmpty || _saving
-                      ? AppColors.textSecondary.withValues(alpha: 0.4)
-                      : AppColors.textPrimary,
+              if (compactHeader)
+                PopupMenuButton<String>(
+                  tooltip: 'Plan actions',
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    color: AppColors.textPrimary,
+                  ),
+                  onSelected: _handlePlanMenuAction,
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'undo',
+                      enabled: _undoStack.isNotEmpty && !_saving,
+                      child: const Text('Undo'),
+                    ),
+                    PopupMenuItem(
+                      value: 'redo',
+                      enabled: _redoStack.isNotEmpty && !_saving,
+                      child: const Text('Redo'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'png',
+                      child: Text('Download 2D plan (PNG)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'pdf',
+                      child: Text('Download plan pack (PDF)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'dxf',
+                      child: Text('Download CAD drawing (DXF)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'svg',
+                      child: Text('Download 2D plan (SVG)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'svg3d',
+                      child: Text('Download 3D snapshot (SVG)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'glb',
+                      child: Text('Download 3D model (GLB)'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'scene3d',
+                      child: Text('Download 3D scene (JSON)'),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'delete',
+                      enabled: !_saving && !_deleting,
+                      child: const Text(
+                        'Delete saved plan',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                IconButton(
+                  tooltip: 'Undo (Ctrl+Z)',
+                  onPressed: _undoStack.isEmpty || _saving ? null : _undo,
+                  icon: Icon(
+                    Icons.undo_rounded,
+                    size: 20,
+                    color: _undoStack.isEmpty || _saving
+                        ? AppColors.textSecondary.withValues(alpha: 0.4)
+                        : AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Redo (Ctrl+Shift+Z)',
-                onPressed: _redoStack.isEmpty || _saving ? null : _redo,
-                icon: Icon(
-                  Icons.redo_rounded,
-                  size: 20,
-                  color: _redoStack.isEmpty || _saving
-                      ? AppColors.textSecondary.withValues(alpha: 0.4)
-                      : AppColors.textPrimary,
+                IconButton(
+                  tooltip: 'Redo (Ctrl+Shift+Z)',
+                  onPressed: _redoStack.isEmpty || _saving ? null : _redo,
+                  icon: Icon(
+                    Icons.redo_rounded,
+                    size: 20,
+                    color: _redoStack.isEmpty || _saving
+                        ? AppColors.textSecondary.withValues(alpha: 0.4)
+                        : AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Export exact renders',
-                color: AppColors.surfaceLighter,
-                icon: const Icon(
-                  Icons.download_rounded,
-                  color: AppColors.textPrimary,
-                  size: 21,
+                PopupMenuButton<String>(
+                  tooltip: 'Export exact renders',
+                  color: AppColors.surfaceLighter,
+                  icon: const Icon(
+                    Icons.download_rounded,
+                    color: AppColors.textPrimary,
+                    size: 21,
+                  ),
+                  onSelected: _download,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'png',
+                      child: Text(
+                        'Download 2D plan image (PNG)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'pdf',
+                      child: Text(
+                        'Download plan pack (PDF)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'dxf',
+                      child: Text(
+                        'Download CAD drawing (DXF)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'svg',
+                      child: Text(
+                        'Download 2D plan (SVG)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'svg3d',
+                      child: Text(
+                        'Download 3D snapshot (SVG)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'glb',
+                      child: Text(
+                        'Download 3D model (GLB)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'scene3d',
+                      child: Text(
+                        'Download 3D scene (JSON)',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                onSelected: _download,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'png',
-                    child: Text(
-                      'Download 2D plan image (PNG)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
+                IconButton(
+                  tooltip: 'Delete saved plan',
+                  onPressed: (_saving || _deleting) ? null : _deleteCurrentPlan,
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.error,
+                    size: 20,
                   ),
-                  PopupMenuItem(
-                    value: 'pdf',
-                    child: Text(
-                      'Download plan pack (PDF)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'dxf',
-                    child: Text(
-                      'Download CAD drawing (DXF)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'svg',
-                    child: Text(
-                      'Download 2D plan (SVG)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'svg3d',
-                    child: Text(
-                      'Download 3D snapshot (SVG)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'glb',
-                    child: Text(
-                      'Download 3D model (GLB)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'scene3d',
-                    child: Text(
-                      'Download 3D scene (JSON)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              IconButton(
-                tooltip: 'Delete saved plan',
-                onPressed: _saving ? null : _deleteCurrentPlan,
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppColors.error,
-                  size: 20,
                 ),
-              ),
+              ],
             ],
             IconButton(
               tooltip: 'New plan',
-              onPressed: _saving ? null : _newPlan,
+              onPressed: (_saving || _deleting) ? null : _newPlan,
               icon: const Icon(
                 Icons.add_circle_outline_rounded,
                 color: AppColors.primary,
                 size: 21,
               ),
             ),
-            const SizedBox(width: 6),
+            if (!compactHeader) const SizedBox(width: 6),
           ],
         ),
         body: _buildBody(),
@@ -2263,8 +2385,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                 Expanded(
                   child: TextField(
                     controller: _notchWidthCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 13,
@@ -2276,8 +2399,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                 Expanded(
                   child: TextField(
                     controller: _notchDepthCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 13,
@@ -2394,8 +2518,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                       size: 14,
                       color: AppColors.textSecondary,
                     ),
-                    onDeleted: () =>
-                        setState(() => _roomPhotos.removeAt(i)),
+                    onDeleted: () => setState(() => _roomPhotos.removeAt(i)),
                     backgroundColor: AppColors.surface,
                     side: const BorderSide(color: AppColors.glassBorder),
                   ),
@@ -3049,40 +3172,50 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     required bool active,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: active
-              ? AppColors.primary.withValues(alpha: 0.15)
-              : AppColors.surfaceLighter.withValues(alpha: 0.45),
+    return Tooltip(
+      message: label == '3D Preview'
+          ? 'Switch to 3D preview'
+          : 'Switch to 2D edit',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(
-            color: active
-                ? AppColors.primary.withValues(alpha: 0.55)
-                : AppColors.glassBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 13,
-              color: active ? AppColors.primary : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                color: active ? AppColors.textPrimary : AppColors.textSecondary,
-                fontSize: 11,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+              color: active
+                  ? AppColors.primary.withValues(alpha: 0.15)
+                  : AppColors.surfaceLighter.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(7),
+              border: Border.all(
+                color: active
+                    ? AppColors.primary.withValues(alpha: 0.55)
+                    : AppColors.glassBorder,
               ),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 13,
+                  color: active ? AppColors.primary : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: active
+                        ? AppColors.textPrimary
+                        : AppColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -3365,6 +3498,31 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                 fontSize: 11.8,
                 height: 1.4,
               ),
+            )
+          else if (details == null && _planDetailsFailed)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  "Couldn't load the stage plot and show flow.",
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11.8,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: plan.designId.isEmpty
+                      ? null
+                      : () => _refreshPlanDetails(plan.designId),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.glassBorder),
+                    minimumSize: const Size(0, 34),
+                  ),
+                  child: const Text('Try again'),
+                ),
+              ],
             )
           else if (details == null)
             const Text(

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/responsive_web_container.dart';
+import '../../../core/utils/external_link.dart';
 import '../../../services/auth_state_notifier.dart';
 import '../../../services/firebase_auth_service.dart';
 import '../events/widgets/create_event_sheet.dart';
@@ -246,6 +247,12 @@ class UserProfileView extends StatelessWidget {
                         label: 'Become a partner',
                         subtitle: 'List a venue or production service',
                         onTap: () => context.push('/become-vendor'),
+                      ),
+                      _ProfileItem(
+                        icon: Icons.open_in_new_rounded,
+                        label: 'Main website',
+                        subtitle: 'Open eventalogy.com',
+                        onTap: () => openExternalUrl('https://eventalogy.com'),
                       ),
                     ],
                   ),
