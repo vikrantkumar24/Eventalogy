@@ -41,7 +41,7 @@ export const MCP_ENDPOINTS = {
   discoveryManifest: "https://eventology-backend-kffn.onrender.com/.well-known/mcp.json",
   legacySse: "https://eventology-backend-kffn.onrender.com/mcp/sse",
   connectorsKeysApi: "https://eventology-backend-kffn.onrender.com/api/connectors/keys",
-  studioConnectorsUrl: "https://eventalogy.com/studio/index.html#/connectors",
+  studioConnectorsUrl: "/studio/index.html#/connectors",
   webStudioUrl: "/studio/index.html",
   tarballUrl: `${GITHUB_RELEASE_BASE}/eventology-mcp-1.0.0.tgz`,
 };

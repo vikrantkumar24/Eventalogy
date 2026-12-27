@@ -1518,6 +1518,9 @@ export default function MasoomSharmaPage() {
       {/* ─── FULLSCREEN ZOOM MODAL ─── */}
       {lightbox && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enlarged arena map"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#141212]/95 p-4"
           onClick={() => setLightbox(null)}
         >

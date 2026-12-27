@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 import PackagesSection, { type PublicPackageItem } from "@/components/PackagesSection";
 import PageHero from "@/components/PageHero";
-import { getPublicApiBase } from "@/lib/catalogApi";
 
 export default function PricingPage() {
   const [packages, setPackages] = useState<PublicPackageItem[]>([]);
@@ -16,7 +15,7 @@ export default function PricingPage() {
     setLoading(true);
     setError(false);
     try {
-      const res = await fetch(`${getPublicApiBase()}/api/public/catalog?tab=all&limit=12`);
+      const res = await fetch("/api/catalog?tab=all&limit=12");
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) throw new Error("failed");
       const list: PublicPackageItem[] = Array.isArray(data.packages)

@@ -17,6 +17,7 @@ const WHATSAPP_NUMBER = "918000093812";
 
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -28,14 +29,37 @@ export default function ContactPage() {
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    const cleanName = formData.name.trim();
+    const cleanEmail = formData.email.trim();
+    const cleanPhone = formData.phone.trim();
+    const cleanCity = formData.city.trim();
+    const cleanMessage = formData.message.trim().slice(0, 1000);
+
+    if (cleanName.length < 2) {
+      setFormError("Please enter your name (at least 2 characters).");
+      return;
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setFormError("Please enter a valid email address.");
+      return;
+    }
+    if (cleanPhone) {
+      const digits = cleanPhone.replace(/\D/g, "");
+      if (!/^[+\d\s().-]+$/.test(cleanPhone) || digits.length < 7 || digits.length > 15) {
+        setFormError("Please enter a valid phone number (7–15 digits).");
+        return;
+      }
+    }
+    setFormError(null);
+
     const lines = [
       "Hi Eventalogy! I'd like help planning an event.",
-      `Name: ${formData.name}`,
-      formData.email.trim() ? `Email: ${formData.email}` : "",
-      formData.phone.trim() ? `Phone: ${formData.phone}` : "",
+      `Name: ${cleanName}`,
+      cleanEmail ? `Email: ${cleanEmail}` : "",
+      cleanPhone ? `Phone: ${cleanPhone}` : "",
       `Event type: ${formData.eventType}`,
-      formData.city.trim() ? `City: ${formData.city}` : "",
-      formData.message.trim() ? `Details: ${formData.message.trim()}` : "",
+      cleanCity ? `City: ${cleanCity}` : "",
+      cleanMessage ? `Details: ${cleanMessage}` : "",
     ].filter(Boolean);
     const text = encodeURIComponent(lines.join("\n"));
     window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${text}`, "_blank", "noopener,noreferrer");
@@ -258,6 +282,7 @@ export default function ContactPage() {
                   <textarea
                     id="contact-message"
                     rows={4}
+                    maxLength={1000}
                     placeholder="Date, number of guests, budget range, and anything else we should know."
                     value={formData.message}
                     onChange={(event) =>
@@ -266,6 +291,12 @@ export default function ContactPage() {
                     className={inputClass}
                   />
                 </div>
+
+                {formError && (
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                    {formError}
+                  </p>
+                )}
 
                 <button
                   type="submit"

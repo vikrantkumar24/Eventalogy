@@ -78,7 +78,10 @@ export default function QuickBriefBuilder() {
     const parts = [`${eventType} event`];
     if (city.trim()) parts.push(`in ${city.trim()}`);
     if (date) parts.push(`around ${date}`);
-    if (guests.trim()) parts.push(`for ${Number(guests).toLocaleString("en-IN")} guests`);
+    const guestNum = Number(guests);
+    if (guests.trim() && Number.isFinite(guestNum) && guestNum > 0) {
+      parts.push(`for ${Math.round(guestNum).toLocaleString("en-IN")} guests`);
+    }
     if (fullInrBudget) {
       parts.push(
         `with a budget of ${fullInrBudget}${formattedBudget && formattedBudget !== fullInrBudget ? ` (${formattedBudget})` : ""}`
