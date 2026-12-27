@@ -536,7 +536,7 @@ export default function MasoomSharmaPage() {
       </div>
 
       {/* ─── REFINED GLASS NAVBAR ─── */}
-      <header className="sticky top-0 z-40 border-b border-[#141212]/[0.07] bg-[#FAF8F5]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-[45] border-b border-[#141212]/[0.07] bg-[#FAF8F5]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
           <div className="flex items-center gap-4">
             <Link
@@ -1239,7 +1239,7 @@ export default function MasoomSharmaPage() {
                             ? "transform 950ms cubic-bezier(0.22, 1, 0.36, 1)"
                             : "none",
                         }}
-                        className="absolute"
+                        className={`absolute ${active ? "z-20" : "z-10"}`}
                       >
                         <span
                           className={`relative flex h-6 w-6 items-center justify-center rounded-full border-2 text-[11px] font-bold shadow-lg transition-colors duration-300 sm:h-7 sm:w-7 sm:text-xs ${
@@ -1457,6 +1457,7 @@ export default function MasoomSharmaPage() {
                 <div key={faq.q}>
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
                     className="flex w-full items-center justify-between gap-4 py-5 text-left"
                   >

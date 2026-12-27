@@ -41,7 +41,7 @@ export default function WebAppGatewayPage() {
   return (
     <div className="min-h-screen bg-background text-textPrimary antialiased flex flex-col">
 
-      <main className="flex-1">
+      <div className="flex-1">
         {/* ── 1. Clean Editorial Hero ───────────────────────────────────────── */}
         <section className="relative overflow-hidden border-b border-ink/10 bg-background py-16 md:py-24 px-4 sm:px-6 lg:px-8">
           <div
@@ -353,7 +353,7 @@ export default function WebAppGatewayPage() {
             </Link>
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

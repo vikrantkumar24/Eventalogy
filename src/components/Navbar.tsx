@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X, ChevronDown, ArrowRight, Sparkles } from "lucide-react";
 
 interface NavItem {
@@ -61,21 +61,35 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [mobileAccordion, setMobileAccordion] = useState<string | null>("Product");
+  const navRef = useRef<HTMLElement | null>(null);
+  const hoverOpenedRef = useRef<string | null>(null);
 
   useEffect(() => {
     setMobileMenuOpen(false);
     setOpenDropdown(null);
+    hoverOpenedRef.current = null;
   }, [pathname]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpenDropdown(null);
+        hoverOpenedRef.current = null;
         setMobileMenuOpen(false);
       }
     };
+    const onPointerDown = (event: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(event.target as Node)) {
+        setOpenDropdown(null);
+        hoverOpenedRef.current = null;
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
   }, []);
 
   if (pathname?.startsWith("/masoom-sharma")) return null;
@@ -93,7 +107,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop 5-Pillar Sitemap Nav */}
-        <nav className="hidden items-center gap-0.5 text-[13.5px] font-medium text-textSecondary lg:flex">
+        <nav ref={navRef} className="hidden items-center gap-0.5 text-[13.5px] font-medium text-textSecondary lg:flex">
           <Link
             href="/"
             className={`rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
@@ -107,14 +121,30 @@ export default function Navbar() {
             <div
               key={group.title}
               className="relative"
-              onMouseEnter={() => setOpenDropdown(group.title)}
-              onMouseLeave={() => setOpenDropdown(null)}
+              onMouseEnter={() => {
+                hoverOpenedRef.current = group.title;
+                setOpenDropdown(group.title);
+              }}
+              onMouseLeave={() => {
+                if (hoverOpenedRef.current === group.title) {
+                  hoverOpenedRef.current = null;
+                  setOpenDropdown(null);
+                }
+              }}
             >
               <button
                 type="button"
-                onClick={() =>
-                  setOpenDropdown((prev) => (prev === group.title ? null : group.title))
-                }
+                aria-expanded={openDropdown === group.title}
+                aria-haspopup="true"
+                onClick={() => {
+                  // Clicking after hover pins the menu open instead of closing it.
+                  if (hoverOpenedRef.current === group.title && openDropdown === group.title) {
+                    hoverOpenedRef.current = null;
+                    return;
+                  }
+                  hoverOpenedRef.current = null;
+                  setOpenDropdown((prev) => (prev === group.title ? null : group.title));
+                }}
                 className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
                   openDropdown === group.title ? "bg-white text-textPrimary" : ""
                 }`}

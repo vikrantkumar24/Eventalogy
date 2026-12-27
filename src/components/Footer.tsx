@@ -62,7 +62,7 @@ export default function Footer() {
       />
 
       <div className="relative mx-auto max-w-7xl space-y-12">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           {/* Brand */}
           <div className="space-y-5 lg:col-span-4">
             <Link href="/" className="inline-flex items-center" aria-label="Eventalogy home">

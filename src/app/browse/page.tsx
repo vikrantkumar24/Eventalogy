@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   Building2,
@@ -21,7 +21,17 @@ import { mapApiVenue, mapApiVendor } from "@/lib/catalogApi";
 import type { VenueItem, VendorItem } from "@/data/catalog";
 
 const VENUE_TYPES = ["All", "Heritage Palace", "Convention Hall", "Resort", "Outdoor Lawn"] as const;
-const VENDOR_CATEGORIES = ["All", "Audio", "Lighting", "Catering", "Power", "Decor", "Photography"] as const;
+const VENDOR_CATEGORIES = ["All", "Audio", "Lighting", "Catering", "Power", "Decor", "Photography", "Mehendi"] as const;
+
+function matchesVenueSpaceType(spaceType: string, selected: string): boolean {
+  if (selected === "All") return true;
+  const s = spaceType.toLowerCase();
+  if (selected === "Heritage Palace") return s.includes("palace") || s.includes("heritage");
+  if (selected === "Convention Hall") return s.includes("convention") || s.includes("banquet") || s.includes("hall");
+  if (selected === "Resort") return s.includes("resort");
+  if (selected === "Outdoor Lawn") return s.includes("lawn") || s.includes("garden") || s.includes("outdoor");
+  return s === selected.toLowerCase();
+}
 
 const FALLBACK_VENUE_IMAGES = [
   "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?q=80&w=800&auto=format&fit=crop",
@@ -42,6 +52,7 @@ const FALLBACK_VENDOR_IMAGES = [
 ];
 
 function BrowseContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get("tab") === "vendors" ? "vendors" : "venues";
   const initialQ = searchParams.get("q") ?? "";
@@ -130,17 +141,26 @@ function BrowseContent() {
 
   const handleTabChange = (tab: "venues" | "vendors") => {
     setActiveTab(tab);
+    setSearchQuery("");
+    setSelectedSpaceType("All");
+    setMinCapacity(0);
+    setSelectedVendorCategory("All");
     setPage(1);
     setSortBy("recommended");
+    router.replace(`/browse?tab=${tab}`, { scroll: false });
   };
+
+  const hasVenueClientFilter = selectedSpaceType !== "All" || minCapacity > 0;
+  const hasVendorClientFilter = selectedVendorCategory !== "All";
 
   const filteredVenues = venues.filter((v) => {
     const matchesQ =
       !searchQuery.trim() ||
       v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       v.fullCity.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      v.spaceType.toLowerCase().includes(searchQuery.toLowerCase()) ||
       v.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesType = selectedSpaceType === "All" || v.spaceType === selectedSpaceType;
+    const matchesType = matchesVenueSpaceType(v.spaceType, selectedSpaceType);
     const matchesCap = v.capacityPax >= minCapacity;
     return matchesQ && matchesType && matchesCap;
   });
@@ -274,10 +294,10 @@ function BrowseContent() {
                     key={type}
                     type="button"
                     onClick={() => setSelectedSpaceType(type)}
-                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                    className={`rounded-full px-4 py-2 text-xs font-bold ${
                       selectedSpaceType === type
                         ? "gradient-cta text-white shadow-sm"
-                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25"
+                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
                     }`}
                   >
                     {type}
@@ -312,10 +332,10 @@ function BrowseContent() {
                     key={cat}
                     type="button"
                     onClick={() => setSelectedVendorCategory(cat)}
-                    className={`rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                    className={`rounded-full px-4 py-2 text-xs font-bold ${
                       selectedVendorCategory === cat
                         ? "gradient-cta text-white shadow-sm"
-                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25"
+                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
                     }`}
                   >
                     {cat}
@@ -479,7 +499,9 @@ function BrowseContent() {
                   >
                     {loadingMore
                       ? "Loading more venues..."
-                      : `Load more venues (showing ${venues.length}${totalCounts.venues > 0 ? ` of ${totalCounts.venues.toLocaleString("en-IN")}` : ""})`}
+                      : hasVenueClientFilter
+                        ? `Load more venues (${filteredVenues.length} matching of ${venues.length} loaded${totalCounts.venues > 0 ? ` · ${totalCounts.venues.toLocaleString("en-IN")} total` : ""})`
+                        : `Load more venues (showing ${venues.length}${totalCounts.venues > 0 ? ` of ${totalCounts.venues.toLocaleString("en-IN")}` : ""})`}
                   </button>
                 </div>
               )}
@@ -591,7 +613,9 @@ function BrowseContent() {
                 >
                   {loadingMore
                     ? "Loading more vendors..."
-                    : `Load more vendors (showing ${vendors.length}${totalCounts.vendors > 0 ? ` of ${totalCounts.vendors.toLocaleString("en-IN")}` : ""})`}
+                    : hasVendorClientFilter
+                      ? `Load more vendors (${filteredVendors.length} matching of ${vendors.length} loaded${totalCounts.vendors > 0 ? ` · ${totalCounts.vendors.toLocaleString("en-IN")} total` : ""})`
+                      : `Load more vendors (showing ${vendors.length}${totalCounts.vendors > 0 ? ` of ${totalCounts.vendors.toLocaleString("en-IN")}` : ""})`}
                 </button>
               </div>
             )}
