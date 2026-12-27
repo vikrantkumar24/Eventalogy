@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     template: "%s | Eventalogy",
   },
   description:
-    "Plan weddings, corporate galas, concerts and celebrations with verified venues, production vendors, milestone escrow and an on-ground coordinator across India.",
+    "Plan weddings, corporate galas, concerts and celebrations with verified venues, production vendors, and a digital planning studio.",
   keywords: [
     "Eventalogy",
     "Eventalogy International",
@@ -95,7 +95,7 @@ const JSON_LD = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: "Eventalogy",
-      legalName: "Aavni Enterprises Pvt Ltd",
+      legalName: "Eventalogy PVT Limited",
       url: SITE_URL,
       logo: `${SITE_URL}/eventalogy-logo.png`,
       email: "info@eventalogy.com",

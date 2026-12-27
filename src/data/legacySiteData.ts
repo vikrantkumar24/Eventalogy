@@ -1,6 +1,6 @@
 export const COMPANY_INFO = {
   brandName: "Eventalogy",
-  legalEntity: "Aavni Enterprises Pvt Ltd & Eventalogy",
+  legalEntity: "Eventalogy PVT Limited",
   since: "December 2024",
   address: "CCC Building, NIT Raipur, GE Road, Raipur, Chhattisgarh, India",
   bookingEmail: "support@eventalogy.com",
