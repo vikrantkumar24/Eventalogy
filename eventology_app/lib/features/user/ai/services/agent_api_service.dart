@@ -371,6 +371,7 @@ class AgentSessionController extends ChangeNotifier {
   }
 
   Future<void> _consumeStream(Stream<AgentStreamEvent> stream) async {
+    var sawComplete = false;
     await for (final evt in stream) {
       if (evt.conversationId != null && evt.conversationId!.isNotEmpty) {
         _conversationId = evt.conversationId;
@@ -407,6 +408,7 @@ class AgentSessionController extends ChangeNotifier {
           _activeNode = null;
           break;
         case 'complete':
+          sawComplete = true;
           if (evt.state != null) {
             _snapshot = evt.state;
             _executedNodes.addAll(evt.state!.completedTasks);
@@ -415,11 +417,21 @@ class AgentSessionController extends ChangeNotifier {
               evt.interrupted ||
               (_snapshot?.approvalStatus == 'pending') ||
               (_snapshot?.hasActiveTechnicalHolds ?? false);
+          final workflowFailed =
+              _snapshot?.workflowStatus == 'error' ||
+              (_snapshot?.lastError != null &&
+                  _snapshot!.lastError!.trim().isNotEmpty);
+          if (workflowFailed) {
+            debugPrint('[Agent] workflow error: ${_snapshot?.lastError}');
+            _error = "Stud couldn't finish this step. Try again or start a new plan.";
+          }
           _isStreaming = false;
           _activeNode = null;
           break;
         case 'error':
-          _error = "The planning assistant couldn't finish this step. Try again or start a new plan.";
+          sawComplete = true;
+          _error =
+              "Stud couldn't finish this step. Try again or start a new plan.";
           _isStreaming = false;
           _activeNode = null;
           break;
@@ -431,6 +443,10 @@ class AgentSessionController extends ChangeNotifier {
     if (_isStreaming) {
       _isStreaming = false;
       _activeNode = null;
+      if (!sawComplete) {
+        _error =
+            "Stud couldn't finish this step. Try again or start a new plan.";
+      }
       notifyListeners();
     }
   }

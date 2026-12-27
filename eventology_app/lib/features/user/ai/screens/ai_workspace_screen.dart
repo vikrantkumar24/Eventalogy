@@ -320,7 +320,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
                           children: [
                             Icon(Icons.chat_bubble_outline_rounded, size: 16),
                             SizedBox(width: 7),
-                            Text('Assistant'),
+                            Text('Stud'),
                           ],
                         ),
                       ),
@@ -374,7 +374,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Planning assistant',
+                    'Stud',
                     style: TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 14,
@@ -627,7 +627,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
           ),
           const SizedBox(height: 6),
           const Text(
-            'Start from the Event Planner or describe your event in the assistant chat to build a plan.',
+            'Start from the Event Planner or describe your event in the Stud chat to build a plan.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppColors.textSecondary,
@@ -664,7 +664,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
                   onPressed: () => _mobileTabCtrl.animateTo(1),
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
                   label: const Text(
-                    'Open assistant',
+                    'Open Stud',
                     style: TextStyle(fontWeight: FontWeight.w500),
                   ),
                   style: OutlinedButton.styleFrom(
@@ -734,7 +734,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
               ),
           const SizedBox(height: 4),
           const Text(
-            'Answer in the assistant chat to continue.',
+            'Answer in the Stud chat to continue.',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
           ),
         ],
@@ -745,10 +745,17 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
   Widget _buildRequirementsCard(AgentStateSnapshot s) {
     final req = s.eventRequirements;
     final locationParts = <String>[];
-    for (final key in ['fullLocation', 'location', 'city']) {
-      final value = req[key]?.toString().trim() ?? '';
-      if (value.isNotEmpty && !locationParts.contains(value)) {
-        locationParts.add(value);
+    final fullLocation = req['fullLocation']?.toString().trim() ?? '';
+    if (fullLocation.isNotEmpty) {
+      locationParts.add(fullLocation);
+    } else {
+      for (final key in ['location', 'city']) {
+        final value = req[key]?.toString().trim() ?? '';
+        if (value.isEmpty) continue;
+        final alreadyCovered = locationParts.any(
+          (part) => part.toLowerCase().contains(value.toLowerCase()),
+        );
+        if (!alreadyCovered) locationParts.add(value);
       }
     }
     final guestsRaw = req['guestCount'];
@@ -803,10 +810,17 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
 
   String _budgetLabel(Map<String, dynamic> req) {
     final budgetStr = req['budgetStr']?.toString().trim() ?? '';
-    if (budgetStr.isNotEmpty) return budgetStr;
+    if (budgetStr.isNotEmpty) {
+      final cleaned = budgetStr.replaceAll(RegExp(r'[₹,\s]'), '');
+      final numeric = num.tryParse(cleaned);
+      if (numeric != null && numeric > 0) {
+        return _formatMoney(numeric, 'INR');
+      }
+      return budgetStr;
+    }
     final raw = req['budget'];
     if (raw is num) return _formatMoney(raw, 'INR');
-    final parsed = num.tryParse(raw?.toString() ?? '');
+    final parsed = num.tryParse((raw?.toString() ?? '').replaceAll(',', ''));
     if (parsed != null) return _formatMoney(parsed, 'INR');
     return 'Flexible';
   }
@@ -1057,7 +1071,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
           if (venues.isEmpty && vendors.isEmpty) ...[
             const SizedBox(height: 10),
             const Text(
-              'Matches will appear here once they are confirmed. You can ask the assistant for an update any time.',
+              'Matches will appear here once they are confirmed. You can ask Stud for an update any time.',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 13,
@@ -1329,7 +1343,7 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
           const SizedBox(height: 14),
           if (parsedArtifacts.isEmpty)
             const Text(
-              'A technical review is in progress. Check back shortly or ask the assistant for an update.',
+              'A technical review is in progress. Check back shortly or ask Stud for an update.',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 13,

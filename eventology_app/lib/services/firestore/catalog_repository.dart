@@ -12,13 +12,26 @@ import '../../core/firebase/firestore_config.dart';
 class CatalogRepository {
   static final _firestore = FirestoreConfig.instance;
 
+  /// Complete profiles surface first; partial profiles stay visible but lower priority.
+  static List<QueryDocumentSnapshot<Map<String, dynamic>>> _completeFirst(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    final docs = snapshot.docs.toList();
+    docs.sort((a, b) {
+      final ap = a.data()['profileComplete'] == true ? 1 : 0;
+      final bp = b.data()['profileComplete'] == true ? 1 : 0;
+      return bp.compareTo(ap);
+    });
+    return docs;
+  }
+
   static Stream<List<VendorModel>> streamFeaturedVendors({int limit = 5}) {
     return _firestore
         .collection(Collections.vendors)
         .where('status', isEqualTo: 'active')
         .limit(limit)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => VendorModel.fromFirestore(doc)).toList());
+        .map((snapshot) => _completeFirst(snapshot).map((doc) => VendorModel.fromFirestore(doc)).toList());
   }
 
   static Stream<List<VenueModel>> streamFeaturedVenues({int limit = 3}) {
@@ -28,7 +41,7 @@ class CatalogRepository {
         .where('verified', isEqualTo: true)
         .limit(limit)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => VenueModel.fromFirestore(doc)).toList());
+        .map((snapshot) => _completeFirst(snapshot).map((doc) => VenueModel.fromFirestore(doc)).toList());
   }
 
   static Stream<List<CategoryModel>> streamActiveCategories() {
@@ -62,7 +75,7 @@ class CatalogRepository {
     return query
         .limit(limit)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => VendorModel.fromFirestore(doc)).toList());
+        .map((snapshot) => _completeFirst(snapshot).map((doc) => VendorModel.fromFirestore(doc)).toList());
   }
 
   static Stream<List<VenueModel>> streamActiveVenues({
@@ -89,7 +102,7 @@ class CatalogRepository {
     return query
         .limit(limit)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => VenueModel.fromFirestore(doc)).toList());
+        .map((snapshot) => _completeFirst(snapshot).map((doc) => VenueModel.fromFirestore(doc)).toList());
   }
 
   static Future<QuerySnapshot<Map<String, dynamic>>> fetchActiveVenuesPage({

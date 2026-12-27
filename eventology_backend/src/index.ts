@@ -27,6 +27,7 @@ import { publicRouter } from "./api/public_routes";
 import { planApprovalRouter } from "./api/plan_approval_routes";
 import { shortlistRouter } from "./api/shortlist_routes";
 import { analyticsRouter } from "./api/analytics_routes";
+import { auditRouter } from "./api/audit_routes";
 import { mcpRouter, mcpWellKnownRouter, connectorKeysRouter } from "./api/mcp_routes";
 import { createRateLimiter } from "./middleware/rateLimit";
 import { isMasterSeedAllowed } from "./config/seed_guard";
@@ -58,22 +59,24 @@ app.use((req, res, next) => {
 });
 
 // Hardened CORS policy: Whitelist allowed origins in production
-const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
-  : process.env.NODE_ENV === "production"
-  ? [
-      "https://eventalogy.com",
-      "https://www.eventalogy.com",
-      "https://eventology-website.vercel.app",
-      "https://eventologyweb.vercel.app",
-      "https://eventology-web.vercel.app",
-      "https://eventology.in",
-      "https://app.eventology.in",
-      "https://eventalogy.io",
-      "https://app.eventalogy.io",
-      "https://eventalogy.in",
-    ]
-  : ["*"];
+const firstPartyOrigins = [
+  "https://eventalogy.com",
+  "https://www.eventalogy.com",
+  "https://app.eventalogy.com",
+  "https://eventology-website.vercel.app",
+  "https://eventologyweb.vercel.app",
+  "https://eventology-web.vercel.app",
+  "https://eventalogy-p1.web.app",
+];
+const configuredOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean)
+  : [];
+const allowedOrigins =
+  process.env.NODE_ENV === "production"
+    ? Array.from(new Set([...configuredOrigins, ...firstPartyOrigins]))
+    : configuredOrigins.length > 0
+    ? Array.from(new Set([...configuredOrigins, ...firstPartyOrigins]))
+    : ["*"];
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
@@ -156,6 +159,7 @@ app.use("/api/public", publicRouter);
 app.use("/api/plan-approvals", planApprovalRouter);
 app.use("/api/shortlist", shortlistRouter);
 app.use("/api/analytics", analyticsRouter);
+app.use("/api/audit", auditRouter);
 app.use("/api/connectors", connectorKeysRouter);
 app.use("/mcp", mcpRouter);
 app.use("/.well-known", mcpWellKnownRouter);

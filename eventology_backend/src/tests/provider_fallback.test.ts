@@ -78,8 +78,8 @@ describe("LLMProvider role routing & OpenRouter -> Gemini fallback", () => {
     const r2: any = await fastLlm.invoke("hi");
     const r3: any = await chatLlm.invoke("hi");
 
-    expect(r1.content).toBe("openrouter:anthropic/claude-3.5-sonnet");
-    expect(r2.content).toBe("openrouter:google/gemini-2.0-flash-001");
+    expect(r1.content).toBe("openrouter:openai/gpt-4o-mini");
+    expect(r2.content).toBe("openrouter:openai/gpt-4o-mini");
     expect(r3.content).toBe("openrouter:openai/gpt-4o-mini");
   });
 

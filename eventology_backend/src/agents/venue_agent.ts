@@ -4,6 +4,7 @@ import { getLLMProvider } from "../llm/provider";
 import { logAgentAction } from "../services/agent_log_service";
 import { executeTool } from "../utils/tool_executor";
 import { searchVenuesTool, getVenueDetailsTool } from "../tools/venues";
+import { db } from "../config/firebase";
 import { clampScore, dedupeByKey } from "../utils/agent_helpers";
 import type { StateType, CandidateVenue } from "../graph/state";
 
@@ -188,18 +189,85 @@ Do not filter by arbitrary rules. Reason about what makes a venue suitable for t
       iterations++;
     }
 
-    if (!finalExtraction) {
-      const errMsg = fallbackText
-        ? `Venue agent failed to invoke submit_venue_results (text returned: ${fallbackText.slice(0, 120)})`
-        : "Venue agent failed to output structured venue results.";
-      await logAgentAction(state.workflowId, "venue_agent", "failed", "error", { error: errMsg });
-      return {
-        failedTasks: ["venue_agent"],
-        lastError: errMsg,
-        workflowStatus: "error",
-        retryCount: (state.retryCount ?? 0) + 1,
-        agentHistory: [{ agent: "venue_agent", stage: "specialist_search", status: "error", startedAt: new Date(startTime).toISOString(), durationMs: Date.now() - startTime, notes: errMsg }],
+    if (
+      !finalExtraction ||
+      (Array.isArray(finalExtraction?.candidates) &&
+        finalExtraction.candidates.length === 0)
+    ) {
+      // Deterministic fallback when the model does not emit the submit tool.
+      let rawVenues: any[] = Array.from(knownVenueData.values());
+      if (rawVenues.length === 0) {
+        try {
+          const guestMin = Math.max(1, Math.ceil(Number(req.guestCount ?? 0) * 0.8));
+          const cityRaw = String(req.location ?? req.city ?? "").trim();
+          const cityVariants = Array.from(
+            new Set([
+              cityRaw,
+              cityRaw.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+              cityRaw.toLowerCase(),
+            ])
+          ).filter(Boolean);
+          const docs: any[] = [];
+          const seen = new Set<string>();
+          for (const variant of cityVariants) {
+            const snap = await db.collection("venues").where("city", "==", variant).limit(200).get();
+            for (const doc of snap.docs) {
+              if (seen.has(doc.id)) continue;
+              seen.add(doc.id);
+              docs.push(doc);
+            }
+          }
+          if (docs.length === 0) {
+            const snap = await db.collection("venues").where("status", "==", "active").limit(200).get();
+            for (const doc of snap.docs) {
+              if (seen.has(doc.id)) continue;
+              seen.add(doc.id);
+              docs.push(doc);
+            }
+          }
+          for (const doc of docs) {
+            const d = doc.data() || {};
+            if (String(d.status ?? "active").toLowerCase() !== "active") continue;
+            const capacity = Number(d.capacity ?? 0) || 0;
+            if (Number.isFinite(guestMin) && guestMin > 0 && capacity > 0 && capacity < guestMin) continue;
+            recordVenue({
+              venueId: doc.id,
+              name: d.name,
+              city: d.city ?? cityRaw,
+              capacity,
+              venueType: d.venueTypeId,
+              basePrice: d.priceFrom,
+              amenities: Array.isArray(d.amenities) ? d.amenities : [],
+            });
+          }
+          rawVenues = Array.from(knownVenueData.values());
+        } catch (_) {
+          rawVenues = [];
+        }
+      }
+      finalExtraction = {
+        candidates: rawVenues
+          .slice(0, 5)
+          .map((v: any) => ({
+            venueId: String(v.venueId ?? v.id ?? "").trim(),
+            name: String(v.name ?? v.venueName ?? v.venueId ?? "Venue"),
+            city: String(v.city ?? req.location ?? ""),
+            capacity: Number(v.capacity ?? req.guestCount ?? 0) || 0,
+            venueType: String(v.venueType ?? v.venueTypeId ?? ""),
+            ...(v.basePrice != null || v.priceFrom != null
+              ? { basePrice: Number(v.basePrice ?? v.priceFrom) }
+              : {}),
+            ...(Array.isArray(v.amenities) ? { amenities: v.amenities.map(String) } : {}),
+            score: 8,
+            reasoning: "Matched from catalog search results.",
+          }))
+          .filter((c: any) => c.venueId),
+        searchSummary:
+          rawVenues.length > 0
+            ? `Returned ${Math.min(rawVenues.length, 5)} venues using catalog fallback.`
+            : "No matching venues found in the catalog for this brief.",
       };
+      void fallbackText;
     }
 
     const parsedVenueOutput = VenueOutputSchema.safeParse(finalExtraction);

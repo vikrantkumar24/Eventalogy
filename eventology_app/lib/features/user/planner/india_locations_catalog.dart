@@ -76,15 +76,41 @@ const Map<String, List<String>> kIndiaStateCitiesCatalog = {
   'West Bengal': ['Darjeeling', 'Kolkata', 'Siliguri'],
 };
 
+/// Groups common duplicate/overlapping event type names together so the
+/// planner does not show near-identical options such as "Birthday",
+/// "Birthday Party" and "Birthday & Private Celebration".
+String canonicalEventTypeKey(String name) {
+  final normalized = name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  const aliases = <String, String>{
+    'birthday': 'birthday private celebration',
+    'birthday party': 'birthday private celebration',
+    'birthday celebration': 'birthday private celebration',
+    'birthday private celebration': 'birthday private celebration',
+    'conference': 'conference expo',
+    'conference expo': 'conference expo',
+    'corporate conference': 'conference expo',
+    'corporate event': 'corporate summit',
+    'corporate summit': 'corporate summit',
+    'concert': 'concert festival',
+    'concert festival': 'concert festival',
+    'music festival': 'concert festival',
+  };
+  return aliases[normalized] ?? normalized;
+}
+
 /// Merges curated default event types with active Firestore event types,
 /// deduplicating case-insensitively and always appending [kOtherCustomEventOption].
 List<String> mergeEventTypes(List<EventTypeModel> firestoreEventTypes) {
-  final seenLower = <String>{};
+  final seenKeys = <String>{};
   final merged = <String>[];
 
   for (final item in kDefaultEventTypes) {
     final trimmed = item.trim();
-    if (trimmed.isNotEmpty && seenLower.add(trimmed.toLowerCase())) {
+    if (trimmed.isNotEmpty && seenKeys.add(canonicalEventTypeKey(trimmed))) {
       merged.add(trimmed);
     }
   }
@@ -93,7 +119,7 @@ List<String> mergeEventTypes(List<EventTypeModel> firestoreEventTypes) {
     final trimmed = model.name.trim();
     if (trimmed.isNotEmpty &&
         trimmed.toLowerCase() != kOtherCustomEventOption.toLowerCase() &&
-        seenLower.add(trimmed.toLowerCase())) {
+        seenKeys.add(canonicalEventTypeKey(trimmed))) {
       merged.add(trimmed);
     }
   }
@@ -101,6 +127,50 @@ List<String> mergeEventTypes(List<EventTypeModel> firestoreEventTypes) {
   merged.add(kOtherCustomEventOption);
   return merged;
 }
+
+const Set<String> _kCanonicalIndiaStates = {
+  'andhra pradesh',
+  'arunachal pradesh',
+  'assam',
+  'bihar',
+  'chandigarh',
+  'chhattisgarh',
+  'dadra and nagar haveli and daman and diu',
+  'delhi',
+  'goa',
+  'gujarat',
+  'haryana',
+  'himachal pradesh',
+  'jammu & kashmir',
+  'jammu and kashmir',
+  'jharkhand',
+  'karnataka',
+  'kerala',
+  'ladakh',
+  'lakshadweep',
+  'madhya pradesh',
+  'maharashtra',
+  'manipur',
+  'meghalaya',
+  'mizoram',
+  'nagaland',
+  'odisha',
+  'puducherry',
+  'punjab',
+  'rajasthan',
+  'sikkim',
+  'tamil nadu',
+  'telangana',
+  'tripura',
+  'uttar pradesh',
+  'uttarakhand',
+  'west bengal',
+  'andaman and nicobar islands',
+};
+
+const Map<String, String> _kCityAliases = {'lonavla': 'Lonavala'};
+
+const Map<String, String> _kCityStateOverrides = {'dandeli': 'Karnataka'};
 
 /// Builds a Country -> State -> Sorted Cities catalog by merging
 /// [kIndiaStateCitiesCatalog] with live Firestore [LocationModel] entries.
@@ -110,20 +180,29 @@ Map<String, Map<String, List<String>>> buildLocationCatalog(
   final raw = <String, Map<String, Map<String, String>>>{
     'India': {
       for (final entry in kIndiaStateCitiesCatalog.entries)
-        entry.key: {
-          for (final city in entry.value) city.toLowerCase(): city,
-        },
+        entry.key: {for (final city in entry.value) city.toLowerCase(): city},
     },
   };
 
   for (final loc in firestoreLocations) {
-    final country =
-        loc.country.trim().isNotEmpty ? loc.country.trim() : 'India';
-    final state = loc.state.trim();
-    final city = loc.city.trim();
+    final country = loc.country.trim().isNotEmpty
+        ? loc.country.trim()
+        : 'India';
+    var state = loc.state.trim();
+    var city = loc.city.trim();
     if (state.isEmpty || city.isEmpty) continue;
 
+    final alias = _kCityAliases[city.toLowerCase()];
+    if (alias != null) city = alias;
+
     final countryKey = _findIgnoreCaseKey(raw.keys, country) ?? country;
+    if (countryKey == 'India') {
+      final stateOverride = _kCityStateOverrides[city.toLowerCase()];
+      if (stateOverride != null) state = stateOverride;
+      // Ignore dirty Firestore docs where a city name was stored in `state`.
+      if (!_kCanonicalIndiaStates.contains(state.toLowerCase())) continue;
+    }
+
     final statesMap = raw.putIfAbsent(countryKey, () => {});
     final stateKey = _findIgnoreCaseKey(statesMap.keys, state) ?? state;
     final citiesMap = statesMap.putIfAbsent(stateKey, () => {});

@@ -23,7 +23,7 @@ function resolveModelForRole(role?: AgentRoleType, explicitModel?: string): stri
 
   switch (role) {
     case "planning":
-      return process.env.OPENROUTER_PLANNING_MODEL || "anthropic/claude-3.5-sonnet";
+      return process.env.OPENROUTER_PLANNING_MODEL || defaultModel;
     case "chat":
       return process.env.OPENROUTER_CHAT_MODEL || defaultModel;
     case "engineering":
@@ -31,7 +31,7 @@ function resolveModelForRole(role?: AgentRoleType, explicitModel?: string): stri
     case "budget":
       return process.env.OPENROUTER_BUDGET_MODEL || defaultModel;
     case "fast":
-      return process.env.OPENROUTER_FAST_MODEL || "google/gemini-2.0-flash-001";
+      return process.env.OPENROUTER_FAST_MODEL || defaultModel;
     default:
       return defaultModel;
   }
@@ -172,7 +172,7 @@ export function getLLMProvider(options?: LLMProviderOptions) {
       configuration: {
         baseURL: "https://openrouter.ai/api/v1",
         defaultHeaders: {
-          "HTTP-Referer": process.env.EVENTOLOGY_WEB_URL || "https://eventology.io",
+          "HTTP-Referer": process.env.EVENTOLOGY_WEB_URL || "https://eventalogy.com",
           "X-Title": "Eventalogy AI Agent Runtime",
         },
       },

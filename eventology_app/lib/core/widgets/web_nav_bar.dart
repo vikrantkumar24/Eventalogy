@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
+import '../utils/external_link.dart';
 import '../../services/auth_state_notifier.dart';
 import '../../services/client_mode_notifier.dart';
 import '../../features/user/events/widgets/create_event_sheet.dart';
@@ -309,6 +310,9 @@ class _AccountMenuButton extends StatelessWidget {
           case 'connectors':
             context.push('/connectors');
             break;
+          case 'website':
+            await openExternalUrl('https://eventalogy.com');
+            break;
           case 'ai_chat':
             context.push('/ai-chat');
             break;
@@ -343,8 +347,12 @@ class _AccountMenuButton extends StatelessWidget {
           value: 'ai_chat',
           child: _MenuItemLabel(
             icon: Icons.auto_awesome_outlined,
-            label: 'AI Workspace',
+            label: 'Stud',
           ),
+        ),
+        const PopupMenuItem(
+          value: 'connectors',
+          child: _MenuItemLabel(icon: Icons.hub_outlined, label: 'Connectors'),
         ),
         const PopupMenuItem(
           value: 'bookings',
@@ -391,6 +399,13 @@ class _AccountMenuButton extends StatelessWidget {
             ),
           ),
         const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'website',
+          child: _MenuItemLabel(
+            icon: Icons.open_in_new_rounded,
+            label: 'Main website',
+          ),
+        ),
         const PopupMenuItem(
           value: 'signout',
           child: _MenuItemLabel(icon: Icons.logout_rounded, label: 'Sign Out'),

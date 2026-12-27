@@ -33,6 +33,10 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
   String? _waError;
 
   bool _igLoading = false;
+  bool _igLinked = false;
+  bool _igUnlinkLoading = false;
+  bool? _igConfigured;
+  String? _igExternalId;
   String? _igCode;
   String? _igError;
 
@@ -40,6 +44,51 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
   void initState() {
     super.initState();
     _client = widget.httpClient ?? http.Client();
+    _loadInstagramStatus();
+  }
+
+  Future<void> _loadInstagramStatus() async {
+    try {
+      final idToken = await _getToken();
+      if (idToken == null || idToken.isEmpty) return;
+      final headers = {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $idToken',
+      };
+      final statusRes = await _client.get(
+        Uri.parse('${ApiConfig.baseUrl}/api/instagram/status'),
+        headers: headers,
+      );
+      final statusData = _decodeBody(statusRes.body);
+      if (statusRes.statusCode == 200 && statusData != null) {
+        if (mounted) {
+          setState(() => _igConfigured = statusData['configured'] == true);
+        }
+      }
+      final linkedRes = await _client.get(
+        Uri.parse('${ApiConfig.baseUrl}/api/omnichannel/linked-identities'),
+        headers: headers,
+      );
+      final linkedData = _decodeBody(linkedRes.body);
+      if (linkedRes.statusCode == 200 &&
+          linkedData != null &&
+          linkedData['identities'] is List) {
+        for (final raw in linkedData['identities'] as List) {
+          if (raw is! Map) continue;
+          if (raw['channel'] == 'instagram' && raw['status'] == 'linked') {
+            if (mounted) {
+              setState(() {
+                _igLinked = true;
+                _igExternalId = raw['externalId']?.toString();
+              });
+            }
+            break;
+          }
+        }
+      }
+    } catch (_) {
+      // Setup status is best-effort; linking still works without it.
+    }
   }
 
   @override
@@ -294,7 +343,7 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
         children: [
           if (_waLinked)
             const _StatusBanner(
-              text: 'WhatsApp is linked. You can now message the Eventalogy assistant on WhatsApp.',
+              text: 'WhatsApp is linked. You can now message Stud on WhatsApp.',
               isError: false,
             )
           else if (!_waCodeSent) ...[
@@ -441,6 +490,45 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
     );
   }
 
+  Future<void> _unlinkInstagram() async {
+    if (_igExternalId == null || _igExternalId!.isEmpty) return;
+    setState(() {
+      _igUnlinkLoading = true;
+      _igError = null;
+    });
+    try {
+      final idToken = await _getToken();
+      final response = await _client.post(
+        Uri.parse('${ApiConfig.baseUrl}/api/omnichannel/unlink'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({'channel': 'instagram', 'externalId': _igExternalId}),
+      );
+      final data = _decodeBody(response.body);
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        setState(() {
+          _igLinked = false;
+          _igExternalId = null;
+          _igUnlinkLoading = false;
+        });
+      } else {
+        setState(() {
+          _igError = _serverError(data, "Couldn't unlink Instagram.");
+          _igUnlinkLoading = false;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _igError = "Couldn't reach the server. Try again.";
+        _igUnlinkLoading = false;
+      });
+    }
+  }
+
   Widget _buildInstagramCard() {
     return _ChannelCard(
       icon: Icons.alternate_email_rounded,
@@ -449,86 +537,124 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_igCode != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceLighter,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.glassBorder),
+          if (_igLinked) ...[
+            const _StatusBanner(
+              text: 'Instagram is linked. You can DM Stud for event updates.',
+              isError: false,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('unlink_instagram_btn'),
+              onPressed: _igUnlinkLoading ? null : _unlinkInstagram,
+              icon: _igUnlinkLoading
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.link_off_rounded, size: 17),
+              label: const Text(
+                'Unlink Instagram',
+                style: TextStyle(fontWeight: FontWeight.w500),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      _igCode!,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'monospace',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.glassBorder),
+                minimumSize: const Size(0, 44),
+              ),
+            ),
+          ] else ...[
+            if (_igConfigured == false) ...[
+              const _StatusBanner(
+                text: 'Instagram linking is not available right now. You can try again later.',
+                isError: true,
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_igCode != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLighter,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.glassBorder),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        _igCode!,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontFamily: 'monospace',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.copy_rounded,
-                      size: 18,
-                      color: AppColors.primary,
+                    IconButton(
+                      icon: const Icon(
+                        Icons.copy_rounded,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: 'Copy code',
+                      onPressed: () =>
+                          _copyText(_igCode!, 'Instagram code copied.'),
                     ),
-                    tooltip: 'Copy code',
-                    onPressed: () =>
-                        _copyText(_igCode!, 'Instagram code copied.'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Send this code to @eventology on Instagram within 15 minutes.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-                height: 1.4,
+              const SizedBox(height: 10),
+              const Text(
+                'Send this code in an Instagram DM to the Eventalogy account within 15 minutes.',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (_igError != null) ...[
-            _StatusBanner(text: _igError!, isError: true),
-            const SizedBox(height: 12),
-          ],
-          OutlinedButton.icon(
-            onPressed: _igLoading ? null : _generateInstagramCode,
-            icon: _igLoading
-                ? const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primary,
+              const SizedBox(height: 12),
+            ],
+            if (_igError != null) ...[
+              _StatusBanner(text: _igError!, isError: true),
+              const SizedBox(height: 12),
+            ],
+            OutlinedButton.icon(
+              onPressed: _igLoading ? null : _generateInstagramCode,
+              icon: _igLoading
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : Icon(
+                      _igCode == null
+                          ? Icons.key_outlined
+                          : Icons.refresh_rounded,
+                      size: 17,
                     ),
-                  )
-                : Icon(
-                    _igCode == null
-                        ? Icons.key_outlined
-                        : Icons.refresh_rounded,
-                    size: 17,
-                  ),
-            label: Text(
-              _igCode == null ? 'Generate code' : 'Generate a new code',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.glassBorder),
-              minimumSize: const Size(0, 46),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              label: Text(
+                _igCode == null ? 'Generate code' : 'Generate a new code',
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.glassBorder),
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

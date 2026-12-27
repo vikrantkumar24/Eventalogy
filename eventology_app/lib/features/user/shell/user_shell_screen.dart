@@ -102,7 +102,7 @@ class UserShellScreenState extends State<UserShellScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             child: SizedBox(
-              width: 58,
+              width: 72,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -117,8 +117,11 @@ class UserShellScreenState extends State<UserShellScreen> {
                   const SizedBox(height: 4),
                   Text(
                     label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: isSelected
                           ? FontWeight.w600
                           : FontWeight.w500,
