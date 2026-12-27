@@ -53,15 +53,18 @@ export async function availabilityAgentNode(state: StateType): Promise<Partial<S
           durationHours: 4,
           quantity: 1,
         });
+        // Treat unconfigured schedules as available for planning; final dates are
+        // still confirmed by the venue/admin before any enquiry or booking.
+        const planningAvailable = result.isAvailable || !result.isConfigured;
         const conflictReason =
           result.conflictReason ||
           (result.isAvailable ? undefined : result.conflictDetails?.message || "Unavailable");
         venueResults.push({
           venueId: venue.venueId,
-          available: result.isAvailable,
-          ...(conflictReason ? { conflictReason } : {}),
+          available: planningAvailable,
+          ...(conflictReason && !planningAvailable ? { conflictReason } : {}),
         } as AvailabilityResult);
-        if (result.isAvailable) availableVenueIdsRaw.push(venue.venueId);
+        if (planningAvailable) availableVenueIdsRaw.push(venue.venueId);
       } catch (err: any) {
         venueResults.push({
           venueId: venue.venueId,
@@ -90,16 +93,19 @@ export async function availabilityAgentNode(state: StateType): Promise<Partial<S
           durationHours: 4,
           quantity: 1,
         });
+        // Treat unconfigured schedules as available for planning; final dates are
+        // still confirmed by the vendor/admin before any enquiry or booking.
+        const planningAvailable = result.isAvailable || !result.isConfigured;
         const conflictReason =
           result.conflictReason ||
           (result.isAvailable ? undefined : result.conflictDetails?.message || "Unavailable");
         vendorResults.push({
           vendorId: vendor.vendorId,
           serviceId,
-          available: result.isAvailable,
-          ...(conflictReason ? { conflictReason } : {}),
+          available: planningAvailable,
+          ...(conflictReason && !planningAvailable ? { conflictReason } : {}),
         } as VendorAvailabilityResult);
-        if (result.isAvailable) availableVendorIds.push(vendor.vendorId);
+        if (planningAvailable) availableVendorIds.push(vendor.vendorId);
       } catch (err: any) {
         vendorResults.push({
           vendorId: vendor.vendorId,

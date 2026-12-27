@@ -79,10 +79,7 @@ class EventPlannerScreen extends StatelessWidget {
               final allPackages =
                   packageSnapshot.data ?? const <PackageModel>[];
               final packages = allPackages
-                  .where(
-                    (p) =>
-                        p.eventTypeId == null || p.eventTypeId == eventTypeId,
-                  )
+                  .where((p) => p.eventTypeId == eventTypeId)
                   .toList();
 
               return SingleChildScrollView(

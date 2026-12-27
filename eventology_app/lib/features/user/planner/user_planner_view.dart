@@ -343,9 +343,7 @@ class _UserPlannerViewState extends State<UserPlannerView> {
           return false;
         }
         if (amount > 1000000000) {
-          setState(
-            () => _step4Error = 'Enter a budget up to ₹100 Crore.',
-          );
+          setState(() => _step4Error = 'Enter a budget up to ₹100 Crore.');
           return false;
         }
       }
@@ -1812,49 +1810,59 @@ class _UserPlannerViewState extends State<UserPlannerView> {
         Wrap(
           spacing: 10,
           runSpacing: 10,
-          children: _eventTypes.map((event) {
-            return InkWell(
-              onTap: () =>
-                  context.push('/planner/details/${event.eventTypeId}'),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.glassBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.layers_outlined,
-                      color: AppColors.primary,
-                      size: 15,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${event.name} packages',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+          children: () {
+            final seenKeys = <String>{};
+            final uniqueTypes = _eventTypes
+                .where(
+                  (event) =>
+                      event.name.trim().isNotEmpty &&
+                      seenKeys.add(canonicalEventTypeKey(event.name)),
+                )
+                .toList();
+            return uniqueTypes.map((event) {
+              return InkWell(
+                onTap: () =>
+                    context.push('/planner/details/${event.eventTypeId}'),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.glassBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.layers_outlined,
+                        color: AppColors.primary,
+                        size: 15,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: AppColors.textSecondary,
-                      size: 14,
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        '${event.name} packages',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: AppColors.textSecondary,
+                        size: 14,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }).toList(),
+              );
+            }).toList();
+          }(),
         ),
       ],
     );

@@ -180,8 +180,7 @@ class UserProfileView extends StatelessWidget {
                       _ProfileItem(
                         icon: Icons.assignment_outlined,
                         label: 'My enquiries',
-                        subtitle:
-                            'Quotes from venues and vendors after admin approval',
+                        subtitle: 'Quotes from venues and vendors after admin approval',
                         onTap: () => context.push('/my-enquiries'),
                       ),
                       _ProfileItem(
@@ -230,6 +229,12 @@ class UserProfileView extends StatelessWidget {
                   _ProfileSection(
                     title: 'Account',
                     items: [
+                      _ProfileItem(
+                        icon: Icons.hub_outlined,
+                        label: 'Connectors',
+                        subtitle: 'MCP keys and messaging channels',
+                        onTap: () => context.push('/connectors'),
+                      ),
                       _ProfileItem(
                         icon: Icons.chat_bubble_outline_rounded,
                         label: 'Messaging channels',

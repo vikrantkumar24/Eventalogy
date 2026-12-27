@@ -347,6 +347,10 @@ class _AccountMenuButton extends StatelessWidget {
           ),
         ),
         const PopupMenuItem(
+          value: 'connectors',
+          child: _MenuItemLabel(icon: Icons.hub_outlined, label: 'Connectors'),
+        ),
+        const PopupMenuItem(
           value: 'bookings',
           child: _MenuItemLabel(
             icon: Icons.receipt_long_outlined,

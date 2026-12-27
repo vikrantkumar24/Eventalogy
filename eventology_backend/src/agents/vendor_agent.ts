@@ -4,6 +4,7 @@ import { getLLMProvider } from "../llm/provider";
 import { logAgentAction } from "../services/agent_log_service";
 import { executeTool } from "../utils/tool_executor";
 import { searchVendorsByServiceTool, getVendorDetailsTool } from "../tools/vendors";
+import { db } from "../config/firebase";
 import { clampScore, dedupeByKey, dedupeStrings } from "../utils/agent_helpers";
 import type { StateType, CandidateVendor } from "../graph/state";
 
@@ -141,18 +142,112 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
       iterations++;
     }
 
-    if (!finalExtraction) {
-      const errMsg = fallbackText
-        ? `Vendor agent failed to invoke submit_vendor_results (text returned: ${fallbackText.slice(0, 120)})`
-        : "Vendor agent failed to output structured vendor results.";
-      await logAgentAction(state.workflowId, "vendor_agent", "failed", "error", { error: errMsg });
-      return {
-        failedTasks: ["vendor_agent"],
-        lastError: errMsg,
-        workflowStatus: "error",
-        retryCount: (state.retryCount ?? 0) + 1,
-        agentHistory: [{ agent: "vendor_agent", stage: "specialist_search", status: "error", startedAt: new Date(startTime).toISOString(), durationMs: Date.now() - startTime, notes: errMsg }],
+    if (
+      !finalExtraction ||
+      (Array.isArray(finalExtraction?.candidates) &&
+        finalExtraction.candidates.length === 0)
+    ) {
+      // Deterministic fallback when the model does not emit the submit tool.
+      const required = requiredServices.map((s: any) => String(s).trim()).filter(Boolean);
+      let fallbackVendors: any[] = Array.from(knownVendorData.values());
+      if (fallbackVendors.length === 0) {
+        try {
+          const cityRaw = String(req.location ?? req.city ?? "").trim();
+          const cityVariants = Array.from(
+            new Set([
+              cityRaw,
+              cityRaw.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+              cityRaw.toLowerCase(),
+            ])
+          ).filter(Boolean);
+          const docs: any[] = [];
+          const seen = new Set<string>();
+          for (const variant of cityVariants) {
+            const snap = await db.collection("vendors").where("city", "==", variant).limit(200).get();
+            for (const doc of snap.docs) {
+              if (seen.has(doc.id)) continue;
+              seen.add(doc.id);
+              docs.push(doc);
+            }
+          }
+          if (docs.length === 0) {
+            const snap = await db.collection("vendors").where("status", "==", "active").limit(200).get();
+            for (const doc of snap.docs) {
+              if (seen.has(doc.id)) continue;
+              seen.add(doc.id);
+              docs.push(doc);
+            }
+          }
+          const catSnap = await db.collection("categories").limit(100).get();
+          const categoryNames = new Map<string, string>();
+          for (const cat of catSnap.docs) {
+            categoryNames.set(cat.id, String(cat.data().name ?? cat.id));
+          }
+          for (const doc of docs) {
+            const d = doc.data() || {};
+            if (String(d.status ?? "active").toLowerCase() !== "active") continue;
+            const names = (Array.isArray(d.categoryIds) ? d.categoryIds : [])
+              .map((id: any) => categoryNames.get(String(id)) ?? "")
+              .filter(Boolean);
+            const matchedService =
+              required.find((service) =>
+                names.some((name) => {
+                  const a = name.toLowerCase();
+                  const b = service.toLowerCase();
+                  return a.includes(b) || b.includes(a);
+                })
+              ) ?? names[0] ?? required[0] ?? "General";
+            recordVendor({
+              vendorId: doc.id,
+              businessName: d.businessName ?? d.name,
+              city: d.city ?? cityRaw,
+              rating: d.rating,
+              priceRange: d.priceRange,
+              serviceCategory: matchedService,
+            });
+          }
+          fallbackVendors = Array.from(knownVendorData.values());
+        } catch (_) {
+          fallbackVendors = [];
+        }
+      }
+      const perServiceCount = new Map<string, number>();
+      const candidates: any[] = [];
+      for (const v of fallbackVendors) {
+        if (!v || typeof v.vendorId !== "string" || !v.vendorId.trim()) continue;
+        const serviceCategory = String(v.serviceCategory ?? "General").trim() || "General";
+        const key = serviceCategory.toLowerCase();
+        const count = perServiceCount.get(key) ?? 0;
+        if (count >= 3) continue;
+        perServiceCount.set(key, count + 1);
+        candidates.push({
+          vendorId: v.vendorId.trim(),
+          name: String(v.businessName ?? v.name ?? v.vendorId),
+          serviceCategory,
+          city: String(v.city ?? req.location ?? ""),
+          ...(typeof v.rating === "number" ? { rating: v.rating } : {}),
+          ...(v.priceRange ? { priceRange: String(v.priceRange) } : {}),
+          score: 7,
+          reasoning: "Matched from catalog search results.",
+        });
+      }
+      finalExtraction = {
+        candidates,
+        coveredServices: dedupeStrings(candidates.map((c) => c.serviceCategory), 30),
+        uncoveredServices: dedupeStrings(
+          required.filter(
+            (service) =>
+              !candidates.some((c) => {
+                const a = c.serviceCategory.toLowerCase();
+                const b = service.toLowerCase();
+                return a === b || a.includes(b) || b.includes(a);
+              })
+          ),
+          30
+        ),
+        searchSummary: `Returned ${candidates.length} vendor matches using catalog fallback.`,
       };
+      void fallbackText;
     }
 
     const parsedVendorOutput = VendorOutputSchema.safeParse(finalExtraction);

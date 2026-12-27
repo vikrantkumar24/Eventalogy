@@ -32,6 +32,7 @@ import '../../services/auth_state_notifier.dart';
 import '../../core/config/app_variant.dart';
 import '../../services/analytics_service.dart';
 import '../../features/user/whatsapp/whatsapp_link_screen.dart';
+import '../../features/user/connectors/connectors_screen.dart';
 import '../../features/user/profile/become_vendor_screen.dart';
 
 import '../../features/user/bookings/screens/customer_bookings_screen.dart';
@@ -326,7 +327,7 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/connectors',
-      redirect: (context, state) => '/link-whatsapp',
+      builder: (context, state) => const ConnectorsScreen(),
     ),
     GoRoute(
       path: '/become-vendor',

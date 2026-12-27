@@ -504,10 +504,7 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $idToken',
         },
-        body: jsonEncode({
-          'channel': 'instagram',
-          'externalId': _igExternalId,
-        }),
+        body: jsonEncode({'channel': 'instagram', 'externalId': _igExternalId}),
       );
       final data = _decodeBody(response.body);
       if (!mounted) return;
@@ -569,91 +566,94 @@ class _WhatsAppLinkScreenState extends State<WhatsAppLinkScreen> {
           ] else ...[
             if (_igConfigured == false) ...[
               const _StatusBanner(
-                text: 'Stud on Instagram is not enabled on the server yet. You can generate a code now; DMs will work after admin adds Instagram credentials.',
+                text: 'Instagram linking is not available right now. You can try again later.',
                 isError: true,
               ),
               const SizedBox(height: 12),
             ],
             if (_igCode != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceLighter,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.glassBorder),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      _igCode!,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'monospace',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLighter,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.glassBorder),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        _igCode!,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontFamily: 'monospace',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.copy_rounded,
-                      size: 18,
-                      color: AppColors.primary,
+                    IconButton(
+                      icon: const Icon(
+                        Icons.copy_rounded,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: 'Copy code',
+                      onPressed: () =>
+                          _copyText(_igCode!, 'Instagram code copied.'),
                     ),
-                    tooltip: 'Copy code',
-                    onPressed: () =>
-                        _copyText(_igCode!, 'Instagram code copied.'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Send this code in an Instagram DM to the Eventalogy account within 15 minutes.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-                height: 1.4,
+              const SizedBox(height: 10),
+              const Text(
+                'Send this code in an Instagram DM to the Eventalogy account within 15 minutes.',
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (_igError != null) ...[
-            _StatusBanner(text: _igError!, isError: true),
-            const SizedBox(height: 12),
-          ],
-          OutlinedButton.icon(
-            onPressed: _igLoading ? null : _generateInstagramCode,
-            icon: _igLoading
-                ? const SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.primary,
+              const SizedBox(height: 12),
+            ],
+            if (_igError != null) ...[
+              _StatusBanner(text: _igError!, isError: true),
+              const SizedBox(height: 12),
+            ],
+            OutlinedButton.icon(
+              onPressed: _igLoading ? null : _generateInstagramCode,
+              icon: _igLoading
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : Icon(
+                      _igCode == null
+                          ? Icons.key_outlined
+                          : Icons.refresh_rounded,
+                      size: 17,
                     ),
-                  )
-                : Icon(
-                    _igCode == null
-                        ? Icons.key_outlined
-                        : Icons.refresh_rounded,
-                    size: 17,
-                  ),
-            label: Text(
-              _igCode == null ? 'Generate code' : 'Generate a new code',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.glassBorder),
-              minimumSize: const Size(0, 46),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+              label: Text(
+                _igCode == null ? 'Generate code' : 'Generate a new code',
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.glassBorder),
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
-          ),
           ],
         ],
       ),
