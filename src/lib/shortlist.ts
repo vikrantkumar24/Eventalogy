@@ -22,8 +22,12 @@ export function readShortlist(): ShortlistEntry[] {
 
 function writeShortlist(items: ShortlistEntry[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(KEY, JSON.stringify(items));
-  window.dispatchEvent(new Event("eventalogy-shortlist-updated"));
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(items));
+    window.dispatchEvent(new Event("eventalogy-shortlist-updated"));
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
 }
 
 export function isShortlisted(type: string, itemId: string): boolean {

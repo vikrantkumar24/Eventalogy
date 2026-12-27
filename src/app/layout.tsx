@@ -173,7 +173,7 @@ _paq.push(['enableLinkTracking']);
           <AnalyticsProvider />
         </Suspense>
         <Navbar />
-        <main className="flex-1 pb-[72px] md:pb-0">{children}</main>
+        <main className="flex-1 pb-[96px] md:pb-0">{children}</main>
         <Footer />
         <ConciergeBar />
       </body>

@@ -41,7 +41,7 @@ export default function WebAppGatewayPage() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit antialiased flex flex-col selection:bg-[#FDE68A] selection:text-[#78350F]">
 
-      <main className="flex-1">
+      <div className="flex-1">
         {/* ── 1. Clean Editorial Hero ───────────────────────────────────────── */}
         <section className="border-b border-[#E8E2D5] bg-gradient-to-b from-[#FFFDF9] via-[#FAF8F5] to-white py-14 md:py-20 px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-5xl space-y-6">
@@ -343,7 +343,7 @@ export default function WebAppGatewayPage() {
             </Link>
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

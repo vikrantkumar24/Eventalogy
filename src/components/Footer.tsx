@@ -51,13 +51,13 @@ export default function Footer() {
   if (pathname?.startsWith("/masoom-sharma")) return null;
 
   return (
-    <footer className="relative z-10 overflow-hidden bg-ink px-4 py-16 text-slate-400 sm:px-6 lg:px-8">
+    <footer className="relative z-10 overflow-hidden bg-ink px-4 pb-24 pt-16 text-slate-400 sm:px-6 lg:px-8">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent" />
       <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-accent/20 blur-[100px]" />
       <div className="pointer-events-none absolute -right-24 bottom-0 h-72 w-72 rounded-full bg-accent-magenta/20 blur-[110px]" />
 
       <div className="relative mx-auto max-w-7xl space-y-12">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           {/* Brand */}
           <div className="space-y-5 lg:col-span-4">
             <Link href="/" className="inline-flex items-center" aria-label="Eventalogy home">

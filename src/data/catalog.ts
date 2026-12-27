@@ -21,7 +21,7 @@ export interface VendorItem {
   name: string;
   city: string;
   category: string;
-  categoryKey: "Audio" | "Lighting" | "Catering" | "Power" | "Decor" | "Photography";
+  categoryKey: "Audio" | "Lighting" | "Catering" | "Power" | "Decor" | "Photography" | "Mehendi" | "Other";
   tier: string;
   rating: string;
   pricing: string;

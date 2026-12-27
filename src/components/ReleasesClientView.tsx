@@ -122,7 +122,7 @@ export default function ReleasesClientView({
   ];
 
   return (
-    <main className="flex-1">
+    <div className="flex-1">
       {/* ── 1. Hero ──────────────────────────────────────────────────────────── */}
       <section className="border-b border-[#E8E2D5] bg-gradient-to-b from-[#FFFDF9] via-[#FAF8F5] to-white py-14 md:py-20 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-6">
@@ -376,7 +376,7 @@ export default function ReleasesClientView({
                 evt_mcp_YOUR_KEY
               </code>{" "}
               with your key from{" "}
-              <Link href="/studio/connectors" className="font-semibold text-[#B8860B] hover:underline">
+              <Link href="/studio/index.html#/connectors" className="font-semibold text-[#B8860B] hover:underline">
                 Studio Connectors
               </Link>
               .
@@ -522,6 +522,6 @@ export default function ReleasesClientView({
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

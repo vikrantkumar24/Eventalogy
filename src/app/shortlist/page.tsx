@@ -66,13 +66,13 @@ export default function ShortlistPage() {
                     </p>
                     <p className="text-xs text-textSecondary">
                       {item.type}
-                      {item.city ? ` � ${item.city}` : ""}
+                      {item.city ? ` · ${item.city}` : ""}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/browse/${encodeURIComponent(item.itemId)}`}
+                    href={item.type === "package" ? `/packages/${encodeURIComponent(item.itemId)}` : `/browse/${encodeURIComponent(item.itemId)}`}
                     className="rounded-lg border border-borderLight px-3 py-1.5 text-xs font-semibold text-textPrimary hover:border-brand-gold"
                   >
                     View
