@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/external_link.dart';
 import '../../../models/design_plan_model.dart';
 import '../../../models/equipment_item_model.dart';
 import '../../../services/artifact_action_service.dart';
@@ -1602,8 +1604,19 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
     }
   }
 
+  void _open3dStudio() {
+    final designId = _current?.designId ?? '';
+    final url = designId.isNotEmpty
+        ? '/studio/3d?designId=${Uri.encodeQueryComponent(designId)}'
+        : '/studio/3d';
+    openExternalUrl(url);
+  }
+
   Future<void> _handlePlanMenuAction(String value) async {
     switch (value) {
+      case 'studio3d':
+        _open3dStudio();
+        break;
       case 'undo':
         await _undo();
         break;
@@ -1680,6 +1693,11 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                   ),
                   onSelected: _handlePlanMenuAction,
                   itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'studio3d',
+                      child: Text('Open 3D Wedding Studio'),
+                    ),
+                    const PopupMenuDivider(),
                     PopupMenuItem(
                       value: 'undo',
                       enabled: _undoStack.isNotEmpty && !_saving,
@@ -1846,6 +1864,34 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                 ),
               ],
             ],
+            if (kIsWeb && compactHeader)
+              IconButton(
+                tooltip: 'Open 3D Wedding Studio',
+                onPressed: _open3dStudio,
+                icon: const Icon(
+                  Icons.view_in_ar_rounded,
+                  color: AppColors.primary,
+                  size: 21,
+                ),
+              ),
+            if (kIsWeb && !compactHeader)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: TextButton.icon(
+                  key: const Key('open_3d_wedding_studio_btn'),
+                  onPressed: _open3dStudio,
+                  icon: const Icon(Icons.view_in_ar_rounded, size: 17),
+                  label: const Text('3D Wedding Studio'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                ),
+              ),
             IconButton(
               tooltip: 'New plan',
               onPressed: (_saving || _deleting) ? null : _newPlan,

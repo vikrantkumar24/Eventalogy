@@ -59,3 +59,12 @@
 
 ## Deployment (24 Dec 2026)
 - Deployed: Firestore rules, backend (`e3fd2fa`), website marketing pages and rebuilt Flutter web studio (`ffdd33c`). Live smoke passed.
+
+## Update - 28 Dec 2026 (3D Wedding Studio Phase 1 + web-only client/admin strategy)
+- **3D Wedding Studio (Phase 1, web only)** added at `/studio/3d` in `Eventology-Website`: Three.js scene rendered from the saved `DesignPlan` geometry (stage/mandap, tables, chairs, FOH, exits, aisles), procedural ballroom + open-sky garden venues, three lighting moods (Day / Reception / Night), camera presets, drag with 0.25m snap, collision/aisle/exit/safe-spacing checks, properties inspector, library click-add + drag/drop, drag-drop ghost, and an in-page design chat assistant (add/move/rotate/remove items, mood switch, deterministic + AI plan review).
+- Shared auth: `/studio/3d` uses Firebase Auth with the same browser session as the Flutter Web Studio (verified admin sign-in from 3D opens Flutter Studio as `#/admin`); `/api/studio/[...path]` same-origin proxy forwards Bearer tokens to `/api/design` (no CORS issues on previews).
+- Persistence: every add/move/rotate/lock/remove/duplicate uses the existing `/api/design/:id/revision` endpoints (optimistic version lock, revision history, server validation and BOM updates).
+- Flutter Web Studio: added **3D Wedding Studio** button in the 2D Space Planner app bar (compact menu + icon), opens `/studio/3d?designId=...`; admins may now open `/design-studio` (still redirected from client home routes).
+- Strategy: Android APK/AAB builds now target **only the Eventalogy Partner app** (vendors + venues onboarding/bookings) via `tool/build_android_apps.ps1`; clients and admins plan in the web Studio. No Android APK/AAB was rebuilt in this milestone.
+- Website: `/app` gateway and Releases copy updated (3D Studio CTA, Partner app for vendors/venues, Web Studio for clients/admins); marketing chrome and analytics consent bar hidden inside `/studio/3d`; Navbar adds 3D Wedding Studio and updated app links.
+- Phase 2 candidates (not built yet): realistic walkthrough/eye-level controls, audio/speaker sound preview, guest flow overlays, AI chat via backend LLM tool loop, multi-angle 2D elevation/section drawings + exports, then extend from weddings to other event types.

@@ -1,3 +1,5 @@
+// Eventalogy Web Studio entrypoint for clients and admins (hosted at /studio/).
+// Android APK/AAB builds ship only lib/main_partner.dart (vendors + venues).
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';

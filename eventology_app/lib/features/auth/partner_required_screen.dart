@@ -28,7 +28,9 @@ class PartnerRequiredScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  partnerBuild ? 'Use your partner account' : 'Use the Partner app',
+                  partnerBuild
+                      ? 'Use your partner account'
+                      : 'Use the Partner app',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
@@ -39,8 +41,8 @@ class PartnerRequiredScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   partnerBuild
-                      ? 'This is the Eventalogy Partner app for vendors and venues. Client and admin accounts should sign in from the Eventalogy app or web app.'
-                      : 'Vendor and venue accounts use the Eventalogy Partner Android app. Client and admin accounts use this app.',
+                      ? 'This is the Eventalogy Partner Android app for vendors and venues. Client and admin accounts plan on the Eventalogy web Studio instead.'
+                      : 'Vendor and venue accounts use the Eventalogy Partner Android app for onboarding and bookings. Client and admin accounts plan in the web Studio.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.textSecondary,

@@ -101,7 +101,11 @@ String? routeGuard({
   if (location.startsWith('/shared-plan/')) return null;
 
   if (role == 'admin') {
-    return location.startsWith('/admin') ? null : '/admin';
+    // Admins work in the admin console and can also open the 2D Space Planner
+    // (the web 3D Wedding Studio links back to it for the same design).
+    return location.startsWith('/admin') || location == '/design-studio'
+        ? null
+        : '/admin';
   }
   if (location.startsWith('/admin')) return '/home';
   if (location == '/vendor' || location.startsWith('/vendor/')) {

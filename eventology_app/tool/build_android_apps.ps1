@@ -1,6 +1,6 @@
-# Builds both separate Eventalogy Android apps and optionally uploads to Google Drive.
-#   customer = clients + admins (entrypoint lib/main.dart)
-#   partner  = vendors + venues (entrypoint lib/main_partner.dart)
+# Builds the Eventalogy Partner Android app for vendors and venues.
+# Clients and admins use the web Studio (2D Space Planner + 3D Wedding Studio),
+# so Android APK/AAB builds target only the Partner entrypoint (lib/main_partner.dart).
 # Without android/key.properties, release outputs use debug signing and are
 # NOT store-ready. Provide key.properties + upload keystore for Play.
 param(
@@ -31,22 +31,16 @@ function Copy-Artifact($source, $name) {
 }
 
 if ($IncludeDebug) {
-    flutter build apk --debug --no-pub --flavor customer -t lib/main.dart
-    Copy-Artifact "build\app\outputs\flutter-apk\app-customer-debug.apk" "Eventalogy-customer-debug.apk"
     flutter build apk --debug --no-pub --flavor partner -t lib/main_partner.dart
-    Copy-Artifact "build\app\outputs\flutter-apk\app-partner-debug.apk" "Eventalogy-partner-debug.apk"
+    Copy-Artifact "build\app\outputs\flutter-apk\app-partner-debug.apk" "Eventalogy-Partner-debug.apk"
 }
 if ($IncludeRelease) {
-    flutter build apk --release --no-pub --flavor customer -t lib/main.dart
-    Copy-Artifact "build\app\outputs\flutter-apk\app-customer-release.apk" "Eventalogy-customer-release-debugsigned.apk"
     flutter build apk --release --no-pub --flavor partner -t lib/main_partner.dart
-    Copy-Artifact "build\app\outputs\flutter-apk\app-partner-release.apk" "Eventalogy-partner-release-debugsigned.apk"
+    Copy-Artifact "build\app\outputs\flutter-apk\app-partner-release.apk" "Eventalogy-Partner-release-debugsigned.apk"
 }
 if ($IncludeBundle) {
-    flutter build appbundle --release --no-pub --flavor customer -t lib/main.dart
-    Copy-Artifact "build\app\outputs\bundle\customerRelease\app-customer-release.aab" "Eventalogy-customer-release-debugsigned.aab"
     flutter build appbundle --release --no-pub --flavor partner -t lib/main_partner.dart
-    Copy-Artifact "build\app\outputs\bundle\partnerRelease\app-partner-release.aab" "Eventalogy-partner-release-debugsigned.aab"
+    Copy-Artifact "build\app\outputs\bundle\partnerRelease\app-partner-release.aab" "Eventalogy-Partner-release-debugsigned.aab"
 }
 
 Write-Host "Outputs copied to $distDir"
