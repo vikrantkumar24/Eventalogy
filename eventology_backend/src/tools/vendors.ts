@@ -59,6 +59,7 @@ export const searchVendorsByServiceTool = tool(
         .map(doc => {
           const d = doc.data();
           const resolvedCity = locationCity.get(String(d.locationId ?? "")) || String(d.city ?? "");
+          const profileComplete = d.profileComplete === true;
           return {
             vendorId: doc.id,
             name: d.businessName,
@@ -70,8 +71,15 @@ export const searchVendorsByServiceTool = tool(
             pricingModel: d.pricingModel,
             description: d.description,
             portfolioImages: d.portfolioImages ?? [],
+            sourceVerified: d.verified === true,
+            profileComplete,
+            qualityStatus: d.qualityStatus || (profileComplete ? "complete" : "partial"),
+            verificationLevel: profileComplete ? "verified_complete" : "source_verified_partial",
+            verified: d.verified === true && profileComplete,
+            missingFields: d.missingFields || [],
           };
         })
+        .sort((a, b) => Number(b.profileComplete) - Number(a.profileComplete))
         .slice(0, 25);
 
       return JSON.stringify(vendors.length > 0 ? vendors : { message: `No vendors found for ${serviceCategory} in ${city ?? "any city"}.` });

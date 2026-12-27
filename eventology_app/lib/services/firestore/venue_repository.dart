@@ -38,7 +38,15 @@ class VenueRepository {
         .where('verified', isEqualTo: true)
         .limit(limit)
         .snapshots()
-        .map((s) => s.docs.map((d) => VenueModel.fromFirestore(d)).toList());
+        .map((s) {
+          final docs = s.docs.toList();
+          docs.sort((a, b) {
+            final ap = a.data()['profileComplete'] == true ? 1 : 0;
+            final bp = b.data()['profileComplete'] == true ? 1 : 0;
+            return bp.compareTo(ap);
+          });
+          return docs.map((d) => VenueModel.fromFirestore(d)).toList();
+        });
   }
 
   static Stream<List<VenueModel>> streamVenuesByType(

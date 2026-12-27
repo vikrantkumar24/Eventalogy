@@ -46,6 +46,7 @@ export const searchVenuesTool = tool(
         .map(doc => {
           const d = doc.data();
           const resolvedCity = locationCity.get(String(d.locationId ?? "")) || String(d.city ?? "");
+          const profileComplete = d.profileComplete === true;
           return {
             venueId: doc.id,
             name: d.name,
@@ -56,8 +57,15 @@ export const searchVenuesTool = tool(
             basePrice: d.priceFrom,
             amenities: d.amenities || [],
             description: d.description,
+            sourceVerified: d.verified === true,
+            profileComplete,
+            qualityStatus: d.qualityStatus || (profileComplete ? "complete" : "partial"),
+            verificationLevel: profileComplete ? "verified_complete" : "source_verified_partial",
+            verified: d.verified === true && profileComplete,
+            missingFields: d.missingFields || [],
           };
         })
+        .sort((a, b) => Number(b.profileComplete) - Number(a.profileComplete))
         .slice(0, 20);
 
       return JSON.stringify(
