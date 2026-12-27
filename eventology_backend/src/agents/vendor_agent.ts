@@ -142,7 +142,11 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
       iterations++;
     }
 
-    if (!finalExtraction) {
+    if (
+      !finalExtraction ||
+      (Array.isArray(finalExtraction?.candidates) &&
+        finalExtraction.candidates.length === 0)
+    ) {
       // Deterministic fallback when the model does not emit the submit tool.
       const required = requiredServices.map((s: any) => String(s).trim()).filter(Boolean);
       let fallbackVendors: any[] = Array.from(knownVendorData.values());

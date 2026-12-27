@@ -189,7 +189,11 @@ Do not filter by arbitrary rules. Reason about what makes a venue suitable for t
       iterations++;
     }
 
-    if (!finalExtraction) {
+    if (
+      !finalExtraction ||
+      (Array.isArray(finalExtraction?.candidates) &&
+        finalExtraction.candidates.length === 0)
+    ) {
       // Deterministic fallback when the model does not emit the submit tool.
       let rawVenues: any[] = Array.from(knownVenueData.values());
       if (rawVenues.length === 0) {
@@ -255,6 +259,7 @@ Do not filter by arbitrary rules. Reason about what makes a venue suitable for t
               : {}),
             ...(Array.isArray(v.amenities) ? { amenities: v.amenities.map(String) } : {}),
             score: 8,
+            reasoning: "Matched from catalog search results.",
           }))
           .filter((c: any) => c.venueId),
         searchSummary:
