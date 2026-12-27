@@ -102,6 +102,54 @@ List<String> mergeEventTypes(List<EventTypeModel> firestoreEventTypes) {
   return merged;
 }
 
+const Set<String> _kCanonicalIndiaStates = {
+  'andhra pradesh',
+  'arunachal pradesh',
+  'assam',
+  'bihar',
+  'chandigarh',
+  'chhattisgarh',
+  'dadra and nagar haveli and daman and diu',
+  'delhi',
+  'goa',
+  'gujarat',
+  'haryana',
+  'himachal pradesh',
+  'jammu & kashmir',
+  'jammu and kashmir',
+  'jharkhand',
+  'karnataka',
+  'kerala',
+  'ladakh',
+  'lakshadweep',
+  'madhya pradesh',
+  'maharashtra',
+  'manipur',
+  'meghalaya',
+  'mizoram',
+  'nagaland',
+  'odisha',
+  'puducherry',
+  'punjab',
+  'rajasthan',
+  'sikkim',
+  'tamil nadu',
+  'telangana',
+  'tripura',
+  'uttar pradesh',
+  'uttarakhand',
+  'west bengal',
+  'andaman and nicobar islands',
+};
+
+const Map<String, String> _kCityAliases = {
+  'lonavla': 'Lonavala',
+};
+
+const Map<String, String> _kCityStateOverrides = {
+  'dandeli': 'Karnataka',
+};
+
 /// Builds a Country -> State -> Sorted Cities catalog by merging
 /// [kIndiaStateCitiesCatalog] with live Firestore [LocationModel] entries.
 Map<String, Map<String, List<String>>> buildLocationCatalog(
@@ -119,11 +167,21 @@ Map<String, Map<String, List<String>>> buildLocationCatalog(
   for (final loc in firestoreLocations) {
     final country =
         loc.country.trim().isNotEmpty ? loc.country.trim() : 'India';
-    final state = loc.state.trim();
-    final city = loc.city.trim();
+    var state = loc.state.trim();
+    var city = loc.city.trim();
     if (state.isEmpty || city.isEmpty) continue;
 
+    final alias = _kCityAliases[city.toLowerCase()];
+    if (alias != null) city = alias;
+
     final countryKey = _findIgnoreCaseKey(raw.keys, country) ?? country;
+    if (countryKey == 'India') {
+      final stateOverride = _kCityStateOverrides[city.toLowerCase()];
+      if (stateOverride != null) state = stateOverride;
+      // Ignore dirty Firestore docs where a city name was stored in `state`.
+      if (!_kCanonicalIndiaStates.contains(state.toLowerCase())) continue;
+    }
+
     final statesMap = raw.putIfAbsent(countryKey, () => {});
     final stateKey = _findIgnoreCaseKey(statesMap.keys, state) ?? state;
     final citiesMap = statesMap.putIfAbsent(stateKey, () => {});

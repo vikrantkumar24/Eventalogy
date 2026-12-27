@@ -77,7 +77,9 @@ String? routeGuard({
     if (role != 'vendor') {
       return location == '/partner-required' ? null : '/partner-required';
     }
-    return location.startsWith('/vendor') ? null : '/vendor';
+    return (location == '/vendor' || location.startsWith('/vendor/'))
+        ? null
+        : '/vendor';
   }
 
   // Customer app = clients and admins only. Vendors use the Partner app.
@@ -101,7 +103,9 @@ String? routeGuard({
     return location.startsWith('/admin') ? null : '/admin';
   }
   if (location.startsWith('/admin')) return '/home';
-  if (location.startsWith('/vendor')) return '/become-vendor';
+  if (location == '/vendor' || location.startsWith('/vendor/')) {
+    return '/become-vendor';
+  }
 
   return null;
 }
