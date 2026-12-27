@@ -160,7 +160,8 @@ async function fetchOrderedCollection(colName: string, limitCount: number) {
     : db.collection(colName);
   try {
     return await base.orderBy("createdAt", "desc").limit(limitCount).get();
-  } catch {
+  } catch (err: any) {
+    console.warn(`[PublicCatalog] Indexed orderBy query failed for ${colName}, falling back:`, err?.message || err);
     return await base.limit(limitCount).get();
   }
 }

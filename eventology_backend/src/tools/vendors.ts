@@ -23,40 +23,37 @@ export const searchVendorsByServiceTool = tool(
 
       const wantedCity = typeof city === "string" ? city.trim().toLowerCase() : "";
       const locationCity = new Map<string, string>();
-      const matchedLocationIds = new Set<string>();
+      const exactLocationIds = new Set<string>();
+      const partialLocationIds = new Set<string>();
       if (wantedCity) {
-        try {
-          const locSnap = await db.collection("locations").where("active", "==", true).get();
-          for (const locDoc of locSnap.docs) {
-            const ld = locDoc.data() || {};
-            const c = String(ld.city ?? "").trim();
-            if (c) {
-              locationCity.set(locDoc.id, c);
-              const lc = c.toLowerCase();
-              if (lc === wantedCity || lc.includes(wantedCity) || wantedCity.includes(lc)) {
-                matchedLocationIds.add(locDoc.id);
-              }
-            }
-          }
-        } catch (_) {
-          // Location lookup is best-effort; direct vendor.city fallback still applies below.
+        const locSnap = await db.collection("locations").where("active", "==", true).get();
+        for (const locDoc of locSnap.docs) {
+          const ld = locDoc.data() || {};
+          const c = String(ld.city ?? "").trim();
+          if (!c) continue;
+          locationCity.set(locDoc.id, c);
+          const lc = c.toLowerCase();
+          if (lc === wantedCity) exactLocationIds.add(locDoc.id);
+          else if (lc.includes(wantedCity) || wantedCity.includes(lc)) partialLocationIds.add(locDoc.id);
         }
       }
+      const matchedLocationIds = exactLocationIds.size ? exactLocationIds : partialLocationIds;
+      if (wantedCity && matchedLocationIds.size === 0) {
+        return JSON.stringify({ message: `No vendors found for ${serviceCategory} in ${city}.` });
+      }
 
+      // Indexed query: status (+ categoryIds + locationId)
       let query: FirebaseFirestore.Query = db.collection("vendors").where("status", "==", "active");
       if (matchingCatIds.length === 1) {
         query = query.where("categoryIds", "array-contains", matchingCatIds[0]);
       } else if (matchingCatIds.length > 1) {
         query = query.where("categoryIds", "array-contains-any", matchingCatIds);
       }
+      const locIds = [...matchedLocationIds].slice(0, 10);
+      if (locIds.length === 1) query = query.where("locationId", "==", locIds[0]);
+      else if (locIds.length > 1) query = query.where("locationId", "in", locIds);
 
       const snapshot = await query.limit(100).get();
-      const cityMatches = (resolvedCity: string) => {
-        if (!wantedCity) return true;
-        const rc = resolvedCity.toLowerCase();
-        if (!rc) return false;
-        return rc === wantedCity || rc.includes(wantedCity) || wantedCity.includes(rc);
-      };
 
       const vendors = snapshot.docs
         .map(doc => {
@@ -75,9 +72,6 @@ export const searchVendorsByServiceTool = tool(
             portfolioImages: d.portfolioImages ?? [],
           };
         })
-        .filter(v =>
-          !wantedCity || matchedLocationIds.has(String(v.locationId)) || cityMatches(v.city)
-        )
         .slice(0, 25);
 
       return JSON.stringify(vendors.length > 0 ? vendors : { message: `No vendors found for ${serviceCategory} in ${city ?? "any city"}.` });
