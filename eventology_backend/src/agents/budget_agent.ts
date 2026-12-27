@@ -32,8 +32,8 @@ const RiggingSpecSchema = z.object({
 });
 
 const BudgetOutputSchema = z.object({
-  selectedVenueId: z.string().nullable(),
-  selectedVendorIds: z.array(z.string()),
+  selectedVenueId: z.string().nullish(),
+  selectedVendorIds: z.array(z.string()).nullish(),
   recommendations: z.array(z.object({
     type: z.enum(["venue", "vendor", "package"]),
     entityId: z.string(),
@@ -58,7 +58,7 @@ const BudgetOutputSchema = z.object({
     overageAmount: z.number().nullish(),
     notes: z.string().nullish(),
   }),
-  budgetSufficient: z.boolean(),
+  budgetSufficient: z.boolean().nullish(),
   alternativeOption: z.string().nullish(),
 });
 
@@ -238,7 +238,7 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
       validationErrors.push("No available venues exist to select.");
     }
 
-    const selectedVendorIds: string[] = dedupeStrings(output.selectedVendorIds, 50);
+    const selectedVendorIds: string[] = dedupeStrings(output.selectedVendorIds ?? [], 50);
     const invalidVendorIds = selectedVendorIds.filter(
       (id: string) => !availableVendors.some((v) => v.vendorId === id)
     );
