@@ -165,6 +165,71 @@ async function fetchOrderedCollection(colName: string, limitCount: number) {
   }
 }
 
+function searchCaseVariants(q: string): string[] {
+  const raw = q.trim();
+  if (!raw) return [];
+  const title = raw.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return Array.from(new Set([raw, title, raw.toLowerCase(), raw.toUpperCase()])).filter(Boolean);
+}
+
+function mergeUniqueDocs(...groups: any[][]): any[] {
+  const byId = new Map<string, any>();
+  for (const group of groups) {
+    for (const doc of group) byId.set(doc.id, doc);
+  }
+  return Array.from(byId.values());
+}
+
+async function fetchIndexedSearchDocs(
+  colName: "venues" | "vendors",
+  q: string,
+  meta: any
+): Promise<any[]> {
+  const variants = searchCaseVariants(q);
+  const nameField = colName === "venues" ? "name" : "businessName";
+  const jobs: Array<Promise<any>> = [];
+  for (const variant of variants) {
+    const prefix = variant.replace(/\uf8ff/g, "");
+    jobs.push(db.collection(colName).where("city", "==", variant).limit(500).get());
+    jobs.push(
+      db.collection(colName)
+        .orderBy(nameField)
+        .where(nameField, ">=", prefix)
+        .where(nameField, "<=", `${prefix}\uf8ff`)
+        .limit(150)
+        .get()
+    );
+  }
+  if (colName === "venues") {
+    const typeIds = Array.from(meta.venueTypeMap.entries())
+      .filter(([, label]) => String(label).toLowerCase().includes(q))
+      .map(([id]) => String(id));
+    for (const id of typeIds) {
+      jobs.push(db.collection(colName).where("venueTypeId", "==", id).limit(500).get());
+    }
+  } else {
+    const categoryIds = Array.from(meta.categoryMap.entries())
+      .filter(([, label]) => String(label).toLowerCase().includes(q))
+      .map(([id]) => String(id));
+    for (const id of categoryIds) {
+      jobs.push(db.collection(colName).where("categoryIds", "array-contains", id).limit(500).get());
+    }
+  }
+  const results = await Promise.allSettled(jobs);
+  const docs: any[] = [];
+  for (const result of results) {
+    if (result.status === "fulfilled") {
+      docs.push(...result.value.docs);
+    } else {
+      console.warn(
+        `[PublicCatalog] Indexed search fallback failed for ${colName}:`,
+        result.reason?.message || result.reason
+      );
+    }
+  }
+  return docs;
+}
+
 /** Maps a Firestore venue doc to the PII-free public catalog shape. */
 function mapPublicVenueDoc(doc: any, meta: any): any | null {
   const d = doc.data() || {};
@@ -229,15 +294,18 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     const meta = await getCatalogMeta();
     const fetchLimit = q ? 300 : page * limit;
 
-    const [venuesSnap, vendorsSnap, packagesSnap] = await Promise.all([
-      tab === "vendors" ? Promise.resolve(null) : fetchOrderedCollection("venues", fetchLimit),
-      tab === "venues" ? Promise.resolve(null) : fetchOrderedCollection("vendors", fetchLimit),
-      tab === "all" ? db.collection("packages").limit(12).get() : Promise.resolve(null),
-    ]);
+    const [venuesSnap, vendorsSnap, packagesSnap, indexedVenueDocs, indexedVendorDocs] =
+      await Promise.all([
+        tab === "vendors" ? Promise.resolve(null) : fetchOrderedCollection("venues", fetchLimit),
+        tab === "venues" ? Promise.resolve(null) : fetchOrderedCollection("vendors", fetchLimit),
+        tab === "all" ? db.collection("packages").limit(12).get() : Promise.resolve(null),
+        q && tab !== "vendors" ? fetchIndexedSearchDocs("venues", q, meta) : Promise.resolve([]),
+        q && tab !== "venues" ? fetchIndexedSearchDocs("vendors", q, meta) : Promise.resolve([]),
+      ]);
 
     let venues: any[] = [];
     if (venuesSnap) {
-      venues = venuesSnap.docs
+      venues = mergeUniqueDocs(venuesSnap.docs, indexedVenueDocs)
         .map((doc) => mapPublicVenueDoc(doc, meta))
         .filter(Boolean);
 
@@ -255,7 +323,7 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
 
     let vendors: any[] = [];
     if (vendorsSnap) {
-      vendors = vendorsSnap.docs
+      vendors = mergeUniqueDocs(vendorsSnap.docs, indexedVendorDocs)
         .map((doc) => mapPublicVendorDoc(doc, meta))
         .filter(Boolean);
 
