@@ -1,0 +1,220 @@
+export type Layer =
+  | "stage"
+  | "seating"
+  | "foh"
+  | "circulation"
+  | "decor"
+  | "catering"
+  | "equipment"
+  | "power"
+  | "rigging"
+  | "annotation";
+
+export type RoomWall = "north" | "south" | "east" | "west";
+
+export interface DesignObject {
+  id: string;
+  type: string;
+  label: string;
+  layer: Layer;
+  shape: "rect" | "circle";
+  /** Centre X in metres from the top-left room origin. */
+  x: number;
+  /** Centre Y in metres from the top-left room origin (Y grows toward the entrance). */
+  y: number;
+  width: number;
+  depth: number;
+  rotation?: number;
+  heightM?: number;
+  locked?: boolean;
+  equipmentId?: string;
+  source?: string;
+  metadata?: Record<string, any>;
+}
+
+export interface DesignRect {
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+}
+
+export interface DesignAisle extends DesignRect {
+  id: string;
+  label: string;
+  type: string;
+  widthM: number;
+}
+
+export interface DesignExit {
+  id: string;
+  label: string;
+  wall: RoomWall;
+  positionM: number;
+  widthM: number;
+  clearanceZone: DesignRect;
+  source?: string;
+}
+
+export interface DesignIssue {
+  code: string;
+  severity: "error" | "warning";
+  message: string;
+  objectIds?: string[];
+}
+
+export interface DesignBomLine {
+  itemType: string;
+  label: string;
+  quantity: number;
+  unit: string;
+  unitPricePaise: number | null;
+  lineTotalPaise: number | null;
+  pricingStatus: string;
+  equipmentId?: string;
+  vendorId?: string | null;
+  source?: string;
+}
+
+export interface DesignRoom {
+  lengthM: number;
+  widthM: number;
+  ceilingHeightM: number | null;
+  openSky: boolean;
+  areaM2: number;
+  source?: string;
+  shape?: "rect" | "l_shape";
+  notch?: { widthM: number; depthM: number };
+}
+
+export interface DesignPlan {
+  designId?: string;
+  schemaVersion: string;
+  workflowId?: string;
+  eventId?: string;
+  eventTitle?: string;
+  eventType: string;
+  eventTypeLabel: string;
+  layoutMode: string;
+  guestCount: number;
+  seatedCapacity: number;
+  room: DesignRoom;
+  venueId?: string;
+  venueName?: string;
+  units: "m";
+  origin: "top_left";
+  objects: DesignObject[];
+  exits: DesignExit[];
+  aisles: DesignAisle[];
+  validation: {
+    passed: boolean;
+    issues: DesignIssue[];
+    errorCount: number;
+    warningCount: number;
+  };
+  bom: DesignBomLine[];
+  assumptions: string[];
+  warnings: string[];
+  version: number;
+  revision: number;
+  requiresReview: boolean;
+  updatedAt: string;
+  createdAt?: string;
+}
+
+export type RevisionOp =
+  | { op: "move"; objectId: string; x: number; y: number }
+  | {
+      op: "update";
+      objectId: string;
+      patch: Partial<
+        Pick<DesignObject, "x" | "y" | "rotation" | "width" | "depth" | "label" | "locked" | "heightM">
+      >;
+    }
+  | { op: "remove"; objectId: string }
+  | {
+      op: "add";
+      object: {
+        type: string;
+        label?: string;
+        layer?: Layer;
+        shape?: "rect" | "circle";
+        x: number;
+        y: number;
+        width: number;
+        depth: number;
+        rotation?: number;
+        heightM?: number;
+        equipmentId?: string;
+        metadata?: Record<string, any>;
+      };
+    }
+  | { op: "lock"; objectId: string; locked?: boolean }
+  | { op: "duplicate"; objectId: string; offsetX?: number; offsetY?: number };
+
+export interface CatalogEquipmentItem {
+  equipmentId: string;
+  name: string;
+  category: string;
+  categoryLabel?: string;
+  layer?: Layer;
+  footprintWidthM?: number;
+  footprintDepthM?: number;
+  heightM?: number;
+  clearanceM?: number;
+  unitPricePaise?: number | null;
+  vendorId?: string | null;
+  tags?: string[];
+}
+
+export type LibraryCategory =
+  | "Structure"
+  | "Seating"
+  | "Catering"
+  | "Production"
+  | "Decor"
+  | "Catalog";
+
+export interface LibraryItem {
+  id: string;
+  name: string;
+  category: LibraryCategory;
+  type: string;
+  layer: Layer;
+  shape: "rect" | "circle";
+  width: number;
+  depth: number;
+  height: number;
+  description?: string;
+  equipmentId?: string;
+  metadata?: Record<string, any>;
+  tags?: string[];
+  keywords?: string[];
+  color?: string;
+}
+
+export type ThemeId = "day" | "reception" | "night";
+
+export interface CreatePlanInput {
+  title: string;
+  guestCount: number;
+  widthM: number;
+  lengthM: number;
+  ceilingHeightM: number;
+  openSky: boolean;
+  layoutMode: string;
+  eventType: string;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  message: string;
+  issues: DesignIssue[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  time: string;
+}

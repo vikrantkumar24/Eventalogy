@@ -20,6 +20,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Shortlist", href: "/shortlist", desc: "Venues, vendors and packages saved in this browser" },
       { label: "Cost Estimate", href: "/cost-estimator", desc: "How event budgets are built" },
       { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
+      { label: "3D Wedding Studio", href: "/studio/3d", desc: "Walk through and edit a wedding venue in 3D" },
       { label: "Pricing", href: "/pricing", desc: "Packages listed by venues and partners" },
     ],
   },
@@ -31,7 +32,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Checklists", href: "/resources/templates", desc: "What to include in a brief or schedule" },
       { label: "How payments work", href: "/escrow", desc: "Milestone payments and settlements" },
       { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
-      { label: "Download the app", href: "/app", desc: "Web studio and Android app" },
+      { label: "Web Studio & Partner app", href: "/app", desc: "Browser Studio for clients & admins; Android app for vendors & venues" },
     ],
   },
   {

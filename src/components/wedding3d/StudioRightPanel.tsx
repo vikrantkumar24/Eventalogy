@@ -1,0 +1,513 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  Copy,
+  Crosshair,
+  Lock,
+  LockOpen,
+  MessageSquare,
+  RotateCcw,
+  RotateCw,
+  Send,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Unlock,
+} from "lucide-react";
+import type { ChatMessage, DesignObject, DesignPlan } from "./types";
+
+interface StudioRightPanelProps {
+  tab: "chat" | "properties";
+  onTabChange: (tab: "chat" | "properties") => void;
+  plan: DesignPlan | null;
+  selected: DesignObject | null;
+  chatMessages: ChatMessage[];
+  chatBusy: boolean;
+  chatInput: string;
+  onChatInputChange: (value: string) => void;
+  onSendChat: (text?: string) => void;
+  saving: boolean;
+  onPatchSelected: (
+    patch: Partial<Pick<DesignObject, "x" | "y" | "width" | "depth" | "heightM" | "rotation" | "label">>
+  ) => void;
+  onRotateSelected: (delta: number) => void;
+  onDuplicateSelected: () => void;
+  onDeleteSelected: () => void;
+  onToggleLock: () => void;
+  onFocusSelected: () => void;
+}
+
+const CHAT_SUGGESTIONS = [
+  "Add 2 round tables near the entrance",
+  "Add a bar counter on the left side",
+  "Add a floral arch near the stage",
+  "Add a dance floor in the centre",
+  "Make lighting warmer",
+  "Review my plan",
+];
+
+function InspectorField({
+  label,
+  value,
+  unit,
+  step = 0.25,
+  min,
+  max,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  unit?: string;
+  step?: number;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  onCommit: (value: number) => void;
+}) {
+  const initialText = String(Number.isFinite(value) ? Math.round(value * 100) / 100 : 0);
+  const [text, setText] = useState(initialText);
+  const textRef = useRef(initialText);
+  const lastCommittedRef = useRef(value);
+  useEffect(() => {
+    const next = String(Number.isFinite(value) ? Math.round(value * 100) / 100 : 0);
+    textRef.current = next;
+    lastCommittedRef.current = value;
+    setText(next);
+  }, [value]);
+  const commit = () => {
+    const parsed = Number(textRef.current);
+    if (!Number.isFinite(parsed)) {
+      const reset = String(lastCommittedRef.current);
+      textRef.current = reset;
+      setText(reset);
+      return;
+    }
+    if (parsed === lastCommittedRef.current) return;
+    lastCommittedRef.current = parsed;
+    onCommit(parsed);
+  };
+  return (
+    <label className="block">
+      <span className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#a3947e]">
+        {label}
+        {unit && <span className="font-normal text-[#736756]">{unit}</span>}
+      </span>
+      <input
+        type="number"
+        step={step}
+        min={min}
+        max={max}
+        disabled={disabled}
+        value={text}
+        onChange={(event) => {
+          textRef.current = event.target.value;
+          setText(event.target.value);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            commit();
+            (event.target as HTMLInputElement).blur();
+          } else if (event.key === "Escape") {
+            const reset = String(Number.isFinite(value) ? Math.round(value * 100) / 100 : 0);
+            textRef.current = reset;
+            setText(reset);
+            (event.target as HTMLInputElement).blur();
+          }
+        }}
+        className="w-full rounded-lg border border-[#3a3024] bg-[#0f0c09] px-2.5 py-2 text-xs text-[#f4eee2] outline-none focus:border-[#c9a24f] disabled:cursor-not-allowed disabled:opacity-45"
+      />
+    </label>
+  );
+}
+
+export default function StudioRightPanel({
+  tab,
+  onTabChange,
+  plan,
+  selected,
+  chatMessages,
+  chatBusy,
+  chatInput,
+  onChatInputChange,
+  onSendChat,
+  saving,
+  onPatchSelected,
+  onRotateSelected,
+  onDuplicateSelected,
+  onDeleteSelected,
+  onToggleLock,
+  onFocusSelected,
+}: StudioRightPanelProps) {
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const [labelText, setLabelText] = useState("");
+
+  useEffect(() => {
+    if (tab === "chat") {
+      chatEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    }
+  }, [chatMessages, chatBusy, tab]);
+
+  useEffect(() => {
+    setLabelText(selected?.label || "");
+  }, [selected?.id, selected?.label]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[#120f0c]">
+      <div className="flex shrink-0 border-b border-[#2a231a]">
+        <button
+          type="button"
+          onClick={() => onTabChange("chat")}
+          className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-3 text-xs font-bold transition ${
+            tab === "chat"
+              ? "border-b-2 border-[#d6b25e] text-[#f5ecdc]"
+              : "border-b-2 border-transparent text-[#8d7f6b] hover:text-[#d8cbb8]"
+          }`}
+        >
+          <MessageSquare className="h-3.5 w-3.5" /> Design Chat
+        </button>
+        <button
+          type="button"
+          onClick={() => onTabChange("properties")}
+          className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-3 text-xs font-bold transition ${
+            tab === "properties"
+              ? "border-b-2 border-[#d6b25e] text-[#f5ecdc]"
+              : "border-b-2 border-transparent text-[#8d7f6b] hover:text-[#d8cbb8]"
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" /> Properties
+          {selected && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#d6b25e]" />}
+        </button>
+      </div>
+
+      {tab === "chat" ? (
+        <>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
+            {chatMessages.length === 0 && (
+              <div className="rounded-2xl border border-[#2e261c] bg-[#19140f] p-3.5 text-xs leading-relaxed text-[#bfb19b]">
+                <p className="flex items-center gap-1.5 font-bold text-[#edd8a7]">
+                  <Bot className="h-4 w-4 text-[#d6b25e]" /> 3D planning assistant
+                </p>
+                <p className="mt-1.5">
+                  Tell me what to add, move or remove. I check collisions, aisles, exits and safe spacing,
+                  then save each change to this plan. For example: “add 2 round tables near the stage”.
+                </p>
+              </div>
+            )}
+            {chatMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    msg.role === "user"
+                      ? "rounded-br-md bg-gradient-to-br from-[#e0bb6c] to-[#c99a41] text-[#1b1308]"
+                      : "rounded-bl-md border border-[#2f271d] bg-[#1a1510] text-[#d9cebc]"
+                  }`}
+                >
+                  {msg.text}
+                </div>
+              </div>
+            ))}
+            {chatBusy && (
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-md border border-[#2f271d] bg-[#1a1510] px-3 py-2 text-xs text-[#b5a68f]">
+                  <Sparkles className="h-3.5 w-3.5 animate-pulse text-[#d6b25e]" />
+                  Working on the plan…
+                </div>
+              </div>
+            )}
+            <div ref={chatEndRef} />
+          </div>
+
+          <div className="shrink-0 border-t border-[#2a231a] p-3">
+            <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {CHAT_SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  disabled={chatBusy || saving || !plan}
+                  onClick={() => onSendChat(suggestion)}
+                  className="shrink-0 rounded-full border border-[#3a3024] bg-[#1a1510] px-2.5 py-1 text-[10px] font-medium text-[#c5b69f] transition hover:border-[#c9a24f] hover:text-[#f2e5cb] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-end gap-2 rounded-2xl border border-[#3a3024] bg-[#0f0c09] p-2 focus-within:border-[#c9a24f]">
+              <textarea
+                rows={1}
+                value={chatInput}
+                onChange={(event) => onChatInputChange(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    onSendChat();
+                  }
+                }}
+                placeholder={plan ? "Ask for a change… e.g. add 2 round tables" : "Create or open a plan first"}
+                disabled={!plan || chatBusy || saving}
+                aria-label="Message the 3D planning assistant"
+                className="max-h-24 min-h-[34px] flex-1 resize-none bg-transparent px-1.5 py-1.5 text-xs leading-relaxed text-[#f4eee2] placeholder:text-[#6c6050] outline-none disabled:cursor-not-allowed"
+              />
+              <button
+                type="button"
+                onClick={() => onSendChat()}
+                disabled={!plan || chatBusy || saving || !chatInput.trim()}
+                aria-label="Send message"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e0bb6c] to-[#c99a41] text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="mt-2 text-[10px] leading-snug text-[#6d6150]">
+              Changes save as plan revisions. Lighting moods change the 3D preview only.
+            </p>
+          </div>
+        </>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+          {!selected ? (
+            <div className="rounded-2xl border border-dashed border-[#3a3024] bg-[#17120e] p-4 text-xs leading-relaxed text-[#a99b85]">
+              <p className="font-bold text-[#e8d7b4]">Select an item in 3D</p>
+              <p className="mt-1.5">
+                Click any table, stage, decor piece or counter to move it or edit its size, rotation and
+                lock. Then open this tab for exact numbers.
+              </p>
+              <ul className="mt-3 space-y-1.5 text-[11px] text-[#8f816c]">
+                <li>• Drag an item on the floor to move it (0.25m snap)</li>
+                <li>• Press <kbd className="rounded bg-[#2a2218] px-1">R</kbd> to rotate 45° · <kbd className="rounded bg-[#2a2218] px-1">Shift+R</kbd> anticlockwise</li>
+                <li>• Press <kbd className="rounded bg-[#2a2218] px-1">F</kbd> to focus · <kbd className="rounded bg-[#2a2218] px-1">Del</kbd> to remove</li>
+              </ul>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              <div className="rounded-2xl border border-[#3a3024] bg-[#19140f] p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-[#f7f0e2]" title={selected.label}>
+                      {selected.label}
+                    </p>
+                    <p className="mt-0.5 text-[10px] uppercase tracking-wider text-[#9a8b74]">
+                      {selected.layer} · {selected.type.replace(/_/g, " ")}
+                      {selected.source === "user" ? " · freeform" : selected.source === "catalog" ? " · catalog" : ""}
+                    </p>
+                  </div>
+                  {selected.locked && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#6f5730] bg-[#2a2012] px-2 py-0.5 text-[10px] font-bold text-[#e6c27a]">
+                      <Lock className="h-3 w-3" /> Locked
+                    </span>
+                  )}
+                </div>
+                <label className="mt-3 block">
+                  <span className="mb-1 block text-[10px] font-semibold text-[#a3947e]">Label</span>
+                  <input
+                    type="text"
+                    value={labelText}
+                    disabled={!!selected.locked || saving}
+                    onChange={(event) => setLabelText(event.target.value)}
+                    onBlur={() => {
+                      const next = labelText.trim();
+                      if (next && next !== selected.label) onPatchSelected({ label: next });
+                      else setLabelText(selected.label);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                    }}
+                    className="w-full rounded-lg border border-[#3a3024] bg-[#0f0c09] px-2.5 py-2 text-xs text-[#f4eee2] outline-none focus:border-[#c9a24f] disabled:opacity-45"
+                  />
+                </label>
+              </div>
+
+              <div className="rounded-2xl border border-[#3a3024] bg-[#19140f] p-3.5">
+                <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a8b74]">Position &amp; size</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <InspectorField
+                    label="X (left → right)"
+                    unit="m"
+                    value={selected.x}
+                    min={0}
+                    max={plan?.room.widthM ?? 100}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ x: value })}
+                  />
+                  <InspectorField
+                    label="Y (stage → entrance)"
+                    unit="m"
+                    value={selected.y}
+                    min={0}
+                    max={plan?.room.lengthM ?? 100}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ y: value })}
+                  />
+                  <InspectorField
+                    label="Width"
+                    unit="m"
+                    value={selected.width}
+                    min={0.1}
+                    max={(plan?.room.widthM ?? 100) * 1.5}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ width: value })}
+                  />
+                  <InspectorField
+                    label="Depth"
+                    unit="m"
+                    value={selected.depth}
+                    min={0.1}
+                    max={(plan?.room.lengthM ?? 100) * 1.5}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ depth: value })}
+                  />
+                  <InspectorField
+                    label="Height"
+                    unit="m"
+                    value={selected.heightM ?? 1}
+                    min={0.05}
+                    max={plan?.room.openSky ? 12 : Math.max(2, plan?.room.ceilingHeightM ?? 4.5)}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ heightM: value })}
+                  />
+                  <InspectorField
+                    label="Rotation"
+                    unit="deg"
+                    step={15}
+                    value={selected.rotation ?? 0}
+                    min={0}
+                    max={360}
+                    disabled={!!selected.locked || saving}
+                    onCommit={(value) => onPatchSelected({ rotation: ((value % 360) + 360) % 360 })}
+                  />
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!!selected.locked || saving}
+                    onClick={() => onRotateSelected(-15)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3024] bg-[#1e1812] px-2.5 py-2 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> 15° left
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!selected.locked || saving}
+                    onClick={() => onRotateSelected(15)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3024] bg-[#1e1812] px-2.5 py-2 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-40"
+                  >
+                    15° right <RotateCw className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!selected.locked || saving}
+                    onClick={() => onRotateSelected(-45)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3024] bg-[#1e1812] px-2.5 py-2 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> 45° left
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!selected.locked || saving}
+                    onClick={() => onRotateSelected(45)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#3a3024] bg-[#1e1812] px-2.5 py-2 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-40"
+                  >
+                    45° right <RotateCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onFocusSelected}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#1c1610] px-3 py-2.5 text-xs font-semibold text-[#dfd3c0] transition hover:border-[#c9a24f]"
+                >
+                  <Crosshair className="h-3.5 w-3.5 text-[#d6b25e]" /> Focus
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleLock}
+                  disabled={saving}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#1c1610] px-3 py-2.5 text-xs font-semibold text-[#dfd3c0] transition hover:border-[#c9a24f] disabled:opacity-50"
+                >
+                  {selected.locked ? (
+                    <>
+                      <Unlock className="h-3.5 w-3.5 text-[#d6b25e]" /> Unlock
+                    </>
+                  ) : (
+                    <>
+                      <LockOpen className="h-3.5 w-3.5 text-[#d6b25e]" /> Lock
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onDuplicateSelected}
+                  disabled={saving}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#1c1610] px-3 py-2.5 text-xs font-semibold text-[#dfd3c0] transition hover:border-[#c9a24f] disabled:opacity-50"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[#d6b25e]" /> Duplicate
+                </button>
+                <button
+                  type="button"
+                  onClick={onDeleteSelected}
+                  disabled={saving || !!selected.locked}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#5c2a30] bg-[#261416] px-3 py-2.5 text-xs font-semibold text-[#ffb2b9] transition hover:border-[#ff7c88] disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </button>
+              </div>
+              <p className="px-1 text-[10px] leading-relaxed text-[#746857]">
+                Every move, rotation or resize is checked against room bounds, L-shape cut-outs, aisles,
+                exit clearance, other objects and a 0.12m safe gap before saving.
+              </p>
+            </div>
+          )}
+
+          {plan && (
+            <div className="mt-4 rounded-2xl border border-[#3a3024] bg-[#19140f] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a8b74]">Plan checks</p>
+                {plan.validation?.passed ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#28553a] bg-[#13251a] px-2 py-0.5 text-[10px] font-bold text-[#86e6ae]">
+                    <CheckCircle2 className="h-3 w-3" /> Clear
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#6b3a22] bg-[#2a1a12] px-2 py-0.5 text-[10px] font-bold text-[#ffbd8a]">
+                    <AlertTriangle className="h-3 w-3" /> {plan.validation?.errorCount ?? 0} error{(plan.validation?.errorCount ?? 0) === 1 ? "" : "s"}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-[#93856f]">
+                {plan.seatedCapacity} seats planned for {plan.guestCount} guests · v{plan.version} r{plan.revision}
+              </p>
+              {!plan.validation?.passed && plan.validation?.issues?.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {plan.validation.issues.slice(0, 6).map((issue, index) => (
+                    <li
+                      key={`${issue.code}-${index}`}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
+                        issue.severity === "error"
+                          ? "border-[#5c2a30] bg-[#241315] text-[#f2b6bc]"
+                          : "border-[#5a4526] bg-[#221b10] text-[#e7cd9b]"
+                      }`}
+                    >
+                      {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {plan.validation?.issues?.length > 6 && (
+                <p className="mt-1.5 text-[10px] text-[#7d705e]">+{plan.validation.issues.length - 6} more in the plan report.</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

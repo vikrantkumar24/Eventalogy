@@ -166,7 +166,7 @@ export default function ReleasesClientView({
               className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>Download Android app</span>
+              <span>Download Partner Android app</span>
             </a>
 
             <Link

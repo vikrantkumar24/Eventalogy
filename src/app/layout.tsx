@@ -3,9 +3,7 @@ import type { Metadata } from "next";
 import { Outfit, Sora } from "next/font/google";
 import "./globals.css";
 import AnalyticsProvider from "@/components/AnalyticsProvider";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import ConciergeBar from "@/components/ConciergeBar";
+import SiteChrome from "@/components/SiteChrome";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");
 
@@ -166,10 +164,7 @@ _paq.push(['enableLinkTracking']);
         <Suspense fallback={null}>
           <AnalyticsProvider />
         </Suspense>
-        <Navbar />
-        <main className="flex-1 pb-[96px] md:pb-0">{children}</main>
-        <Footer />
-        <ConciergeBar />
+        <SiteChrome>{children}</SiteChrome>
       </body>
     </html>
   );

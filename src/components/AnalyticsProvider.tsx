@@ -89,6 +89,7 @@ export function sendAnalyticsEvent(
 export default function AnalyticsProvider() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isStudio3d = pathname === "/studio/3d" || pathname?.startsWith("/studio/3d/");
   const [consent, setConsent] = useState<"granted" | "denied" | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -110,7 +111,7 @@ export default function AnalyticsProvider() {
 
   // Page views on every route change once consent is granted.
   useEffect(() => {
-    if (consent !== "granted") return;
+    if (isStudio3d || consent !== "granted") return;
     const page = searchParams?.toString()
       ? `${pathname}?${searchParams.toString()}`
       : pathname || "/";
@@ -130,11 +131,11 @@ export default function AnalyticsProvider() {
     } catch {
       // ignore
     }
-  }, [pathname, searchParams, consent]);
+  }, [pathname, searchParams, consent, isStudio3d]);
 
   // Interaction tracking for buttons and links (no form field values).
   useEffect(() => {
-    if (consent !== "granted") return;
+    if (isStudio3d || consent !== "granted") return;
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       const el = target?.closest("button, a") as HTMLElement | null;
@@ -159,7 +160,7 @@ export default function AnalyticsProvider() {
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [pathname, consent]);
+  }, [pathname, consent, isStudio3d]);
 
   const choose = (value: "granted" | "denied") => {
     try {
@@ -173,6 +174,8 @@ export default function AnalyticsProvider() {
     });
     setConsent(value);
   };
+
+  if (isStudio3d) return null;
 
   return (
     <>

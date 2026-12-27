@@ -17,6 +17,7 @@ import {
 
 const APK_URL =
   "https://github.com/DeepannkarGupta0/Eventalogy/releases/latest/download/eventology-release.apk";
+const STUDIO_3D_URL = "/studio/3d";
 
 export default function WebAppGatewayPage() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "/studio/index.html";
@@ -54,18 +55,19 @@ export default function WebAppGatewayPage() {
           <div className="relative mx-auto max-w-5xl space-y-6">
             <p className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/90 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-textSecondary shadow-sm">
               <span className="h-2 w-2 rounded-full bg-accent" />
-              Eventalogy Web Studio &amp; Android App
+              Eventalogy Web Studio · 3D Wedding Studio · Partner App
             </p>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.04em] text-textPrimary leading-[1.06]">
-              Plan, book &amp; manage events{" "}
+              Plan and design events{" "}
               <span className="gradient-text">in one workspace.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
-              Open the Eventalogy workspace in your browser or download the Android app. Sign in
-              with your account to browse venues, plan your event, request quotes from production
-              partners, and track bookings and payment milestones.
+              Clients and admins plan in the browser: use the Eventalogy Web Studio for briefs, venue
+              planning and bookings, and the new 3D Wedding Studio to walk through the venue, drag pieces
+              and shape the design with an assistant. Vendors and venues onboard and manage their work in
+              the Eventalogy Partner Android app.
             </p>
 
             {(context.item || context.brief) && (
@@ -84,12 +86,20 @@ export default function WebAppGatewayPage() {
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
               <a
+                href={STUDIO_3D_URL}
+                className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
+              >
+                <span>Open 3D Wedding Studio</span>
+                <ArrowRight className="h-4 w-4" />
+              </a>
+
+              <a
                 href={studioSrc}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FFF8E7] px-5 py-3 text-sm font-semibold text-[#78350F] hover:bg-[#FEF0C7] transition-colors"
               >
-                <span>Open Web Studio</span>
+                <span>Open Web Studio (2D &amp; planning)</span>
                 <ExternalLink className="h-4 w-4" />
               </a>
 
@@ -99,7 +109,7 @@ export default function WebAppGatewayPage() {
                 className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
               >
                 <Download className="h-4 w-4 text-[#B8860B]" />
-                <span>Download Android app</span>
+                <span>Partner app for vendors &amp; venues</span>
               </a>
 
               <Link
@@ -173,13 +183,14 @@ export default function WebAppGatewayPage() {
           <div className="mx-auto max-w-6xl space-y-10">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-bold uppercase tracking-widest text-[#B8860B]">
-                Three Coordinated Workspaces
+                Web Studio for clients &amp; admins · Partner app for vendors &amp; venues
               </p>
               <h2 className="font-outfit text-3xl sm:text-4xl font-black text-[#18181B] tracking-tight">
-                One App for Clients, Vendors &amp; Operations
+                The right workspace for each role
               </h2>
               <p className="text-sm sm:text-base text-slate-600">
-                Sign in with your account and the workspace adapts automatically to your role.
+                Clients, hosts and admins work in the browser so they always get the latest planning and
+                3D features. Vendors and venues use the dedicated Android onboarding app.
               </p>
             </div>
 
@@ -319,10 +330,11 @@ export default function WebAppGatewayPage() {
           <div className="mx-auto max-w-6xl rounded-2xl border border-[#E8E2D5] bg-white px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1">
               <p className="text-sm font-bold text-[#18181B]">
-                Need the Android field app for day-of coordination?
+                Vendor or venue partner? Use the Eventalogy Partner app.
               </p>
               <p className="text-xs text-slate-600">
-                Real-time sync with your Web Studio account — plan on desktop, run check-ins on site.
+                Onboard your business, publish availability and manage enquiries and bookings from the
+                Android partner app. Clients and admins plan on the web Studio.
               </p>
             </div>
             <a
@@ -331,7 +343,7 @@ export default function WebAppGatewayPage() {
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FFF8E7] px-5 py-2.5 text-xs font-bold text-[#78350F] hover:bg-[#FEF0C7] transition-colors shrink-0"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>Download Android app</span>
+              <span>Download Partner app</span>
             </a>
           </div>
 

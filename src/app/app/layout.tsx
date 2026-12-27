@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Planning Studio & App",
+  title: "Web Studio, 3D Wedding Studio & Partner App",
   description:
-    "Open the Eventalogy Web Studio in your browser or download the Android app to browse venues, build event plans, request vendor quotes and track payment milestones.",
+    "Clients and admins plan in the browser with the Eventalogy Web Studio and 3D Wedding Studio. Vendors and venues onboard and manage bookings in the Eventalogy Partner Android app.",
   alternates: { canonical: "/app" },
 };
 
