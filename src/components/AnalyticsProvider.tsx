@@ -180,7 +180,7 @@ export default function AnalyticsProvider() {
         <div
           role="dialog"
           aria-label="Analytics consent"
-          className="fixed inset-x-3 bottom-3 z-[100] mx-auto max-w-3xl rounded-2xl border border-[#E8E2D5] bg-white p-4 shadow-2xl sm:flex sm:items-center sm:gap-4 sm:px-5"
+          className="fixed inset-x-3 bottom-[76px] z-[100] mx-auto max-w-3xl rounded-2xl border border-[#E8E2D5] bg-white p-4 shadow-2xl md:bottom-3 sm:flex sm:items-center sm:gap-4 sm:px-5"
         >
           <p className="flex-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
             We use first-party analytics to see which pages help you plan. No

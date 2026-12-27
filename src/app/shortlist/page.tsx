@@ -80,7 +80,11 @@ export default function ShortlistPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/browse/${encodeURIComponent(item.itemId)}`}
+                    href={
+                      item.type === "package"
+                        ? `/packages/${encodeURIComponent(item.itemId)}`
+                        : `/browse/${encodeURIComponent(item.itemId)}`
+                    }
                     className="rounded-full border border-ink/15 px-4 py-1.5 text-xs font-bold text-textPrimary transition-colors hover:border-accent"
                   >
                     View
