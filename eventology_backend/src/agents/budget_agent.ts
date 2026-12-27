@@ -195,12 +195,22 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
         availableVenues[0] ??
         null;
       const chosenVendors = availableVendors.slice(0, 6);
-      const targetBudget = parseBudgetInr(state.eventRequirements?.budgetStr) ?? 0;
-      const venueCost =
-        preferredVenue?.basePrice != null && Number(preferredVenue.basePrice) > 0
+      const parsedBudget = parseBudgetInr(state.eventRequirements?.budgetStr) ?? 0;
+      const estimatedBaseline =
+        parsedBudget > 0
+          ? parsedBudget
+          : Math.max(100000, Math.max(1, guestCount || 100) * 2500);
+      const targetBudget = estimatedBaseline;
+      const venueCost = isCustomSpace
+        ? 0
+        : preferredVenue?.basePrice != null && Number(preferredVenue.basePrice) >= Math.max(5000, targetBudget * 0.05)
           ? Number(preferredVenue.basePrice)
-          : Math.round(targetBudget * 0.35);
-      const vendorBudget = Math.round(targetBudget * 0.45);
+          : preferredVenue
+            ? Math.round(targetBudget * 0.35)
+            : 0;
+      const vendorBudget = Math.round(
+        Math.max(0, targetBudget - venueCost) * 0.78
+      );
       const vendorCost =
         chosenVendors.length > 0 ? Math.round(vendorBudget / chosenVendors.length) : 0;
       const contingency =
