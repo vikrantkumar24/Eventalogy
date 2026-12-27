@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { MotionConfig } from "framer-motion";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -18,6 +19,7 @@ import {
   Landmark,
   Layers,
   LockKeyhole,
+  Mail,
   MapPin,
   MessageCircle,
   Mic2,
@@ -33,8 +35,10 @@ import {
   X,
 } from "lucide-react";
 import type { VenueItem, VendorItem } from "@/data/catalog";
-import { getPublicApiBase, mapApiVenue, mapApiVendor } from "@/lib/catalogApi";
+import { mapApiVenue, mapApiVendor } from "@/lib/catalogApi";
 import QuickBriefBuilder from "@/components/QuickBriefBuilder";
+import ProofModals, { type ProofModalKind } from "@/components/ProofModals";
+import OutreachInboxModal from "@/components/OutreachInboxModal";
 
 const PILLARS = [
   {
@@ -184,6 +188,8 @@ export default function HomePage() {
   const [searchTab, setSearchTab] = useState<"venues" | "vendors">("venues");
   const [heroQuery, setHeroQuery] = useState("");
   const [previewTab, setPreviewTab] = useState<"plan" | "venues" | "budget">("plan");
+  const [proofModal, setProofModal] = useState<ProofModalKind>(null);
+  const [outreachOpen, setOutreachOpen] = useState(false);
 
   const [venues, setVenues] = useState<VenueItem[]>([]);
   const [vendors, setVendors] = useState<VendorItem[]>([]);
@@ -195,7 +201,7 @@ export default function HomePage() {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await fetch(`${getPublicApiBase()}/api/public/catalog?tab=all&limit=6`);
+        const res = await fetch(`/api/catalog?tab=all&limit=6`);
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) throw new Error("catalog unavailable");
         if (cancelled) return;
@@ -229,6 +235,7 @@ export default function HomePage() {
   const statLocations = counts.locations ? counts.locations.toLocaleString("en-IN") : "230+";
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="bg-background text-textPrimary">
       {/* ================= HERO ================= */}
       <section className="relative overflow-hidden border-b border-ink/10 bg-background">
@@ -701,6 +708,13 @@ export default function HomePage() {
                   </p>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => setProofModal("checklist")}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-accent-dark transition-colors hover:text-textPrimary"
+              >
+                See sample D-day checklist <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             {/* Escrow */}
@@ -729,6 +743,13 @@ export default function HomePage() {
                   </div>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => setProofModal("escrow")}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-accent-dark transition-colors hover:text-textPrimary"
+              >
+                See how escrow works <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
             {/* Production & floorplans */}
@@ -760,6 +781,13 @@ export default function HomePage() {
                   <FileCheck2 className="h-3.5 w-3.5" /> Exit width &amp; capacity check passed
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setProofModal("breakdown")}
+                className="mt-4 inline-flex items-center gap-1.5 self-start text-xs font-bold text-accent-dark transition-colors hover:text-textPrimary"
+              >
+                Preview sample breakdown <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
@@ -784,16 +812,26 @@ export default function HomePage() {
       {/* ================= HOW IT WORKS ================= */}
       <section className="border-y border-ink/10 bg-surface py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-              How it works
-            </p>
-            <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-textPrimary sm:text-4xl">
-              From first brief to final cue
-            </h2>
-            <p className="text-sm leading-relaxed text-textSecondary sm:text-base">
-              Five guided steps replace the endless calls, spreadsheets and scattered quotes.
-            </p>
+          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+            <div className="max-w-2xl space-y-3">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
+                How it works
+              </p>
+              <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-textPrimary sm:text-4xl">
+                From first brief to final cue
+              </h2>
+              <p className="text-sm leading-relaxed text-textSecondary sm:text-base">
+                Five guided steps replace the endless calls, spreadsheets and scattered quotes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOutreachOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-ink/15 bg-background px-4 py-2.5 text-xs font-bold text-textPrimary transition-colors hover:border-accent md:self-auto"
+            >
+              <Mail className="h-3.5 w-3.5 text-accent-dark" />
+              <span>Read sample outreach</span>
+            </button>
           </div>
 
           <div className="relative mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -1231,6 +1269,10 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <ProofModals open={proofModal} onClose={() => setProofModal(null)} />
+      <OutreachInboxModal open={outreachOpen} onClose={() => setOutreachOpen(false)} />
     </div>
+    </MotionConfig>
   );
 }
