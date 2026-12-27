@@ -114,7 +114,16 @@ async function main() {
   }
 
   for (const t of pending) {
-    if (ckpt.has(t.key)) continue;
+    if (ckpt.has(t.key)) {
+      // Already geocoded (possibly from an earlier run or shared with an earlier record) -> apply cached result
+      const cached = ckpt.get(t.key);
+      if (cached && cached.ok && /^\d{6}$/.test(String(cached.postcode || "").trim()) && /india/i.test(String(cached.country || ""))) {
+        writeBatch.push({ col: t.col, id: t.id, patch: { pincode: String(cached.postcode).trim(), pincodeSource: "nominatim_address", enrichedAt: nowIso() } });
+        filled++;
+        if (writeBatch.length >= 200) await flush();
+      }
+      continue;
+    }
     const res = await geocodeAddress(t.query);
     // re-key by actual query string used (cache keyed on normalized query), store
     res.k = t.key;
