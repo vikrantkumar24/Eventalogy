@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Our Team",
+  description:
+    "Meet how Eventalogy is built by a small product engineering and event operations team at NIT Raipur working with venues and partners across India.",
+  alternates: { canonical: "/team" },
+};
 
 export default function TeamPage() {
   return (

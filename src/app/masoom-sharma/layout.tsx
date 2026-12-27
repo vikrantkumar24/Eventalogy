@@ -3,7 +3,7 @@ import "./masoom-sharma.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://eventology-website.vercel.app"),
-  title: "Masoom Sharma Live in Raipur — 26 Dec 2026 | Eventalogy",
+  title: "Masoom Sharma Live in Raipur — 26 Dec 2026",
   description:
     "Masoom Sharma Live at Hotel Hukam's Lalit Mahal, Raipur. Saturday, 26 December 2026 at 6:00 PM IST. Passes from ₹1,299.",
   openGraph: {

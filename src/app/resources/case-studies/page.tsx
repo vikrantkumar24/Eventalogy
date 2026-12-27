@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "How Teams Plan Events",
+  description:
+    "See how teams organize corporate summits, multi-day weddings, concerts and fests inside Eventalogy with shared venue, AV and production briefs.",
+  alternates: { canonical: "/resources/case-studies" },
+};
 
 export default function CaseStudiesPage() {
   return (

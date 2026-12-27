@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Event Budget & Cost Guide",
+  description:
+    "See how event budgets are grouped across venue, production, decor and catering inside Eventalogy so you can compare vendor quotes before booking.",
+  alternates: { canonical: "/cost-estimator" },
+};
 
 export default function CostEstimatorPage() {
   return (

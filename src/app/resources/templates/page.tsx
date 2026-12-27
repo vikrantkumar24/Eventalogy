@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Event Planning Checklists",
+  description:
+    "Practical checklists for writing event briefs, structuring run-of-show schedules and comparing vendor quotes before booking on Eventalogy.",
+  alternates: { canonical: "/resources/templates" },
+};
 
 export default function TemplatesPage() {
   return (

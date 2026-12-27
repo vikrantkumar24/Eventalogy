@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Event Planning Notes & Guides",
+  description:
+    "Practical event planning notes on comparing itemised vendor quotes, checking venue power and load-in access, and building clear run-of-show schedules.",
+  alternates: { canonical: "/resources/blog" },
+};
 
 export default function BlogPage() {
   return (

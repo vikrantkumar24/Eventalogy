@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "About Us",
+  description:
+    "Eventalogy brings venues, production partners and planning tools together in Raipur and across India so teams can compare quotes and track bookings in one place.",
+  alternates: { canonical: "/about" },
+};
 
 export default function AboutPage() {
   return (

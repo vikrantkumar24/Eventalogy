@@ -8,9 +8,25 @@ import ConciergeBar from "@/components/ConciergeBar";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com"),
-  title: "Eventalogy | Event Venues, Vendors & Production Platform",
+  title: {
+    default: "Eventalogy | Event Venues, Vendors & Production Platform",
+    template: "%s | Eventalogy",
+  },
   description:
     "Plan weddings, corporate galas, concerts and celebrations with verified venues, production vendors, and a digital planning studio.",
+  alternates: {
+    canonical: "./",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   keywords: [
     "Eventalogy",
     "Eventalogy International",

@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Reviews & Customer Stories",
+  description:
+    "Eventalogy publishes moderated reviews only from verified completed bookings. Learn how listing reviews are checked and share feedback on your event.",
+  alternates: { canonical: "/testimonials" },
+};
 
 export default function TestimonialsPage() {
   return (

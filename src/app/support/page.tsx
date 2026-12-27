@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Support & Helpdesk",
+  description:
+    "Get help from the Eventalogy team via WhatsApp or email for event plans, bookings, payments, technical issues and data privacy requests.",
+  alternates: { canonical: "/support" },
+};
 
 export default function SupportPage() {
   return (

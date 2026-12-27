@@ -609,7 +609,25 @@ function BrowseContent() {
 
 export default function BrowsePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#FAF8F5]" />}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF8F5]">
+          <section className="border-b border-ink/10 bg-background px-4 pb-10 pt-12 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-7xl space-y-3">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
+                Curated Event Marketplace
+              </p>
+              <h1 className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary sm:text-5xl">
+                Browse Verified Venues &amp; Vendors
+              </h1>
+              <p className="max-w-2xl text-sm text-textSecondary sm:text-base">
+                Browse listed venues and production vendors, or start a plan in the studio.
+              </p>
+            </div>
+          </section>
+        </div>
+      }
+    >
       <BrowseContent />
     </Suspense>
   );
