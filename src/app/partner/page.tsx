@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "List Your Venue or Service",
+  description:
+    "Partner with Eventalogy to list your venue, audio, lighting, staging or catering service and receive structured event briefs and quote requests.",
+  alternates: { canonical: "/partner" },
+};
 
 export default function PartnerPage() {
   return (

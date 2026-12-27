@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Planning Studio Technology",
+  description:
+    "Explore Eventalogy's 2D floor planning, layout issue checks, PDF/SVG/DXF drawing exports and itemised budget and quote comparison tools.",
+  alternates: { canonical: "/technology" },
+};
 import {
   ArrowRight,
   CheckCircle2,

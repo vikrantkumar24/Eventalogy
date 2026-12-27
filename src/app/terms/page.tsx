@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description:
+    "Read the terms governing use of the Eventalogy website, planning studio and mobile app, including planning aids, vendor quotes and Razorpay payments.",
+  alternates: { canonical: "/terms" },
+};
 import { ArrowLeft } from "lucide-react";
 
 export default function TermsOfServicePage() {

@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Payments & Milestone Settlements",
+  description:
+    "Understand how Eventalogy records accepted vendor quotes, collects verified Razorpay payments, reviews completion details and tracks booking settlements.",
+  alternates: { canonical: "/escrow" },
+};
 import {
   ArrowRight,
   CheckCircle2,

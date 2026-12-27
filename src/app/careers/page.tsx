@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Careers",
+  description:
+    "Work with the Eventalogy team across web and Flutter engineering, venue and vendor partnerships, and customer support in India.",
+  alternates: { canonical: "/careers" },
+};
 
 export default function CareersPage() {
   return (

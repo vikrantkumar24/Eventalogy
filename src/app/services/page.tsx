@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import SitemapPageShell from "@/components/SitemapPageShell";
+
+export const metadata: Metadata = {
+  title: "Event Planning Services",
+  description:
+    "Plan weddings, corporate summits, product launches and live concerts with verified venues, catering, decor, stage, audio, lighting and power quotes on Eventalogy.",
+  alternates: { canonical: "/services" },
+};
 
 export default function ServicesPage() {
   return (

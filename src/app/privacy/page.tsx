@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description:
+    "Read how Eventalogy collects, uses, protects and manages personal data across its event planning website, studio and mobile app under Indian law.",
+  alternates: { canonical: "/privacy" },
+};
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export default function PrivacyPolicyPage() {
@@ -127,7 +135,7 @@ export default function PrivacyPolicyPage() {
               <p className="font-semibold text-[#18181B]">6.1 Third-Party Service Providers</p>
               <ul className="pl-5 list-disc space-y-0.5 mt-1">
                 <li>6.1.1 Payment gateways (e.g., Razorpay, Paytm)</li>
-                <li>6.1.2 Analytics: our own first-party analytics database (no Google Analytics, Meta Pixel or ad networks)</li>
+                <li>6.1.2 Analytics: our own first-party analytics database, self-hosted Matomo (analytics.eventalogy.com), and Google Analytics 4 with Consent Mode v2 (no Meta Pixel, ad networks or ad personalization)</li>
                 <li>6.1.3 Hosting and infrastructure providers</li>
                 <li>6.1.4 Event vendors and subcontractors</li>
               </ul>
@@ -195,10 +203,10 @@ export default function PrivacyPolicyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-lg font-bold text-[#18181B]">14. First-party Analytics &amp; Consent</h2>
-            <p><strong>14.1</strong> Our website and apps ask for consent before sending analytics. If you decline, page views and clicks are not recorded.</p>
-            <p><strong>14.2</strong> When you allow analytics, we store the page path, event name, button label, app surface, a random session ID and the time of the action in our own database. We do not store passwords, payment details or text typed into forms.</p>
-            <p><strong>14.3</strong> We do not use third-party advertising trackers. You can withdraw consent at any time by clearing site or app data, which resets the consent choice.</p>
+            <h2 className="text-lg font-bold text-[#18181B]">14. Analytics &amp; Consent</h2>
+            <p><strong>14.1</strong> Our website and apps ask for consent before recording analytics. Google Consent Mode v2 defaults to denied for analytics and advertising signals, and Matomo waits for explicit consent before tracking.</p>
+            <p><strong>14.2</strong> When you allow analytics, we measure page views, navigation paths and button clicks across our first-party database, self-hosted Matomo (analytics.eventalogy.com) and Google Analytics 4 (with ad storage, ad user data and ad personalization kept denied). We do not store passwords, payment details or text typed into forms.</p>
+            <p><strong>14.3</strong> We do not use Meta Pixel or third-party advertising trackers. You can withdraw consent at any time by clearing site or app data, which resets your consent choice.</p>
           </section>
 
           <section className="space-y-2">
