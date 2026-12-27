@@ -17,20 +17,27 @@ import 'services/analytics_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final startedAt = DateTime.now();
+  var firstFrameRendered = false;
   final previousOnError = FlutterError.onError;
   FlutterError.onError = (details) {
     // Flutter web can deliver its first browser focus event before the first
     // frame lays out focusable widgets, producing a one-off focus-traversal
-    // "RenderBox was not laid out" report. Ignore only that startup race.
-    final withinStartup =
-        DateTime.now().difference(startedAt).inMilliseconds < 5000;
+    // "RenderBox was not laid out" report. On slow connections CanvasKit can
+    // take several seconds to reach the first frame, so ignore only this
+    // pre-first-frame startup race (capped at 30s) or the first 8 seconds.
+    final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
+    final startupWindow = elapsedMs < 8000;
+    final waitingForFirstFrame = !firstFrameRendered && elapsedMs < 30000;
     if (kIsWeb &&
-        withinStartup &&
+        (startupWindow || waitingForFirstFrame) &&
         details.exceptionAsString().contains('RenderBox was not laid out')) {
       return;
     }
     previousOnError?.call(details);
   };
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    firstFrameRendered = true;
+  });
   SemanticsBinding.instance.ensureSemantics();
 
   // Default hash URL strategy works when the studio is hosted under /studio/.
