@@ -2718,7 +2718,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 4),
               child: Text(
-                'No planner-ready equipment yet. Add and verify items in Admin → Catalog & KYC → Equipment & Kits.',
+                'No equipment items are available in the library yet. Your production team can add them once verified.',
                 style: TextStyle(
                   color: AppColors.warning,
                   fontSize: 12,

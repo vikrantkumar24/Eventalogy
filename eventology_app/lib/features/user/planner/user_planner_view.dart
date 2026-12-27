@@ -332,11 +332,22 @@ class _UserPlannerViewState extends State<UserPlannerView> {
         );
         return false;
       }
-      if (custom.isNotEmpty && !RegExp(r'\d').hasMatch(custom)) {
-        setState(
-          () => _step4Error = 'Enter a budget amount or pick a preset above.',
-        );
-        return false;
+      if (custom.isNotEmpty) {
+        final cleaned = custom.replaceAll(RegExp(r'[₹,\s]'), '');
+        final amount = int.tryParse(cleaned);
+        if (amount == null || amount <= 0) {
+          setState(
+            () => _step4Error =
+                'Enter a valid positive budget amount (numbers only).',
+          );
+          return false;
+        }
+        if (amount > 1000000000) {
+          setState(
+            () => _step4Error = 'Enter a budget up to ₹100 Crore.',
+          );
+          return false;
+        }
       }
       if (_step4Error != null) setState(() => _step4Error = null);
       return true;
@@ -1199,7 +1210,7 @@ class _UserPlannerViewState extends State<UserPlannerView> {
               label: 'State / UT',
               value: activeState,
               items: statesForCountry,
-              hint: activeCountry == null ? 'Select country first' : 'Select',
+              hint: activeCountry == null ? 'Select country' : 'Select',
               onChanged: (val) {
                 if (val == null || activeCountry == null) return;
                 final nextCities =
@@ -1223,7 +1234,7 @@ class _UserPlannerViewState extends State<UserPlannerView> {
               value: activeCityOption,
               items: cityDropdownItems,
               hint: activeCountry == null
-                  ? 'Select country first'
+                  ? 'Select country'
                   : (activeState == null ? 'Select state first' : 'Select'),
               onChanged: (val) {
                 if (val == null) return;

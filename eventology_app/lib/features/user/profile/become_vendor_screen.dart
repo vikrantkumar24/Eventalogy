@@ -298,7 +298,11 @@ class _BecomeVendorScreenState extends State<BecomeVendorScreen> {
                 curve: Curves.easeInOut,
               );
             } else {
-              context.pop();
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/home');
+              }
             }
           },
         ),
