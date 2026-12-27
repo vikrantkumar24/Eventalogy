@@ -70,7 +70,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
   if (status === "error") {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
-        <h1 className="font-playfair text-2xl font-bold text-textPrimary">
+        <h1 className="font-display text-2xl font-bold text-textPrimary">
           Couldn&apos;t load this listing
         </h1>
         <p className="mt-2 text-sm text-textSecondary">
@@ -166,7 +166,9 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
 
             <div className="space-y-5 rounded-2xl border border-borderLight bg-surface p-6 sm:p-8">
               <div>
-                <h1 className="font-playfair text-3xl font-bold text-textPrimary">{title}</h1>
+                <h1 className="font-display text-3xl font-extrabold tracking-[-0.03em] text-textPrimary">
+                  {title}
+                </h1>
                 <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-textSecondary">
                   <MapPin className="h-4 w-4 text-brand-goldDark" />
                   <span>{city}</span>
@@ -250,7 +252,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                 <button
                   type="button"
                   onClick={() => setPlanOpen(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-textPrimary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-goldDark"
+                  className="gradient-cta flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white shadow-glow transition"
                 >
                   <PhoneCall className="h-4 w-4" />
                   <span>Plan with this {isVenue ? "venue" : "vendor"}</span>
@@ -261,7 +263,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                   itemId={listing.item.id}
                   name={title}
                   city={city}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-borderLight bg-background px-5 py-3 text-sm font-semibold text-textPrimary transition-colors hover:border-brand-gold"
+                  className="flex w-full items-center justify-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-accent"
                 />
               </div>
 

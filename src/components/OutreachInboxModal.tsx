@@ -174,6 +174,9 @@ export default function OutreachInboxModal({
                     {active.subject}
                   </h4>
                   <p className="mt-0.5 text-xs text-textMuted">{active.partner}</p>
+                <p className="mt-2 text-[11px] text-textMuted">
+                  Illustrative sample only — no real vendor conversation is shown.
+                </p>
 
                   <AnimatePresence mode="wait">
                     <motion.div

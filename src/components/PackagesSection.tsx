@@ -24,7 +24,7 @@ export default function PackagesSection({
   onRetry,
 }: PackagesSectionProps) {
   return (
-    <section className="bg-surface px-4 py-14 sm:px-6 lg:px-8">
+    <section className="bg-background px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
       <div className="mx-auto max-w-6xl">
         {loading ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -65,10 +65,10 @@ export default function PackagesSection({
               custom event brief in the planning studio.
             </p>
             <Link
-              href="/app"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-textPrimary px-5 py-2.5 text-sm font-semibold text-white"
+              href="/#quick-brief"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-dark"
             >
-              <span>Start a custom plan</span>
+              <span>Start with a quick brief</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -78,7 +78,7 @@ export default function PackagesSection({
               <Link
                 key={pkg.id}
                 href={`/packages/${pkg.id}`}
-                className="group flex flex-col rounded-2xl border border-borderLight bg-background p-6 transition-colors hover:border-brand-gold"
+                className="group flex flex-col rounded-[1.6rem] border border-ink/10 bg-white p-6 shadow-sm transition-colors hover:border-accent"
               >
                 <p className="text-xs font-semibold text-brand-goldDark">
                   {pkg.servicesCount > 0

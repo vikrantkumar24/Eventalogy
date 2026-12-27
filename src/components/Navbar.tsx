@@ -30,7 +30,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "How teams plan", href: "/resources/case-studies", desc: "Ways teams use Eventalogy" },
       { label: "Checklists", href: "/resources/templates", desc: "What to include in a brief or schedule" },
       { label: "How payments work", href: "/escrow", desc: "Milestone payments and settlements" },
-      { label: "Releases & developer tools", href: "/releases", desc: "Release notes, app downloads and dev tools" },
+      { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
       { label: "Download the app", href: "/app", desc: "Web studio and Android app" },
     ],
   },
@@ -150,7 +150,7 @@ export default function Navbar() {
             href="/releases"
             className="rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary"
           >
-            Releases
+            MCP &amp; Releases
           </Link>
         </nav>
 
@@ -172,11 +172,11 @@ export default function Navbar() {
             </a>
           ) : (
             <Link
-              href="/app"
+              href="/#quick-brief"
               className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Open studio</span>
+              <span>Plan your event</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           )}
@@ -241,7 +241,7 @@ export default function Navbar() {
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-xl px-3 py-2 text-sm font-bold text-textPrimary hover:bg-background"
           >
-            Releases &amp; developer tools
+            MCP server &amp; connectors
           </Link>
 
           <div className="flex gap-2 border-t border-borderLight pt-3">
@@ -253,11 +253,11 @@ export default function Navbar() {
               Browse
             </Link>
             <Link
-              href="/app"
+              href="/#quick-brief"
               onClick={() => setMobileMenuOpen(false)}
               className="gradient-cta flex-1 rounded-full py-2.5 text-center text-xs font-bold text-white"
             >
-              Open studio
+              Plan your event
             </Link>
           </div>
         </div>

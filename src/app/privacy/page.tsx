@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import PageHero from "@/components/PageHero";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -11,32 +10,18 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit">
+    <div className="min-h-screen bg-background text-textPrimary">
 
-      <div className="py-12 md:py-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-10">
-        <div className="space-y-3">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B8860B] hover:underline"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Eventalogy Home</span>
-          </Link>
+      <PageHero
+        eyebrow="Data governance & compliance"
+        title="Privacy Policy – Eventalogy"
+        subtitle="Last updated: 24 December 2026 · Eventalogy"
+        backHref="/"
+        backLabel="Back to Eventalogy Home"
+      />
 
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 uppercase tracking-wider">
-            <ShieldCheck className="h-4 w-4" />
-            <span>Data Governance &amp; Compliance</span>
-          </div>
-
-          <h1 className="font-outfit text-3xl sm:text-5xl font-black text-[#18181B] tracking-tight">
-            Privacy Policy &ndash; Eventalogy
-          </h1>
-          <p className="text-xs text-slate-500 font-medium">
-            Last updated: 24 December 2026 &bull; Eventalogy
-          </p>
-        </div>
-
-        <div className="rounded-3xl border border-[#E8E2D5] bg-white p-6 sm:p-10 shadow-sm space-y-8 text-sm text-slate-700 leading-relaxed">
+      <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <div className="rounded-[1.8rem] border border-ink/10 bg-white p-6 shadow-sm sm:p-10 space-y-8 text-sm leading-relaxed text-textSecondary">
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-[#18181B]">1. Introduction</h2>
             <p>

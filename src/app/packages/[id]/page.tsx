@@ -73,7 +73,7 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
   if (failed) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 text-center">
-        <h1 className="font-playfair text-2xl font-bold text-textPrimary">
+        <h1 className="font-display text-2xl font-bold text-textPrimary">
           Couldn&apos;t load this package
         </h1>
         <p className="mt-2 text-sm text-textSecondary">
@@ -93,7 +93,7 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
   if (!pkg) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 text-center">
-        <h1 className="font-playfair text-2xl font-bold text-textPrimary">Package not found</h1>
+        <h1 className="font-display text-2xl font-bold text-textPrimary">Package not found</h1>
         <p className="mt-2 text-sm text-textSecondary">
           This package may have been removed or is no longer listed.
         </p>
@@ -133,7 +133,7 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
                   ? `${pkg.servicesCount} ${pkg.servicesCount === 1 ? "service" : "services"} included`
                   : "Event package"}
               </p>
-              <h1 className="mt-2 font-playfair text-3xl font-bold text-textPrimary sm:text-4xl">
+              <h1 className="mt-2 font-display text-3xl font-extrabold tracking-[-0.03em] text-textPrimary sm:text-4xl">
                 {pkg.name}
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-textSecondary">
@@ -162,7 +162,7 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
             <button
               type="button"
               onClick={() => setPlanOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-textPrimary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-goldDark"
+              className="gradient-cta inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white shadow-glow transition"
             >
               <span>Plan with this package</span>
               <ArrowRight className="h-4 w-4" />
@@ -171,7 +171,7 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
               type="package"
               itemId={id}
               name={pkg.name}
-              className="inline-flex items-center gap-2 rounded-xl border border-borderLight bg-background px-5 py-3 text-sm font-semibold text-textPrimary hover:border-brand-gold"
+              className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-accent"
             />
           </div>
         </div>

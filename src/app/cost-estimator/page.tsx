@@ -14,8 +14,8 @@ export default function CostEstimatorPage() {
       eyebrow="Costs"
       title="How event budgets are built"
       subtitle="An estimate is only useful if you can see what is inside it. In Eventalogy, costs are grouped so you can compare options and adjust before booking."
-      ctaLabel="Start an event plan"
-      ctaHref="/app"
+      ctaLabel="Plan your event"
+      ctaHref="/#quick-brief"
       cards={[
         {
           tag: "Usually the largest line",

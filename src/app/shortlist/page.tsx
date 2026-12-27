@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bookmark, Building2, Trash2 } from "lucide-react";
+import PageHero from "@/components/PageHero";
 import {
   readShortlist,
   removeFromShortlist,
@@ -21,24 +22,33 @@ export default function ShortlistPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-goldDark">
-          Saved for later
-        </p>
-        <h1 className="mt-2 font-playfair text-3xl font-bold text-textPrimary sm:text-4xl">
-          Your shortlist
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-textSecondary">
-          Shortlisted venues, vendors and packages are saved in this browser.
-          Adding an item does not send an enquiry. Start a plan in the
-          planning studio, review it, and enquiries are sent only after admin
-          approval.
-        </p>
+    <div className="min-h-screen bg-background text-textPrimary">
+      <PageHero
+        eyebrow="Saved for later"
+        title="Your shortlist"
+        subtitle="Shortlisted venues, vendors and packages are saved in this browser. Adding an item does not send an enquiry. Start a plan in the planning studio, review it, and enquiries are sent only after admin approval."
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/#quick-brief"
+            className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
+          >
+            <span>Plan your event</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/browse"
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
+          >
+            <span>Browse venues &amp; vendors</span>
+          </Link>
+        </div>
+      </PageHero>
 
-        <div className="mt-8 space-y-3">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <div className="space-y-3">
           {items.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-borderLight bg-surface p-8 text-center">
+            <div className="rounded-[1.6rem] border border-dashed border-ink/20 bg-surface p-10 text-center">
               <Bookmark className="mx-auto h-6 w-6 text-textMuted" />
               <p className="mt-3 text-sm text-textSecondary">
                 Nothing saved yet. Use &ldquo;Add to shortlist&rdquo; on any venue,
@@ -46,7 +56,7 @@ export default function ShortlistPage() {
               </p>
               <Link
                 href="/browse"
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-textPrimary px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-goldDark"
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-dark"
               >
                 <span>Browse venues and vendors</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -56,24 +66,22 @@ export default function ShortlistPage() {
             items.map((item) => (
               <div
                 key={`${item.type}-${item.itemId}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-borderLight bg-surface p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink/10 bg-white p-5"
               >
                 <div className="flex items-center gap-3">
-                  <Building2 className="h-5 w-5 text-brand-goldDark" />
+                  <Building2 className="h-5 w-5 text-accent-dark" />
                   <div>
-                    <p className="text-sm font-semibold text-textPrimary">
-                      {item.name}
-                    </p>
+                    <p className="text-sm font-bold text-textPrimary">{item.name}</p>
                     <p className="text-xs text-textSecondary">
                       {item.type}
-                      {item.city ? ` � ${item.city}` : ""}
+                      {item.city ? ` · ${item.city}` : ""}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/browse/${encodeURIComponent(item.itemId)}`}
-                    className="rounded-lg border border-borderLight px-3 py-1.5 text-xs font-semibold text-textPrimary hover:border-brand-gold"
+                    className="rounded-full border border-ink/15 px-4 py-1.5 text-xs font-bold text-textPrimary transition-colors hover:border-accent"
                   >
                     View
                   </Link>
@@ -84,7 +92,7 @@ export default function ShortlistPage() {
                       removeFromShortlist(item.type, item.itemId);
                       load();
                     }}
-                    className="rounded-lg border border-borderLight p-2 text-textSecondary hover:border-red-300 hover:text-red-600"
+                    className="rounded-full border border-ink/15 p-2 text-textSecondary transition-colors hover:border-red-300 hover:text-red-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

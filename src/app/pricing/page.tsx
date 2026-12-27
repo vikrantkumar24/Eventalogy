@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Sparkles } from "lucide-react";
 import PackagesSection, { type PublicPackageItem } from "@/components/PackagesSection";
+import PageHero from "@/components/PageHero";
 import { getPublicApiBase } from "@/lib/catalogApi";
 
 export default function PricingPage() {
@@ -40,18 +43,28 @@ export default function PricingPage() {
 
   return (
     <div className="bg-background text-textPrimary">
-      <section className="border-b border-borderLight bg-surfaceWarm">
-        <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-          <p className="text-sm font-semibold text-brand-goldDark">Packages</p>
-          <h1 className="mt-3 font-playfair text-4xl font-bold tracking-tight text-textPrimary sm:text-5xl">
-            Packages listed on Eventalogy
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-textSecondary">
-            Packages are published by venues and partners. Prices, inclusions and availability are
-            confirmed in a quote before you book — or start a custom brief if nothing fits.
-          </p>
+      <PageHero
+        eyebrow="Packages"
+        title="Packages listed on Eventalogy"
+        subtitle="Packages are published by venues and partners. Prices, inclusions and availability are confirmed in a quote before you book — or start a custom brief if nothing fits."
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/#quick-brief"
+            className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Plan your event</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/browse"
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
+          >
+            <span>Browse venues &amp; vendors</span>
+          </Link>
         </div>
-      </section>
+      </PageHero>
       <PackagesSection
         packages={packages}
         loading={loading}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import PageHero from "@/components/PageHero";
 
 export const metadata: Metadata = {
   title: "Planning Studio Technology",
@@ -42,37 +43,31 @@ const FEATURES = [
 export default function TechnologyPage() {
   return (
     <div className="bg-background text-textPrimary">
-      <section className="border-b border-borderLight bg-surfaceWarm">
-        <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-          <p className="text-sm font-semibold text-brand-goldDark">Inside the studio</p>
-          <h1 className="mt-3 font-playfair text-4xl font-bold leading-tight tracking-tight text-textPrimary sm:text-5xl">
-            Planning tools that show their working
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-textSecondary">
-            Eventalogy combines floor planning, budget estimates and vendor quotes in one workspace.
-            Here is what the tools do — and what they do not.
-          </p>
-        </div>
-      </section>
+      <PageHero
+        eyebrow="Inside the studio"
+        title="Planning tools that show their working"
+        subtitle="Eventalogy combines floor planning, budget estimates and vendor quotes in one workspace. Here is what the tools do — and what they do not."
+      />
 
-      <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-12 md:grid-cols-2">
           {FEATURES.map((feature) => (
-            <div
-              key={feature.title}
-              className="rounded-2xl border border-borderLight bg-surface p-6"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-surfaceElevated text-brand-goldDark">
+            <div key={feature.title} className="border-t border-ink/10 pt-6">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-goldLight text-accent-dark">
                 <feature.icon className="h-5 w-5" />
               </span>
-              <h2 className="mt-4 text-xl font-bold text-textPrimary">{feature.title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-textSecondary">{feature.body}</p>
+              <h2 className="mt-5 font-display text-xl font-bold tracking-tight text-textPrimary">
+                {feature.title}
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-textSecondary">{feature.body}</p>
             </div>
           ))}
         </div>
 
-        <div className="mt-10 rounded-2xl border border-borderLight bg-surfaceWarm p-6">
-          <h2 className="text-lg font-bold text-textPrimary">What the checks are not</h2>
+        <div className="mt-14 rounded-[1.6rem] border border-ink/10 bg-surface p-6 sm:p-8">
+          <h2 className="font-display text-xl font-bold tracking-tight text-textPrimary">
+            What the checks are not
+          </h2>
           <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-textSecondary">
             <li className="flex gap-2.5">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
@@ -93,15 +88,15 @@ export default function TechnologyPage() {
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
-            href="/app"
-            className="inline-flex items-center gap-2 rounded-xl bg-textPrimary px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-goldDark"
+            href="/#quick-brief"
+            className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
           >
-            <span>Open the planning studio</span>
+            <span>Plan your event</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/escrow"
-            className="inline-flex items-center gap-2 rounded-xl border border-borderLight bg-surface px-6 py-3 text-sm font-semibold text-textPrimary hover:border-brand-gold"
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35"
           >
             <span>How payments work</span>
           </Link>

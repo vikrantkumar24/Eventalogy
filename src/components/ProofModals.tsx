@@ -181,7 +181,7 @@ export default function ProofModals({
                 </div>
                 <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] font-semibold text-emerald-300">
                   <FileCheck2 className="h-3.5 w-3.5 shrink-0" />
-                  Exit width &amp; guest capacity check included
+                  Layout checks included (planning aid)
                 </p>
               </div>
             </div>
@@ -311,8 +311,8 @@ export default function ProofModals({
               One live checklist instead of chasing 10 vendors
             </h3>
             <p className="mt-1.5 text-sm text-textSecondary">
-              Try ticking items below — this is how a dedicated coordinator keeps load-in, AV and
-              sign-offs moving on event day.
+              Try ticking items below — this is how a sample event-day checklist keeps load-in, AV
+              and sign-offs moving.
             </p>
 
             <div className="mt-5 rounded-2xl border border-borderLight bg-background p-4">

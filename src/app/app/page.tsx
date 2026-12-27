@@ -39,23 +39,33 @@ export default function WebAppGatewayPage() {
     : appUrl;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit antialiased flex flex-col selection:bg-[#FDE68A] selection:text-[#78350F]">
+    <div className="min-h-screen bg-background text-textPrimary antialiased flex flex-col">
 
       <main className="flex-1">
         {/* ── 1. Clean Editorial Hero ───────────────────────────────────────── */}
-        <section className="border-b border-[#E8E2D5] bg-gradient-to-b from-[#FFFDF9] via-[#FAF8F5] to-white py-14 md:py-20 px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-5xl space-y-6">
-            <p className="text-xs font-bold uppercase tracking-widest text-[#B8860B]">
+        <section className="relative overflow-hidden border-b border-ink/10 bg-background py-16 md:py-24 px-4 sm:px-6 lg:px-8">
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(circle 340px at 10% 12%, rgba(212,175,55,0.14) 0%, transparent 72%), radial-gradient(circle 360px at 92% 20%, rgba(197,155,39,0.10) 0%, transparent 72%)",
+            }}
+          />
+          <div className="relative mx-auto max-w-5xl space-y-6">
+            <p className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/90 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-textSecondary shadow-sm">
+              <span className="h-2 w-2 rounded-full bg-accent" />
               Eventalogy Web Studio &amp; Android App
             </p>
 
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.04em] text-[#18181B] leading-[1.06]">
-              Plan, Book &amp; Manage Events{" "}
-              <span className="gold-gradient-text">in One Workspace.</span>
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.04em] text-textPrimary leading-[1.06]">
+              Plan, book &amp; manage events{" "}
+              <span className="gradient-text">in one workspace.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
-              Open the Eventalogy workspace directly in your browser or download the signed-in Android app. Sign in with your account to browse venues, plan your event, request quotes from production partners, and track bookings and payment milestones.
+              Open the Eventalogy workspace in your browser or download the Android app. Sign in
+              with your account to browse venues, plan your event, request quotes from production
+              partners, and track bookings and payment milestones.
             </p>
 
             {(context.item || context.brief) && (
@@ -94,10 +104,10 @@ export default function WebAppGatewayPage() {
 
               <Link
                 href="/releases"
-                className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
+                className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-3 text-sm font-bold text-textPrimary hover:border-accent transition-colors"
               >
-                <Terminal className="h-4 w-4 text-[#B8860B]" />
-                <span>Releases &amp; developer tools</span>
+                <Terminal className="h-4 w-4 text-accent-dark" />
+                <span>MCP server &amp; connectors</span>
               </Link>
 
               <button
@@ -195,7 +205,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Send enquiries and compare itemized vendor quotes</span>
+                      <span>Review quotes from vendors after your plan is approved</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -277,7 +287,7 @@ export default function WebAppGatewayPage() {
                   <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Verify vendor KYC and manage catalog inventory</span>
+                      <span>Review partner listings and manage catalog details</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -304,7 +314,7 @@ export default function WebAppGatewayPage() {
           </div>
         </section>
 
-        {/* ── 4. Mobile Companion & Agentic Releases Strips ────────────────── */}
+        {/* ── 4. Mobile App & MCP Releases Strips ─────────────────────────── */}
         <section className="pb-16 px-4 sm:px-6 lg:px-8 space-y-4">
           <div className="mx-auto max-w-6xl rounded-2xl border border-[#E8E2D5] bg-white px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1">
@@ -339,7 +349,7 @@ export default function WebAppGatewayPage() {
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition-colors shrink-0"
             >
               <Terminal className="h-4 w-4 text-[#D4AF37]" />
-              <span>Explore Releases &amp; MCP</span>
+              <span>MCP server &amp; connectors</span>
             </Link>
           </div>
         </section>

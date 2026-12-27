@@ -124,15 +124,23 @@ export default function ReleasesClientView({
   return (
     <main className="flex-1">
       {/* ── 1. Hero ──────────────────────────────────────────────────────────── */}
-      <section className="border-b border-[#E8E2D5] bg-gradient-to-b from-[#FFFDF9] via-[#FAF8F5] to-white py-14 md:py-20 px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-6xl space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#FDE68A] bg-[#FFF8E7] px-3.5 py-1 text-xs font-bold uppercase tracking-widest text-[#B8860B]">
+      <section className="relative overflow-hidden border-b border-ink/10 bg-background py-16 md:py-24 px-4 sm:px-6 lg:px-8">
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle 340px at 10% 12%, rgba(212,175,55,0.14) 0%, transparent 72%), radial-gradient(circle 360px at 92% 20%, rgba(197,155,39,0.10) 0%, transparent 72%)",
+          }}
+        />
+        <div className="relative mx-auto max-w-6xl space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/90 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-textSecondary shadow-sm">
+            <span className="h-2 w-2 rounded-full bg-accent" />
             <span>Official Releases &bull; v1.1.0</span>
           </div>
 
-          <h1 className="font-outfit text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-[#18181B] leading-[1.08] max-w-4xl">
+          <h1 className="max-w-4xl font-display text-4xl font-extrabold leading-[1.05] tracking-[-0.04em] text-textPrimary sm:text-5xl lg:text-6xl">
             MCP Server, Connector Keys &amp;{" "}
-            <span className="gold-gradient-text">Client Configs.</span>
+            <span className="gradient-text">Client Configs.</span>
           </h1>
 
           <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
@@ -360,7 +368,7 @@ export default function ReleasesClientView({
         </div>
       </section>
 
-      {/* ── 4. 7 AI Client Config Presets ────────────────────────────────────── */}
+      {/* ── 4. 7 MCP Client Config Presets ───────────────────────────────────── */}
       <section id="client-configs" className="py-16 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-8">
           <div className="space-y-1.5 max-w-2xl">
@@ -447,7 +455,7 @@ export default function ReleasesClientView({
         </div>
       </section>
 
-      {/* ── 5. MCP Tooling & Agentic Standards ───────────────────────────────── */}
+      {/* ── 5. MCP Tooling & Safety Standards ────────────────────────────────── */}
       <section className="pb-16 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-8">
           <div className="rounded-3xl border border-[#E8E2D5] bg-white p-8 space-y-6 shadow-sm">

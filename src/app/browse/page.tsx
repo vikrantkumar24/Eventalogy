@@ -187,16 +187,31 @@ function BrowseContent() {
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div className="space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Curated Event Marketplace
+                Venues &amp; vendors
               </p>
               <h1 className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary sm:text-5xl">
-                Browse Verified {activeTab === "venues" ? "Venues" : "Vendors"}
+                Browse venues &amp; vendors
               </h1>
               <p className="max-w-2xl text-sm text-textSecondary sm:text-base">
                 {totalCounts.venues > 0 || totalCounts.vendors > 0
                   ? `${totalCounts.venues.toLocaleString("en-IN")} venues and ${totalCounts.vendors.toLocaleString("en-IN")} production vendors listed on Eventalogy.`
-                  : "Browse listed venues and production vendors, or start a plan in the studio."}
+                  : "Browse listed venues and production vendors, or start with a quick brief."}
               </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href="/#quick-brief"
+                  className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold text-white shadow-glow transition"
+                >
+                  <span>Plan your event</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/shortlist"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-5 py-2.5 text-xs font-bold text-textPrimary transition-colors hover:border-ink/35"
+                >
+                  <span>View shortlist</span>
+                </Link>
+              </div>
             </div>
 
             {/* 2-Category Switcher: Venues | Vendors */}
@@ -614,13 +629,13 @@ export default function BrowsePage() {
           <section className="border-b border-ink/10 bg-background px-4 pb-10 pt-12 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-7xl space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Curated Event Marketplace
+                Venues &amp; vendors
               </p>
               <h1 className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary sm:text-5xl">
-                Browse Verified Venues &amp; Vendors
+                Browse venues &amp; vendors
               </h1>
               <p className="max-w-2xl text-sm text-textSecondary sm:text-base">
-                Browse listed venues and production vendors, or start a plan in the studio.
+                Browse listed venues and production vendors, or start with a quick brief.
               </p>
             </div>
           </section>

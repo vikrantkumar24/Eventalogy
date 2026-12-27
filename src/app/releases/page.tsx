@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function ReleasesPage() {
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit antialiased flex flex-col selection:bg-[#FDE68A] selection:text-[#78350F]">
+    <div className="min-h-screen bg-background text-textPrimary antialiased flex flex-col">
       <ReleasesClientView />
     </div>
   );

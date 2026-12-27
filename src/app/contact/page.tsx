@@ -11,6 +11,7 @@ import {
   Phone,
 } from "lucide-react";
 import { COMPANY_INFO } from "@/data/legacySiteData";
+import PageHero from "@/components/PageHero";
 
 const WHATSAPP_NUMBER = "918000093812";
 
@@ -47,20 +48,11 @@ export default function ContactPage() {
 
   return (
     <div className="bg-background text-textPrimary">
-      <section className="border-b border-borderLight bg-surfaceWarm">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-goldDark">
-            Contact
-          </p>
-          <h1 className="mt-3 font-playfair text-4xl font-bold tracking-tight text-textPrimary sm:text-5xl">
-            Talk to the Eventalogy team
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-textSecondary">
-            Planning an event, listing a venue, or already have a booking? Send us a message on
-            WhatsApp and we&apos;ll reply there.
-          </p>
-        </div>
-      </section>
+      <PageHero
+        eyebrow="Contact"
+        title="Talk to the Eventalogy team"
+        subtitle="Planning an event, listing a venue, or already have a booking? Send us a message on WhatsApp and we'll reply there."
+      />
 
       <section className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
         <div className="space-y-5 lg:col-span-5">
@@ -115,16 +107,24 @@ export default function ContactPage() {
           <div className="rounded-2xl border border-borderLight bg-surface p-6">
             <h2 className="text-base font-bold text-textPrimary">Prefer to start planning now?</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-              Open the planning studio, set up your event brief, and review venue and vendor options
-              at your own pace.
+              Start with a quick brief or open the planning studio and review venue and vendor
+              options at your own pace.
             </p>
-            <Link
-              href="/app"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-textPrimary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-goldDark"
-            >
-              <span>Open the planning studio</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link
+                href="/#quick-brief"
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-dark"
+              >
+                <span>Plan your event</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/app"
+                className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-2.5 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35"
+              >
+                <span>Open the studio</span>
+              </Link>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-borderLight bg-surface p-6 text-sm leading-relaxed text-textSecondary">
@@ -143,7 +143,7 @@ export default function ContactPage() {
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                   <CheckCircle2 className="h-7 w-7" />
                 </div>
-                <h2 className="font-playfair text-2xl font-bold text-textPrimary">
+                <h2 className="font-display text-2xl font-bold tracking-tight text-textPrimary">
                   Almost there — press send in WhatsApp
                 </h2>
                 <p className="mx-auto max-w-md text-sm leading-relaxed text-textSecondary">

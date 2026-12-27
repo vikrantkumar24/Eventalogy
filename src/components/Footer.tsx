@@ -22,7 +22,7 @@ const FOOTER_LINKS = [
       { label: "Case Studies", href: "/resources/case-studies" },
       { label: "Event Templates", href: "/resources/templates" },
       { label: "How payments work", href: "/escrow" },
-      { label: "Releases & developer tools", href: "/releases" },
+      { label: "MCP server & connectors", href: "/releases" },
     ],
   },
   {
@@ -73,10 +73,9 @@ export default function Footer() {
                 className="h-12 w-auto object-contain brightness-0 invert"
               />
             </Link>
-            <p className="max-w-sm text-sm leading-relaxed text-slate-400">
-              The operating system for India&apos;s celebration &amp; experiential economy — guided
-              planning, verified venues and production partners, milestone escrow and on-ground
-              coordinators.
+            <p className="max-w-sm text-sm leading-relaxed text-slate-300">
+              Plan your event with venues, vendors and a clear budget — with milestone payments
+              and support on event day.
             </p>
             <div className="flex flex-wrap gap-2">
               <a
@@ -136,14 +135,14 @@ export default function Footer() {
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-4 w-4 text-accent" />
             <p className="text-xs text-slate-300">
-              Incubated at NITRR-FIE · Supported under DST-NIDHI
+              Based in Raipur · Working across India
             </p>
           </div>
           <Link
-            href="/app"
+            href="/#quick-brief"
             className="gradient-cta inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-white"
           >
-            Open the planning studio
+            Plan your event
           </Link>
         </div>
 

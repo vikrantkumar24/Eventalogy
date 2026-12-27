@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import PageHero from "@/components/PageHero";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -7,31 +8,18 @@ export const metadata: Metadata = {
     "Read the terms governing use of the Eventalogy website, planning studio and mobile app, including planning aids, vendor quotes and Razorpay payments.",
   alternates: { canonical: "/terms" },
 };
-import { ArrowLeft } from "lucide-react";
-
 export default function TermsOfServicePage() {
   return (
     <div className="bg-background text-textPrimary">
-      <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-brand-goldDark hover:text-textPrimary"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to home</span>
-        </Link>
-
-        <p className="mt-8 text-xs font-semibold uppercase tracking-[0.18em] text-brand-goldDark">
-          Legal
-        </p>
-        <h1 className="mt-3 font-playfair text-4xl font-bold tracking-tight text-textPrimary sm:text-5xl">
-          Terms of Service
-        </h1>
-        <p className="mt-3 text-sm text-textSecondary">
-          Last updated: 22 December 2026 · Jurisdiction: Raipur, Chhattisgarh, India
-        </p>
-
-        <div className="mt-10 space-y-9 border-t border-borderLight pt-10 text-sm leading-relaxed text-textSecondary">
+      <PageHero
+        eyebrow="Legal"
+        title="Terms of Service"
+        subtitle="Last updated: 22 December 2026 · Jurisdiction: Raipur, Chhattisgarh, India"
+        backHref="/"
+        backLabel="Back to home"
+      />
+      <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        <div className="space-y-9 text-sm leading-relaxed text-textSecondary">
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-textPrimary">1. Using Eventalogy</h2>
             <p>
