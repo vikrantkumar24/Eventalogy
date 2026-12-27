@@ -28,9 +28,9 @@ export default function PartnerPage() {
           body: "Get quote requests that include the event brief, and reply with an itemised quote.",
         },
         {
-          tag: "Verification",
+          tag: "Listing details",
           title: "What we ask for",
-          body: "Business details and KYC documents are reviewed before an active listing is shown in the catalog.",
+          body: "Share basic business details so your listing can be added to the catalog. We may contact you if details need clarification before it goes live.",
           href: "/contact",
           cta: "Ask a question",
         },
@@ -42,7 +42,7 @@ export default function PartnerPage() {
           cta: "Email the partner team",
         },
       ]}
-      note="Partner accounts are reviewed by the event team. Reach us at partners@eventalogy.com for venue and vendor listings, partnerships and sponsorships. Listings show only the details you add — no placeholder capacity or pricing."
+      note="Reach us at partners@eventalogy.com for venue and vendor listings, partnerships and sponsorships. Listings show the details shared by the venue or partner — no placeholder capacity or pricing. Confirm current availability, pricing and documents directly before paying."
     />
   );
 }

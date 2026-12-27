@@ -41,7 +41,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Our Team", href: "/team", desc: "How Eventalogy is built" },
       { label: "Careers", href: "/careers", desc: "Work with Eventalogy" },
       { label: "Partner With Us", href: "/partner", desc: "Onboard your venue or vendor team" },
-      { label: "Reviews", href: "/testimonials", desc: "Verified reviews from completed bookings" },
+      { label: "Reviews", href: "/testimonials", desc: "Customer reviews and feedback" },
     ],
   },
   {

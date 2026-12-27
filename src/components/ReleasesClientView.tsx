@@ -144,7 +144,7 @@ export default function ReleasesClientView({
           </h1>
 
           <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
-            Download verified distribution packages for Eventalogy — including the{" "}
+            Download distribution packages for Eventalogy — including the{" "}
             <code className="rounded bg-[#F5F1E8] px-1.5 py-0.5 font-mono text-sm text-[#18181B]">
               @eventology/mcp
             </code>{" "}
@@ -196,7 +196,7 @@ export default function ReleasesClientView({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-bold uppercase tracking-widest text-[#B8860B]">
-                Verified Release Artifacts
+                Release Artifacts
               </p>
               <h2 className="font-outfit text-2xl sm:text-3xl font-black text-[#18181B] tracking-tight">
                 Direct Downloads &amp; Installers
@@ -463,7 +463,7 @@ export default function ReleasesClientView({
               <div className="space-y-1">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#B8860B]">
                   <Cpu className="h-4 w-4" />
-                  <span>21 Verified MCP Tools</span>
+                  <span>21 MCP Tools</span>
                 </div>
                 <h2 className="font-outfit text-2xl font-black text-[#18181B]">
                   Deterministic Production &amp; Safety Tooling

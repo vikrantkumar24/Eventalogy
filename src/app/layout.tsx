@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     template: "%s | Eventalogy",
   },
   description:
-    "Plan weddings, corporate galas, concerts and celebrations with verified venues, production vendors, and a digital planning studio.",
+    "Plan weddings, corporate galas, concerts and celebrations with listed venues, production vendors, and a digital planning studio.",
   alternates: {
     canonical: "./",
   },
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Eventalogy | Event Venues, Vendors & Production Platform",
     description:
-      "Verified venues, production partners, and milestone escrow for weddings, corporate summits, and live events across India.",
+      "Listed venues, production partners, and milestone payments for weddings, corporate summits, and live events across India.",
     url: SITE_URL,
     siteName: "Eventalogy International",
     images: [
@@ -81,7 +81,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Eventalogy | Event Venues, Vendors & Production Platform",
     description:
-      "Verified venues, production partners, and milestone escrow for weddings, corporate summits, and live events across India.",
+      "Listed venues, production partners, and milestone payments for weddings, corporate summits, and live events across India.",
     images: [
       "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop",
     ],

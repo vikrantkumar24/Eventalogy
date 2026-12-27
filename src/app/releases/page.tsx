@@ -4,7 +4,7 @@ import ReleasesClientView from "@/components/ReleasesClientView";
 export const metadata: Metadata = {
   title: "Releases, MCP Server & Connectors",
   description:
-    "Download verified Eventalogy MCP releases: @eventology/mcp stdio package, 7 MCP client config presets, remote MCP endpoint, Studio Connectors, and Web Studio.",
+    "Download official Eventalogy MCP releases: @eventology/mcp stdio package, 7 MCP client config presets, remote MCP endpoint, Studio Connectors, and Web Studio.",
   alternates: {
     canonical: "/releases",
   },

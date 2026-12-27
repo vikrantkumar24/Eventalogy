@@ -194,9 +194,9 @@ export default function HomePage() {
     router.push(`/browse?tab=${searchTab}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   };
 
-  const statVenues = counts.venues ? counts.venues.toLocaleString("en-IN") : "Live";
-  const statVendors = counts.vendors ? counts.vendors.toLocaleString("en-IN") : "Live";
-  const statLocations = counts.locations ? counts.locations.toLocaleString("en-IN") : "Live";
+  const statVenues = counts.venues ? counts.venues.toLocaleString("en-IN") : "31,000+";
+  const statVendors = counts.vendors ? counts.vendors.toLocaleString("en-IN") : "9,000+";
+  const statLocations = counts.locations ? counts.locations.toLocaleString("en-IN") : "230+";
 
   return (
     <MotionConfig reducedMotion="user">
@@ -907,11 +907,6 @@ export default function HomePage() {
                     <span className="absolute left-3 top-3 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-bold text-white">
                       {venue.spaceType}
                     </span>
-                    {venue.verified && (
-                      <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-sm">
-                        <BadgeCheck className="h-3 w-3" /> Verified
-                      </span>
-                    )}
                   </div>
                   <div className="flex flex-1 flex-col p-5">
                     <h3 className="font-display text-lg font-bold tracking-tight text-textPrimary">
@@ -957,10 +952,7 @@ export default function HomePage() {
                       {vendor.manifest}
                     </p>
                     <div className="mt-4 flex items-center justify-between border-t border-borderLight pt-3.5 text-sm">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-4 w-4" />
-                        {vendor.tier}
-                      </span>
+                      <span className="text-xs font-semibold text-textMuted">{vendor.tier}</span>
                       <span className="font-bold text-accent-dark">{vendor.pricing}</span>
                     </div>
                   </div>
@@ -968,6 +960,11 @@ export default function HomePage() {
               ))}
             </div>
           )}
+          <p className="mt-6 text-xs leading-relaxed text-textMuted">
+            Listing details are shared by venues and production partners. Confirm availability,
+            pricing, documents and terms directly with the venue or partner before paying any
+            advance.
+          </p>
         </div>
       </section>
 

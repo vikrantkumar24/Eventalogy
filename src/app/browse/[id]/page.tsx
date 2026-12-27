@@ -100,7 +100,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
   const image = venue ? venue.image : vendor!.image;
   const rating = venue ? venue.rating : vendor!.rating;
   const priceLabel = venue ? venue.tariff : vendor!.pricing;
-  const verified = venue ? venue.verified : vendor!.tier.toLowerCase().startsWith("verified");
+  const listingBadge = isVenue ? "Listed venue" : "Listed partner";
   const tags = venue ? venue.tags : [];
   const backHref = isVenue ? "/browse?tab=venues" : "/browse?tab=vendors";
 
@@ -137,23 +137,8 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                   )}
                   <span>{venue ? venue.spaceType : vendor!.category}</span>
                 </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold shadow-sm ${
-                    verified
-                      ? "bg-emerald-700 text-white"
-                      : "bg-surface text-textPrimary"
-                  }`}
-                >
-                  {verified && <CheckCircle2 className="h-3.5 w-3.5" />}
-                  <span>
-                    {verified
-                      ? isVenue
-                        ? "Verified venue"
-                        : "Verified partner"
-                      : isVenue
-                        ? "Listed venue"
-                        : "Listed partner"}
-                  </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface/95 px-3 py-1 text-xs font-semibold text-textPrimary shadow-sm">
+                  <span>{listingBadge}</span>
                 </span>
               </div>
               {rating && (

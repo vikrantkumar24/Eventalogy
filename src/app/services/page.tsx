@@ -4,7 +4,7 @@ import SitemapPageShell from "@/components/SitemapPageShell";
 export const metadata: Metadata = {
   title: "Event Planning Services",
   description:
-    "Plan weddings, corporate summits, product launches and live concerts with verified venues, catering, decor, stage, audio, lighting and power quotes on Eventalogy.",
+    "Plan weddings, corporate summits, product launches and live concerts with listed venues, catering, decor, stage, audio, lighting and power partners on Eventalogy.",
   alternates: { canonical: "/services" },
 };
 

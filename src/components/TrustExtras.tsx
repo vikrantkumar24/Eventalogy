@@ -75,8 +75,8 @@ const FAQS = [
     a: "No. Your brief stays inside your account and only goes to venues or vendors after you approve the plan and the review gate passes. You compare quotes inside one workspace instead of sharing your phone number across directories.",
   },
   {
-    q: "Are venues and production partners reviewed?",
-    a: "Partner businesses are reviewed before an active listing appears, and quotes are shown as line items before you commit so you can compare options clearly.",
+    q: "Are venue and partner details checked before I pay?",
+    a: "Listings are added from details shared by venues and partners. Availability, pricing, documents and terms can change, so confirm them directly with the venue or partner and get written quotes before paying any advance.",
   },
   {
     q: "Can I book just a venue or a single vendor instead of a full package?",
@@ -215,7 +215,7 @@ export function TrustFaq() {
             Clear answers before you start
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-textSecondary">
-            Straight details on escrow, vendor verification, spam protection and event-day support.
+            Straight details on milestone payments, listings, spam protection and event-day support.
           </p>
           <Link
             href="/faqs"

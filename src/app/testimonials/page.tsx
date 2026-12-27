@@ -4,7 +4,7 @@ import SitemapPageShell from "@/components/SitemapPageShell";
 export const metadata: Metadata = {
   title: "Reviews & Customer Stories",
   description:
-    "Eventalogy publishes moderated reviews only from verified completed bookings. Learn how listing reviews are checked and share feedback on your event.",
+    "Eventalogy publishes customer reviews and feedback. Learn how listing reviews work and share feedback on your event.",
   alternates: { canonical: "/testimonials" },
 };
 
@@ -13,7 +13,7 @@ export default function TestimonialsPage() {
     <SitemapPageShell
       eyebrow="Reviews"
       title="Reviews and customer stories"
-      subtitle="We only publish reviews from customers with a completed booking. New reviews will appear here as they are approved."
+      subtitle="We only publish reviews shared directly by customers — no invented quotes or stories. New reviews will appear here as they are added."
       cards={[
         {
           tag: "Real bookings only",

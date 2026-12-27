@@ -541,8 +541,7 @@ function BrowseContent() {
                         }}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
-                      <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
-                        <CheckCircle2 className="h-3 w-3" />
+                      <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur">
                         {vendor.tier}
                       </span>
                       {vendor.rating && (
@@ -575,9 +574,9 @@ function BrowseContent() {
 
                       <div className="flex items-center justify-between text-xs pt-1">
                         <span className="font-bold text-[#18181B]">{vendor.pricing}</span>
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                        <span className="inline-flex items-center gap-1 font-semibold text-textSecondary">
                           <ShieldCheck className="h-3.5 w-3.5" />
-                          Escrow Eligible
+                          Milestone payments
                         </span>
                       </div>
                     </div>
@@ -620,6 +619,14 @@ function BrowseContent() {
               </div>
             )}
           </>
+        )}
+
+        {!loading && !loadError && (
+          <p className="mb-8 rounded-2xl border border-borderLight bg-white px-4 py-3 text-xs leading-relaxed text-textSecondary">
+            Listings are added from details shared by venues and production partners. Confirm
+            availability, pricing, documents and terms directly with the venue or partner before
+            paying any advance.
+          </p>
         )}
 
         {/* Bottom planning CTA */}

@@ -290,7 +290,7 @@ export const CLIENT_CONFIG_PRESETS: ClientConfigPreset[] = [
 export const MCP_TOOL_GROUPS: McpToolGroup[] = [
   {
     category: "Discovery & Live Pricing (13)",
-    description: "Deterministic search across verified Indian venues, technical crews, locations, and packages.",
+    description: "Deterministic search across listed Indian venues, technical crews, locations, and packages.",
     tools: [
       "list_event_types",
       "list_locations",

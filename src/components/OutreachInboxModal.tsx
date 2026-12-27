@@ -11,17 +11,17 @@ const THREADS = [
     subject: "Venue availability & lawn capacity — Dec 2026",
     partner: "Sample Heritage Banquet & Lawn · Raipur",
     tag: "Venue check",
-    status: "Verified quote received",
+    status: "Sample quote received",
     messages: [
       {
         from: "Eventalogy Operations",
         role: "Outbound RFP",
-        body: "Sharing a brief for a 450-guest wedding in December 2026. Please confirm lawn + indoor hall availability, parking capacity, generator backup, exit access, and GST-inclusive tariff.",
+        body: "Sharing a brief for a 450-guest wedding in December 2026. Please confirm lawn + indoor hall availability, parking capacity, generator backup, exit access, and itemised tariff.",
       },
       {
         from: "Venue Desk (sample reply)",
         role: "Response received",
-        body: "Dates are open. Lawn fits 600 floating / 400 seated with 2 main exits and 80-car parking. Itemised hall + DG + GST sheet attached for your review.",
+        body: "Dates are open. Lawn fits 600 floating / 400 seated with 2 main exits and 80-car parking. Itemised hall + DG sheet attached for your review.",
       },
     ],
   },
@@ -47,14 +47,14 @@ const THREADS = [
   {
     id: "terms",
     subject: "Consolidated scope & 25/50/25 milestone schedule",
-    partner: "Verified Partner Onboarding · GST & Terms",
+    partner: "Sample Partner Onboarding · Terms",
     tag: "Escrow & terms",
     status: "Ready for approval",
     messages: [
       {
         from: "Eventalogy Operations",
         role: "Approval gate",
-        body: "Confirming GST invoice format, cancellation terms, and 25% booking / 50% production / 25% event-day release schedule before sharing the approved plan with the host.",
+        body: "Confirming invoice format, cancellation terms, and 25% booking / 50% production / 25% event-day release schedule before sharing the approved plan with the host.",
       },
       {
         from: "Partner Team (sample reply)",

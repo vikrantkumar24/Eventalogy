@@ -31,7 +31,8 @@ export function mapApiVenue(v: any, idx = 0): VenueItem {
     capacityPax: cap,
     capacityLabel: cap > 0 ? `${cap.toLocaleString("en-IN")} Guests` : "Capacity on request",
     tariff: priceFrom ? `From ₹${priceFrom.toLocaleString("en-IN")}` : "Price on request",
-    verified: Boolean(v.verified),
+    // Verification status is not displayed until listings are actually verified.
+    verified: false,
     spacesCount: 0,
     power: "",
     curfew: "",
@@ -72,7 +73,7 @@ export function mapApiVendor(v: any, idx = 0): VendorItem {
     pricingModel && pricingModel.toLowerCase() !== "quote"
       ? pricingModel.replaceAll("_", " ")
       : "Custom quote";
-  const tier = v.verified ? "Verified partner" : "Listed partner";
+  const tier = "Listed partner";
 
   return {
     id: String(v.id || `db-vnd-${idx}`),
