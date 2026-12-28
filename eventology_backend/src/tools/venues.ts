@@ -37,7 +37,13 @@ export const searchVenuesTool = tool(
       const locIds = [...matchedLocationIds].slice(0, 10);
       if (locIds.length === 1) query = query.where("locationId", "==", locIds[0]);
       else if (locIds.length > 1) query = query.where("locationId", "in", locIds);
-      if (minCapacity != null) query = query.where("capacity", ">=", minCapacity);
+      // Enforce positive capacity when a minimum guest count is requested so
+      // 0-capacity placeholder records do not crowd out real venues.
+      const effectiveMinCap =
+        minCapacity != null && Number.isFinite(minCapacity) && minCapacity > 0
+          ? Math.max(1, Math.floor(minCapacity))
+          : 1;
+      query = query.where("capacity", ">=", effectiveMinCap);
       if (maxCapacity != null) query = query.where("capacity", "<=", maxCapacity);
 
       const snapshot = await query.orderBy("capacity", "asc").limit(50).get();
@@ -52,7 +58,7 @@ export const searchVenuesTool = tool(
             name: d.name,
             locationId: d.locationId,
             city: resolvedCity,
-            capacity: d.capacity,
+            capacity: Number(d.capacity ?? 0) || 0,
             venueType: d.venueTypeId,
             basePrice: d.priceFrom,
             amenities: d.amenities || [],
@@ -65,6 +71,7 @@ export const searchVenuesTool = tool(
             missingFields: d.missingFields || [],
           };
         })
+        .filter(v => v.capacity >= effectiveMinCap)
         .sort((a, b) => Number(b.profileComplete) - Number(a.profileComplete))
         .slice(0, 20);
 

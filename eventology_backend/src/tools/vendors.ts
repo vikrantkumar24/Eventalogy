@@ -12,14 +12,56 @@ export const searchVendorsByServiceTool = tool(
         .where("active", "==", true)
         .get();
 
-      const lower = serviceCategory.toLowerCase();
+      const lower = serviceCategory.toLowerCase().trim();
+      const SERVICE_STOP_WORDS = new Set([
+        "and", "or", "the", "for", "with", "full", "pro", "live", "event",
+        "events", "services", "service", "production", "setup", "system",
+        "concert", "intelligent", "royal", "elite", "premium", "custom", "pa",
+      ]);
+      const SERVICE_SYNONYMS: Record<string, string[]> = {
+        audio: ["audio", "sound", "dj", "music", "acoustic", "speaker", "pa"],
+        sound: ["audio", "sound", "dj", "music", "speaker"],
+        dj: ["dj", "audio", "sound", "music"],
+        lighting: ["light", "lighting", "truss", "led", "rigging"],
+        truss: ["truss", "light", "lighting", "rigging", "stage"],
+        stage: ["stage", "decor", "truss", "rigging", "mandap"],
+        decor: ["decor", "floral", "flower", "mandap", "theme", "styling", "tent"],
+        mandap: ["mandap", "decor", "floral", "wedding", "stage"],
+        catering: ["cater", "catering", "food", "buffet", "bartend", "chef"],
+        photo: ["photo", "photography", "video", "videography", "film", "cinema", "camera"],
+        video: ["video", "videography", "photo", "film", "cinema"],
+        power: ["power", "generator", "dg", "electric"],
+        mehendi: ["mehendi", "mehndi", "henna"],
+        makeup: ["makeup", "bridal", "beauty", "hair", "mua"],
+      };
+      const rawTokens = lower
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 2 && !SERVICE_STOP_WORDS.has(t));
+      const keywords = new Set<string>(rawTokens);
+      for (const tok of rawTokens) {
+        const syns = SERVICE_SYNONYMS[tok];
+        if (syns) syns.forEach((s) => keywords.add(s));
+      }
+
       const matchingCatIds = catSnap.docs
         .filter((d) => {
           const name = String(d.data().name || "").toLowerCase();
-          return name === lower || name.includes(lower) || d.id.toLowerCase().includes(lower);
+          const id = d.id.toLowerCase();
+          if (name === lower || name.includes(lower) || id.includes(lower)) return true;
+          for (const kw of keywords) {
+            if (kw.length >= 3 && (name.includes(kw) || id.includes(kw))) return true;
+          }
+          return false;
         })
         .map((d) => d.id)
         .slice(0, 10);
+
+      // Never drop the category filter and return unrelated random vendors.
+      if (matchingCatIds.length === 0) {
+        return JSON.stringify({
+          message: `No vendor categories matched "${serviceCategory}".`,
+        });
+      }
 
       const wantedCity = typeof city === "string" ? city.trim().toLowerCase() : "";
       const locationCity = new Map<string, string>();

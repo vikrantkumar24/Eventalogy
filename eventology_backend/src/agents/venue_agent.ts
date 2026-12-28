@@ -209,31 +209,58 @@ Do not filter by arbitrary rules. Reason about what makes a venue suitable for t
           ).filter(Boolean);
           const docs: any[] = [];
           const seen = new Set<string>();
-          for (const variant of cityVariants) {
-            const snap = await db.collection("venues").where("city", "==", variant).limit(200).get();
-            for (const doc of snap.docs) {
-              if (seen.has(doc.id)) continue;
-              seen.add(doc.id);
-              docs.push(doc);
+          const locCityMap = new Map<string, string>();
+          if (cityRaw) {
+            const locSnap = await db.collection("locations").where("active", "==", true).get();
+            const wantedLower = cityRaw.toLowerCase();
+            const matchedLocIds: string[] = [];
+            for (const locDoc of locSnap.docs) {
+              const ld = locDoc.data() || {};
+              const lc = String(ld.city ?? "").trim();
+              if (!lc) continue;
+              locCityMap.set(locDoc.id, lc);
+              if (
+                lc.toLowerCase() === wantedLower ||
+                lc.toLowerCase().includes(wantedLower)
+              ) {
+                matchedLocIds.push(locDoc.id);
+              }
+            }
+            if (matchedLocIds.length > 0) {
+              const snap = await db
+                .collection("venues")
+                .where("status", "==", "active")
+                .where("locationId", "in", matchedLocIds.slice(0, 10))
+                .limit(200)
+                .get();
+              for (const doc of snap.docs) {
+                if (seen.has(doc.id)) continue;
+                seen.add(doc.id);
+                docs.push(doc);
+              }
+            }
+            if (docs.length === 0) {
+              for (const variant of cityVariants) {
+                const snap = await db.collection("venues").where("city", "==", variant).limit(200).get();
+                for (const doc of snap.docs) {
+                  if (seen.has(doc.id)) continue;
+                  seen.add(doc.id);
+                  docs.push(doc);
+                }
+              }
             }
           }
-          if (docs.length === 0) {
-            const snap = await db.collection("venues").where("status", "==", "active").limit(200).get();
-            for (const doc of snap.docs) {
-              if (seen.has(doc.id)) continue;
-              seen.add(doc.id);
-              docs.push(doc);
-            }
-          }
+          // Do NOT fall back to random other cities when the requested city has no matches.
           for (const doc of docs) {
             const d = doc.data() || {};
             if (String(d.status ?? "active").toLowerCase() !== "active") continue;
             const capacity = Number(d.capacity ?? 0) || 0;
-            if (Number.isFinite(guestMin) && guestMin > 0 && capacity > 0 && capacity < guestMin) continue;
+            // Exclude 0-capacity placeholders and venues too small for the guest count.
+            if (Number.isFinite(guestMin) && guestMin > 0 && capacity < guestMin) continue;
             recordVenue({
               venueId: doc.id,
               name: d.name,
-              city: d.city ?? cityRaw,
+              city: locCityMap.get(String(d.locationId ?? "")) ?? d.city ?? cityRaw,
               capacity,
               venueType: d.venueTypeId,
               basePrice: d.priceFrom,
