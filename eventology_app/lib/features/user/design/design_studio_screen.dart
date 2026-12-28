@@ -1695,7 +1695,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                   itemBuilder: (_) => [
                     const PopupMenuItem(
                       value: 'studio3d',
-                      child: Text('Open 3D Wedding Studio'),
+                      child: Text('Open 3D Event Studio'),
                     ),
                     const PopupMenuDivider(),
                     PopupMenuItem(
@@ -1866,7 +1866,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
             ],
             if (kIsWeb && compactHeader)
               IconButton(
-                tooltip: 'Open 3D Wedding Studio',
+                tooltip: 'Open 3D Event Studio',
                 onPressed: _open3dStudio,
                 icon: const Icon(
                   Icons.view_in_ar_rounded,
@@ -1881,7 +1881,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                   key: const Key('open_3d_wedding_studio_btn'),
                   onPressed: _open3dStudio,
                   icon: const Icon(Icons.view_in_ar_rounded, size: 17),
-                  label: const Text('3D Wedding Studio'),
+                  label: const Text('3D Event Studio'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
                     textStyle: const TextStyle(
