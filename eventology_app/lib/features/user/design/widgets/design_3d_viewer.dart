@@ -141,40 +141,46 @@ class _Design3DViewerState extends State<Design3DViewer> {
               ),
               Positioned(
                 left: 10,
+                right: 10,
                 top: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F1014).withValues(alpha: 0.82),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(color: AppColors.glassBorder),
-                  ),
-                  child: Text(
-                    _walkMode
-                        ? 'WALKTHROUGH · eye height 1.65 m · drag to look · use arrows'
-                        : '3D PREVIEW · drag to orbit · scroll/pinch to zoom',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
                 child: Wrap(
-                  spacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    _presetButton('Overview', 'overview'),
-                    _presetButton('Stage', 'front'),
-                    _presetButton('Audience', 'audience'),
-                    _presetButton('Top', 'top'),
-                    _presetButton(_walkMode ? 'Exit Walk' : 'Walk', 'walk'),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F1014).withValues(alpha: 0.82),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: AppColors.glassBorder),
+                      ),
+                      child: Text(
+                        _walkMode
+                            ? 'WALKTHROUGH · eye height 1.65 m · drag to look · use arrows'
+                            : '3D PREVIEW · drag to orbit · scroll/pinch to zoom',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _presetButton('Overview', 'overview'),
+                        _presetButton('Stage', 'front'),
+                        _presetButton('Audience', 'audience'),
+                        _presetButton('Top', 'top'),
+                        _presetButton(_walkMode ? 'Exit Walk' : 'Walk', 'walk'),
+                      ],
+                    ),
                   ],
                 ),
               ),

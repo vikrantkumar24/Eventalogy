@@ -1431,7 +1431,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
           line.footprintWidthM! <= 0 ||
           line.footprintDepthM! <= 0) {
         _showMessage(
-          'Kit "${kit.name}" has an item with missing dimensions. Fix it in Admin → Equipment.',
+          'Kit "${kit.name}" has an item with missing dimensions. Ask your production team to update its measurements.',
         );
         return;
       }
@@ -4625,7 +4625,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
             if (unpriced > 0) ...[
               const SizedBox(height: 3),
               Text(
-                '$unpriced line${unpriced == 1 ? '' : 's'} not priced (excluded from total). Add verified prices in Admin → Equipment & Kits.',
+                '$unpriced line${unpriced == 1 ? '' : 's'} not priced (excluded from total). Pricing will appear once your production team confirms item rates.',
                 style: const TextStyle(
                   color: AppColors.warning,
                   fontSize: 11,

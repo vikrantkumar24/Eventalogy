@@ -170,7 +170,14 @@ const Set<String> _kCanonicalIndiaStates = {
 
 const Map<String, String> _kCityAliases = {'lonavla': 'Lonavala'};
 
-const Map<String, String> _kCityStateOverrides = {'dandeli': 'Karnataka'};
+const Map<String, String> _kStateAliases = {
+  'jammu and kashmir': 'Jammu & Kashmir',
+};
+
+const Map<String, String> _kCityStateOverrides = {
+  'dandeli': 'Karnataka',
+  'amboli': 'Maharashtra',
+};
 
 /// Builds a Country -> State -> Sorted Cities catalog by merging
 /// [kIndiaStateCitiesCatalog] with live Firestore [LocationModel] entries.
@@ -197,6 +204,8 @@ Map<String, Map<String, List<String>>> buildLocationCatalog(
 
     final countryKey = _findIgnoreCaseKey(raw.keys, country) ?? country;
     if (countryKey == 'India') {
+      final stateAlias = _kStateAliases[state.toLowerCase()];
+      if (stateAlias != null) state = stateAlias;
       final stateOverride = _kCityStateOverrides[city.toLowerCase()];
       if (stateOverride != null) state = stateOverride;
       // Ignore dirty Firestore docs where a city name was stored in `state`.
