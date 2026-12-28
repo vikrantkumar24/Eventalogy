@@ -40,8 +40,9 @@ dotenv.config();
 
 const app = express();
 
-// Disable Express fingerprinting
+// Disable Express fingerprinting and trust the single reverse proxy hop (Render)
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
 // Enterprise Security Headers Middleware (OWASP recommended)
 app.use((req, res, next) => {
@@ -50,6 +51,7 @@ app.use((req, res, next) => {
   res.setHeader("X-XSS-Protection", "1; mode=block");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
@@ -62,15 +64,10 @@ const firstPartyOrigins = [
   "https://eventalogy.com",
   "https://www.eventalogy.com",
   "https://app.eventalogy.com",
-  "https://eventalogy.io",
-  "https://app.eventalogy.io",
-  "https://eventalogy.in",
-  "https://eventology.in",
-  "https://app.eventology.in",
-  "https://www.eventology.in",
   "https://eventology-website.vercel.app",
   "https://eventologyweb.vercel.app",
   "https://eventology-web.vercel.app",
+  "https://eventalogy-p1.web.app",
 ];
 const configuredOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean)
@@ -87,7 +84,11 @@ const corsOptions: cors.CorsOptions = {
     if (!origin || allowedOrigins.includes("*") || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
-      callback(new Error(`Origin ${origin} not permitted by Eventalogy CORS security policy`));
+      const corsErr = new Error(
+        `Origin ${origin} not permitted by Eventalogy CORS security policy`
+      ) as Error & { status?: number };
+      corsErr.status = 403;
+      callback(corsErr);
     }
   },
   credentials: true,
@@ -103,16 +104,25 @@ if (process.env.NODE_ENV !== "production") {
   });
 }
 
-// Automatically parse JSON and URL-encoded bodies with bounded payload limits (DoS protection)
+// Route-scoped larger JSON parser only for routes accepting base64 image/spec uploads
+const largeJsonParser = express.json({
+  limit: "10mb",
+  verify: (req, res, buf) => {
+    (req as any).rawBody = buf.toString();
+  },
+});
+app.use(["/api/agent", "/api/artifacts", "/api/admin/equipment"], largeJsonParser);
+
+// Bounded default parser limits for all other routes (DoS protection)
 app.use(
   express.json({
-    limit: "10mb",
+    limit: "1mb",
     verify: (req, res, buf) => {
       (req as any).rawBody = buf.toString();
     },
   })
 );
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(observabilityMiddleware);
 
 const authLimiter = createRateLimiter({
@@ -125,9 +135,9 @@ const apiLimiter = createRateLimiter({
   maxRequests: 300,
 });
 
+app.use("/api/", apiLimiter);
 app.use("/api/metrics", observabilityRouter);
 app.use("/api/notifications", notificationsRouter);
-app.use("/api/", apiLimiter);
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/agent", agentRouter);
 app.use("/api/admin/equipment", adminEquipmentRouter);
@@ -270,6 +280,11 @@ app.get('/api/seed', async (req, res) => {
   }
 });
 
+// Prevent search engines from indexing the API subdomain (api.eventalogy.com)
+app.get("/robots.txt", (_req, res) => {
+  res.type("text/plain").send("User-agent: *\nDisallow: /\n");
+});
+
 // Basic health check
 app.get("/health", (req, res) => {
   res.json({
@@ -280,10 +295,35 @@ app.get("/health", (req, res) => {
   });
 });
 
+// Global error handler — avoid leaking stack traces or internal details in production.
+app.use(
+  (
+    err: any,
+    req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    const status =
+      typeof err?.status === "number" && err.status >= 400 && err.status < 600
+        ? err.status
+        : 500;
+    if (status >= 500) {
+      console.error(`[Error] ${req.method} ${req.path}:`, err?.message || err);
+    }
+    res.status(status).json({
+      success: false,
+      error:
+        status < 500
+          ? err?.message || "Request rejected."
+          : "Internal server error.",
+    });
+  }
+);
+
 const PORT = parseInt(process.env.PORT as string) || 3000;
 
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Eventalogy LangGraph Agent Runtime running on port ${PORT}`);
 });
 AgentJobService.startWorker(5000);
-server.setTimeout(600000); // 10 minute timeout
+server.setTimeout(120000); // 2 minute HTTP socket timeout (long AI jobs run asynchronously)

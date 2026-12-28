@@ -597,16 +597,26 @@ class _DesignPainter extends CustomPainter {
     final roomRect = _r(0, 0, plan.widthM, plan.lengthM);
     final notchW = plan.roomShape == 'l_shape' ? (plan.notchWidthM ?? 0) : 0.0;
     final notchD = plan.roomShape == 'l_shape' ? (plan.notchDepthM ?? 0) : 0.0;
-    final hasNotch = notchW > 0 && notchD > 0 && notchW < plan.widthM && notchD < plan.lengthM;
+    final hasNotch =
+        notchW > 0 &&
+        notchD > 0 &&
+        notchW < plan.widthM &&
+        notchD < plan.lengthM;
     final roomPath = Path();
     if (hasNotch) {
       // L-shaped room: rectangular cut-out at the north-east corner.
       roomPath
         ..moveTo(_p(0, 0).dx, _p(0, 0).dy)
         ..lineTo(_p(plan.widthM - notchW, 0).dx, _p(plan.widthM - notchW, 0).dy)
-        ..lineTo(_p(plan.widthM - notchW, notchD).dx, _p(plan.widthM - notchW, notchD).dy)
+        ..lineTo(
+          _p(plan.widthM - notchW, notchD).dx,
+          _p(plan.widthM - notchW, notchD).dy,
+        )
         ..lineTo(_p(plan.widthM, notchD).dx, _p(plan.widthM, notchD).dy)
-        ..lineTo(_p(plan.widthM, plan.lengthM).dx, _p(plan.widthM, plan.lengthM).dy)
+        ..lineTo(
+          _p(plan.widthM, plan.lengthM).dx,
+          _p(plan.widthM, plan.lengthM).dy,
+        )
         ..lineTo(_p(0, plan.lengthM).dx, _p(0, plan.lengthM).dy)
         ..close();
     } else {
@@ -775,10 +785,13 @@ class _DesignPainter extends CustomPainter {
           maxLines: 1,
           ellipsis: '…',
         )..layout(maxWidth: 170);
-        tp.paint(
-          canvas,
-          Offset(textAt.dx - tp.width / 2, textAt.dy - tp.height / 2),
-        );
+        final labelX = (textAt.dx - tp.width / 2)
+            .clamp(2.0, math.max(2.0, size.width - tp.width - 2))
+            .toDouble();
+        final labelY = (textAt.dy - tp.height / 2)
+            .clamp(2.0, math.max(2.0, size.height - tp.height - 2))
+            .toDouble();
+        tp.paint(canvas, Offset(labelX, labelY));
       }
     }
 

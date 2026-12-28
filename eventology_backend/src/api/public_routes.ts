@@ -160,7 +160,8 @@ async function fetchOrderedCollection(colName: string, limitCount: number) {
     : db.collection(colName);
   try {
     return await base.orderBy("createdAt", "desc").limit(limitCount).get();
-  } catch {
+  } catch (err: any) {
+    console.warn(`[PublicCatalog] Indexed orderBy query failed for ${colName}, falling back:`, err?.message || err);
     return await base.limit(limitCount).get();
   }
 }
@@ -248,7 +249,12 @@ function mapPublicVenueDoc(doc: any, meta: any): any | null {
     priceTo: typeof d.priceTo === "number" ? d.priceTo : null,
     amenities: Array.isArray(d.amenities) ? d.amenities.slice(0, 6).map(String) : [],
     image: Array.isArray(d.images) && d.images[0] ? String(d.images[0]) : null,
-    verified: Boolean(d.verified),
+    verified: Boolean(d.verified) && d.profileComplete === true,
+    sourceVerified: Boolean(d.verified),
+    profileComplete: d.profileComplete === true,
+    qualityStatus: d.qualityStatus || (d.profileComplete === true ? "complete" : "partial"),
+    verificationLevel: d.profileComplete === true ? "verified_complete" : "source_verified_partial",
+    missingFields: Array.isArray(d.missingFields) ? d.missingFields : [],
     status,
   };
 }
@@ -272,9 +278,14 @@ function mapPublicVendorDoc(doc: any, meta: any): any | null {
     pricingModel: String(d.pricingModel ?? "package"),
     priceRange: d.priceRange ? String(d.priceRange) : null,
     rating: typeof d.rating === "number" ? d.rating.toFixed(2) : null,
-    verified: Boolean(d.verified),
+    verified: Boolean(d.verified) && d.profileComplete === true,
+    sourceVerified: Boolean(d.verified),
+    profileComplete: d.profileComplete === true,
+    qualityStatus: d.qualityStatus || (d.profileComplete === true ? "complete" : "partial"),
+    verificationLevel: d.profileComplete === true ? "verified_complete" : "source_verified_partial",
+    missingFields: Array.isArray(d.missingFields) ? d.missingFields : [],
     status,
-    image: Array.isArray(d.images) && d.images[0] ? String(d.images[0]) : null,
+    image: Array.isArray(d.portfolioImages) && d.portfolioImages[0] ? String(d.portfolioImages[0]) : (Array.isArray(d.images) && d.images[0] ? String(d.images[0]) : null),
   };
 }
 
@@ -307,7 +318,8 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     if (venuesSnap) {
       venues = mergeUniqueDocs(venuesSnap.docs, indexedVenueDocs)
         .map((doc) => mapPublicVenueDoc(doc, meta))
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort((a: any, b: any) => Number(b.profileComplete) - Number(a.profileComplete));
 
       if (q) {
         venues = venues.filter(
@@ -325,7 +337,8 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     if (vendorsSnap) {
       vendors = mergeUniqueDocs(vendorsSnap.docs, indexedVendorDocs)
         .map((doc) => mapPublicVendorDoc(doc, meta))
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort((a: any, b: any) => Number(b.profileComplete) - Number(a.profileComplete));
 
       if (categoryId) {
         vendors = vendors.filter(

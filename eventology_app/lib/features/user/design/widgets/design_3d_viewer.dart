@@ -85,166 +85,186 @@ class _Design3DViewerState extends State<Design3DViewer> {
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent) {
-          setState(() {
-            _zoom = (_zoom * (event.scrollDelta.dy > 0 ? 0.9 : 1.1)).clamp(
-              0.35,
-              4.0,
-            );
-          });
-        }
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: (_) => _scaleStart = _zoom,
-        onScaleUpdate: (details) {
-          setState(() {
-            if (_walkMode) {
-              _walkYaw -= details.focalPointDelta.dx * 0.007;
-              _pitch = (_pitch + details.focalPointDelta.dy * 0.004).clamp(
-                -0.8,
-                0.4,
+    return SizedBox.expand(
+      child: Listener(
+        onPointerSignal: (event) {
+          if (event is PointerScrollEvent) {
+            setState(() {
+              _zoom = (_zoom * (event.scrollDelta.dy > 0 ? 0.9 : 1.1)).clamp(
+                0.35,
+                4.0,
               );
-            } else {
-              _yaw += details.focalPointDelta.dx * 0.01;
-              _pitch = (_pitch + details.focalPointDelta.dy * 0.01).clamp(
-                -1.45,
-                0.05,
-              );
-            }
-            if (details.scale != 1.0) {
-              _zoom = (_scaleStart * details.scale).clamp(0.35, 4.0);
-            }
-          });
+            });
+          }
         },
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: _Viewer3dPainter(
-                  plan: widget.plan,
-                  yaw: _yaw,
-                  pitch: _pitch,
-                  zoom: _zoom,
-                  walkMode: _walkMode,
-                  walkX: _walkX,
-                  walkZ: _walkZ,
-                  walkYaw: _walkYaw,
-                  walkPitch: _pitch,
-                ),
-              ),
-            ),
-            Positioned(
-              left: 10,
-              top: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F1014).withValues(alpha: 0.82),
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: AppColors.glassBorder),
-                ),
-                child: Text(
-                  _walkMode
-                      ? 'WALKTHROUGH · eye height 1.65 m · drag to look · use arrows'
-                      : '3D PREVIEW · drag to orbit · scroll/pinch to zoom',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onScaleStart: (_) => _scaleStart = _zoom,
+          onScaleUpdate: (details) {
+            setState(() {
+              if (_walkMode) {
+                _walkYaw -= details.focalPointDelta.dx * 0.007;
+                _pitch = (_pitch + details.focalPointDelta.dy * 0.004).clamp(
+                  -0.8,
+                  0.4,
+                );
+              } else {
+                _yaw += details.focalPointDelta.dx * 0.01;
+                _pitch = (_pitch + details.focalPointDelta.dy * 0.01).clamp(
+                  -1.45,
+                  0.05,
+                );
+              }
+              if (details.scale != 1.0) {
+                _zoom = (_scaleStart * details.scale).clamp(0.35, 4.0);
+              }
+            });
+          },
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _Viewer3dPainter(
+                      plan: widget.plan,
+                      yaw: _yaw,
+                      pitch: _pitch,
+                      zoom: _zoom,
+                      walkMode: _walkMode,
+                      walkX: _walkX,
+                      walkZ: _walkZ,
+                      walkYaw: _walkYaw,
+                      walkPitch: _pitch,
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              right: 8,
-              top: 8,
-              child: Wrap(
-                spacing: 6,
-                children: [
-                  _presetButton('Overview', 'overview'),
-                  _presetButton('Stage', 'front'),
-                  _presetButton('Audience', 'audience'),
-                  _presetButton('Top', 'top'),
-                  _presetButton(_walkMode ? 'Exit Walk' : 'Walk', 'walk'),
-                ],
-              ),
-            ),
-            if (!_walkMode)
               Positioned(
+                left: 10,
                 right: 10,
-                bottom: 10,
-                child: Row(
+                top: 10,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    _zoomButton(Icons.remove_rounded, () {
-                      setState(() => _zoom = (_zoom * 0.85).clamp(0.35, 4.0));
-                    }),
-                    const SizedBox(width: 6),
-                    _zoomButton(Icons.add_rounded, () {
-                      setState(() => _zoom = (_zoom * 1.15).clamp(0.35, 4.0));
-                    }),
-                  ],
-                ),
-              ),
-            if (_walkMode)
-              Positioned(
-                left: 12,
-                bottom: 12,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _walkButton(Icons.keyboard_arrow_up_rounded, 'forward', () {
-                      _moveWalk(1, 0);
-                    }),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F1014).withValues(alpha: 0.82),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(color: AppColors.glassBorder),
+                      ),
+                      child: Text(
+                        _walkMode
+                            ? 'WALKTHROUGH · eye height 1.65 m · drag to look · use arrows'
+                            : '3D PREVIEW · drag to orbit · scroll/pinch to zoom',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
-                        _walkButton(
-                          Icons.keyboard_arrow_left_rounded,
-                          'left',
-                          () => _moveWalk(0, -1),
-                        ),
-                        const SizedBox(width: 32),
-                        _walkButton(
-                          Icons.keyboard_arrow_right_rounded,
-                          'right',
-                          () => _moveWalk(0, 1),
-                        ),
+                        _presetButton('Overview', 'overview'),
+                        _presetButton('Stage', 'front'),
+                        _presetButton('Audience', 'audience'),
+                        _presetButton('Top', 'top'),
+                        _presetButton(_walkMode ? 'Exit Walk' : 'Walk', 'walk'),
                       ],
                     ),
-                    _walkButton(
-                      Icons.keyboard_arrow_down_rounded,
-                      'back',
-                      () => _moveWalk(-1, 0),
-                    ),
                   ],
                 ),
               ),
-          ],
+              if (!_walkMode)
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: Row(
+                    children: [
+                      _zoomButton(Icons.remove_rounded, () {
+                        setState(() => _zoom = (_zoom * 0.85).clamp(0.35, 4.0));
+                      }),
+                      const SizedBox(width: 6),
+                      _zoomButton(Icons.add_rounded, () {
+                        setState(() => _zoom = (_zoom * 1.15).clamp(0.35, 4.0));
+                      }),
+                    ],
+                  ),
+                ),
+              if (_walkMode)
+                Positioned(
+                  left: 12,
+                  bottom: 12,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _walkButton(
+                        Icons.keyboard_arrow_up_rounded,
+                        'forward',
+                        () {
+                          _moveWalk(1, 0);
+                        },
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _walkButton(
+                            Icons.keyboard_arrow_left_rounded,
+                            'left',
+                            () => _moveWalk(0, -1),
+                          ),
+                          const SizedBox(width: 32),
+                          _walkButton(
+                            Icons.keyboard_arrow_right_rounded,
+                            'right',
+                            () => _moveWalk(0, 1),
+                          ),
+                        ],
+                      ),
+                      _walkButton(
+                        Icons.keyboard_arrow_down_rounded,
+                        'back',
+                        () => _moveWalk(-1, 0),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _presetButton(String label, String id) {
-    return InkWell(
-      onTap: id == 'walk' ? _toggleWalk : () => _setPreset(id),
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0F1014).withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: AppColors.glassBorder),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: id == 'walk' ? _toggleWalk : () => _setPreset(id),
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F1014).withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: AppColors.glassBorder),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -252,18 +272,21 @@ class _Design3DViewerState extends State<Design3DViewer> {
   }
 
   Widget _zoomButton(IconData icon, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(7),
-      child: Container(
-        width: 30,
-        height: 30,
-        decoration: BoxDecoration(
-          color: const Color(0xFF0F1014).withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: AppColors.glassBorder),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F1014).withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: AppColors.glassBorder),
+          ),
+          child: Icon(icon, size: 17, color: AppColors.textPrimary),
         ),
-        child: Icon(icon, size: 17, color: AppColors.textPrimary),
       ),
     );
   }
@@ -271,18 +294,21 @@ class _Design3DViewerState extends State<Design3DViewer> {
   Widget _walkButton(IconData icon, String tooltip, VoidCallback onTap) {
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          width: 38,
-          height: 34,
-          decoration: BoxDecoration(
-            color: const Color(0xFF0F1014).withValues(alpha: 0.88),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.glassBorder),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 38,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F1014).withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppColors.glassBorder),
+            ),
+            child: Icon(icon, size: 21, color: AppColors.textPrimary),
           ),
-          child: Icon(icon, size: 21, color: AppColors.textPrimary),
         ),
       ),
     );

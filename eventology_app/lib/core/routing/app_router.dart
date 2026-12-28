@@ -32,6 +32,7 @@ import '../../services/auth_state_notifier.dart';
 import '../../core/config/app_variant.dart';
 import '../../services/analytics_service.dart';
 import '../../features/user/whatsapp/whatsapp_link_screen.dart';
+import '../../features/user/connectors/connectors_screen.dart';
 import '../../features/user/profile/become_vendor_screen.dart';
 
 import '../../features/user/bookings/screens/customer_bookings_screen.dart';
@@ -77,7 +78,9 @@ String? routeGuard({
     if (role != 'vendor') {
       return location == '/partner-required' ? null : '/partner-required';
     }
-    return location.startsWith('/vendor') ? null : '/vendor';
+    return (location == '/vendor' || location.startsWith('/vendor/'))
+        ? null
+        : '/vendor';
   }
 
   // Customer app = clients and admins only. Vendors use the Partner app.
@@ -98,10 +101,16 @@ String? routeGuard({
   if (location.startsWith('/shared-plan/')) return null;
 
   if (role == 'admin') {
-    return location.startsWith('/admin') ? null : '/admin';
+    // Admins work in the admin console and can also open the 2D Space Planner
+    // (the web 3D Wedding Studio links back to it for the same design).
+    return location.startsWith('/admin') || location == '/design-studio'
+        ? null
+        : '/admin';
   }
   if (location.startsWith('/admin')) return '/home';
-  if (location.startsWith('/vendor')) return '/become-vendor';
+  if (location == '/vendor' || location.startsWith('/vendor/')) {
+    return '/become-vendor';
+  }
 
   return null;
 }
@@ -322,7 +331,7 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/connectors',
-      redirect: (context, state) => '/link-whatsapp',
+      builder: (context, state) => const ConnectorsScreen(),
     ),
     GoRoute(
       path: '/become-vendor',

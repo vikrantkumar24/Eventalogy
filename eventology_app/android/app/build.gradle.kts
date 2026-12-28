@@ -32,9 +32,11 @@ android {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.eventology_app"
 
-        // Separate installable apps:
-        //   customer = clients + admins (Android + web entrypoint lib/main.dart)
-        //   partner  = vendors + venues (Android entrypoint lib/main_partner.dart)
+        // Android release flow ships ONLY the Partner app (vendors + venues):
+        //   partner  = vendors + venues (entrypoint lib/main_partner.dart)
+        // Clients + admins use the web Studio (lib/main.dart). The legacy
+        // customer flavor remains defined for compatibility but is not built
+        // by tool/build_android_apps.ps1.
         flavorDimensions += "app"
         productFlavors {
             create("customer") {

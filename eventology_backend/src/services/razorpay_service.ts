@@ -360,7 +360,27 @@ export class RazorpayService {
       };
 
       const milestoneTranche = (payment.metadata?.milestoneTranche as string | undefined) || undefined;
-      const isPartialMilestone = milestoneTranche === "deposit_25" || milestoneTranche === "pre_event_50";
+      const existingMilestones = new Set<string>([
+        ...(Array.isArray(bookingDoc?.data()?.paidMilestones)
+          ? bookingDoc!.data()!.paidMilestones.map(String)
+          : []),
+        ...(Array.isArray(eventDoc?.data()?.paidMilestones)
+          ? eventDoc!.data()!.paidMilestones.map(String)
+          : []),
+      ]);
+      if (milestoneTranche) existingMilestones.add(milestoneTranche);
+
+      const allMilestonesPaid =
+        existingMilestones.has("deposit_25") &&
+        existingMilestones.has("pre_event_50") &&
+        existingMilestones.has("completion_25");
+
+      // Only mark the booking/event fully "paid" when paying the full amount
+      // or after all three 25/50/25 milestones have been captured.
+      const isPartialMilestone =
+        milestoneTranche === "deposit_25" ||
+        milestoneTranche === "pre_event_50" ||
+        (milestoneTranche === "completion_25" && !allMilestonesPaid);
       const nextPaymentStatus = isPartialMilestone ? "partial" : "paid";
 
       // 1. Update Payment Record

@@ -67,3 +67,6 @@ local.properties
 # Agent/Tool
 .system_generated/
 brain/
+
+# Local Google Drive upload state
+tool/.drive_state.json

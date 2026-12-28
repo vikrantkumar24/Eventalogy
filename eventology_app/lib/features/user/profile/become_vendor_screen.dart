@@ -298,7 +298,11 @@ class _BecomeVendorScreenState extends State<BecomeVendorScreen> {
                 curve: Curves.easeInOut,
               );
             } else {
-              context.pop();
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/home');
+              }
             }
           },
         ),
@@ -426,32 +430,43 @@ class _BecomeVendorScreenState extends State<BecomeVendorScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildGlassTextField(
-                          controller: _phoneCtrl,
-                          label: 'Emergency Operations Phone *',
-                          hint: '+91 98765 43210',
-                          keyboardType: TextInputType.phone,
-                          validator: (v) => v == null || v.trim().isEmpty
-                              ? 'Required for show dispatch'
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildGlassTextField(
-                          controller: _emailCtrl,
-                          label: 'Official Billing Email *',
-                          hint: 'accounts@vendor.com',
-                          keyboardType: TextInputType.emailAddress,
-                          validator: (v) => v == null || !v.contains('@')
-                              ? 'Valid email required'
-                              : null,
-                        ),
-                      ),
-                    ],
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final phoneField = _buildGlassTextField(
+                        controller: _phoneCtrl,
+                        label: 'Emergency Operations Phone *',
+                        hint: '+91 98765 43210',
+                        keyboardType: TextInputType.phone,
+                        validator: (v) => v == null || v.trim().isEmpty
+                            ? 'Required for show dispatch'
+                            : null,
+                      );
+                      final emailField = _buildGlassTextField(
+                        controller: _emailCtrl,
+                        label: 'Official Billing Email *',
+                        hint: 'accounts@vendor.com',
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (v) => v == null || !v.contains('@')
+                            ? 'Valid email required'
+                            : null,
+                      );
+                      if (constraints.maxWidth < 560) {
+                        return Column(
+                          children: [
+                            phoneField,
+                            const SizedBox(height: 12),
+                            emailField,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: phoneField),
+                          const SizedBox(width: 12),
+                          Expanded(child: emailField),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),

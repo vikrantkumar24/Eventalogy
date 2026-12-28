@@ -745,10 +745,17 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
   Widget _buildRequirementsCard(AgentStateSnapshot s) {
     final req = s.eventRequirements;
     final locationParts = <String>[];
-    for (final key in ['fullLocation', 'location', 'city']) {
-      final value = req[key]?.toString().trim() ?? '';
-      if (value.isNotEmpty && !locationParts.contains(value)) {
-        locationParts.add(value);
+    final fullLocation = req['fullLocation']?.toString().trim() ?? '';
+    if (fullLocation.isNotEmpty) {
+      locationParts.add(fullLocation);
+    } else {
+      for (final key in ['location', 'city']) {
+        final value = req[key]?.toString().trim() ?? '';
+        if (value.isEmpty) continue;
+        final alreadyCovered = locationParts.any(
+          (part) => part.toLowerCase().contains(value.toLowerCase()),
+        );
+        if (!alreadyCovered) locationParts.add(value);
       }
     }
     final guestsRaw = req['guestCount'];
@@ -803,10 +810,17 @@ class _AiWorkspaceScreenState extends State<AiWorkspaceScreen>
 
   String _budgetLabel(Map<String, dynamic> req) {
     final budgetStr = req['budgetStr']?.toString().trim() ?? '';
-    if (budgetStr.isNotEmpty) return budgetStr;
+    if (budgetStr.isNotEmpty) {
+      final cleaned = budgetStr.replaceAll(RegExp(r'[₹,\s]'), '');
+      final numeric = num.tryParse(cleaned);
+      if (numeric != null && numeric > 0) {
+        return _formatMoney(numeric, 'INR');
+      }
+      return budgetStr;
+    }
     final raw = req['budget'];
     if (raw is num) return _formatMoney(raw, 'INR');
-    final parsed = num.tryParse(raw?.toString() ?? '');
+    final parsed = num.tryParse((raw?.toString() ?? '').replaceAll(',', ''));
     if (parsed != null) return _formatMoney(parsed, 'INR');
     return 'Flexible';
   }

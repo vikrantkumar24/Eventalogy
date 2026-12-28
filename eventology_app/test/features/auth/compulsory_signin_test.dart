@@ -108,28 +108,64 @@ void main() {
       );
     });
 
-    test('vendor accounts are redirected to the Partner app in the customer build', () {
+    test('admin accounts can open the admin console and 2D Space Planner', () {
       expect(
         routeGuard(
-          location: '/vendor',
+          location: '/admin',
           isLoading: false,
           isLoggedIn: true,
-          role: 'vendor',
-          isPartner: false,
-        ),
-        '/partner-required',
-      );
-      expect(
-        routeGuard(
-          location: '/partner-required',
-          isLoading: false,
-          isLoggedIn: true,
-          role: 'vendor',
+          role: 'admin',
           isPartner: false,
         ),
         isNull,
       );
+      expect(
+        routeGuard(
+          location: '/design-studio',
+          isLoading: false,
+          isLoggedIn: true,
+          role: 'admin',
+          isPartner: false,
+        ),
+        isNull,
+      );
+      expect(
+        routeGuard(
+          location: '/home',
+          isLoading: false,
+          isLoggedIn: true,
+          role: 'admin',
+          isPartner: false,
+        ),
+        '/admin',
+      );
     });
+
+    test(
+      'vendor accounts are redirected to the Partner app in the customer build',
+      () {
+        expect(
+          routeGuard(
+            location: '/vendor',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'vendor',
+            isPartner: false,
+          ),
+          '/partner-required',
+        );
+        expect(
+          routeGuard(
+            location: '/partner-required',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'vendor',
+            isPartner: false,
+          ),
+          isNull,
+        );
+      },
+    );
 
     test('partner build is vendor-only and also requires sign-in', () {
       expect(
@@ -209,14 +245,13 @@ void main() {
   });
 
   group('No guest sign-in option', () {
-    testWidgets('auth provider buttons do not show Continue as Guest', (tester) async {
+    testWidgets('auth provider buttons do not show Continue as Guest', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: AuthProviderButtons(
-              isBusy: false,
-              onBusyChanged: (_) {},
-            ),
+            body: AuthProviderButtons(isBusy: false, onBusyChanged: (_) {}),
           ),
         ),
       );

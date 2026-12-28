@@ -7,7 +7,7 @@ export const analyticsRouter = Router();
 
 const ingestLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  maxRequests: 600,
+  maxRequests: 120,
   message: "Too many analytics events. Slow down.",
 });
 
@@ -28,7 +28,7 @@ analyticsRouter.post("/events", ingestLimiter, async (req: Request, res: Respons
   try {
     const rawBody = req.body || {};
     const events = Array.isArray(rawBody.events)
-      ? rawBody.events.slice(0, 25)
+      ? rawBody.events.slice(0, 10)
       : [rawBody];
     const results: string[] = [];
     for (const event of events) {

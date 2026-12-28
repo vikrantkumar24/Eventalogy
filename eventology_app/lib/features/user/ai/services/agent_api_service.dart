@@ -222,13 +222,22 @@ class AgentSessionController extends ChangeNotifier {
     if (serverMsgs.isEmpty) {
       return List.unmodifiable(_localMessages);
     }
-    // Preserve optimistic trailing user message if server snapshot has not emitted it yet.
-    if (_localMessages.isNotEmpty &&
-        _localMessages.last.role == 'user' &&
-        (serverMsgs.isEmpty ||
-            serverMsgs.last.content.trim() !=
-                _localMessages.last.content.trim())) {
-      return List.unmodifiable([...serverMsgs, _localMessages.last]);
+    // Preserve optimistic trailing user message only if no matching user message
+    // already exists in the server snapshot (avoids duplicating the bubble once
+    // the assistant reply is appended after it).
+    if (_localMessages.isNotEmpty && _localMessages.last.role == 'user') {
+      final optimistic = _localMessages.last.content.trim();
+      AgentChatMessage? lastServerUser;
+      for (var i = serverMsgs.length - 1; i >= 0; i--) {
+        if (serverMsgs[i].role == 'user') {
+          lastServerUser = serverMsgs[i];
+          break;
+        }
+      }
+      if (lastServerUser == null ||
+          lastServerUser.content.trim() != optimistic) {
+        return List.unmodifiable([...serverMsgs, _localMessages.last]);
+      }
     }
     return serverMsgs;
   }
@@ -371,6 +380,7 @@ class AgentSessionController extends ChangeNotifier {
   }
 
   Future<void> _consumeStream(Stream<AgentStreamEvent> stream) async {
+    var sawComplete = false;
     await for (final evt in stream) {
       if (evt.conversationId != null && evt.conversationId!.isNotEmpty) {
         _conversationId = evt.conversationId;
@@ -388,8 +398,14 @@ class AgentSessionController extends ChangeNotifier {
               _activeNode = evt.nextAgent == 'specialist_search'
                   ? 'venue_agent'
                   : evt.nextAgent;
-            } else if (evt.node != 'orchestrator_agent') {
+            } else if (evt.node != 'orchestrator_agent' &&
+                !_executedNodes.contains('venue_agent') &&
+                !_executedNodes.contains('vendor_agent') &&
+                !_executedNodes.contains('budget_agent')) {
               _activeNode = 'orchestrator_agent';
+            } else {
+              // Keep pipeline tracker from regressing back to Step 1 between nodes.
+              _activeNode = null;
             }
           }
           if (evt.completedTasks != null) {
@@ -407,6 +423,7 @@ class AgentSessionController extends ChangeNotifier {
           _activeNode = null;
           break;
         case 'complete':
+          sawComplete = true;
           if (evt.state != null) {
             _snapshot = evt.state;
             _executedNodes.addAll(evt.state!.completedTasks);
@@ -415,11 +432,21 @@ class AgentSessionController extends ChangeNotifier {
               evt.interrupted ||
               (_snapshot?.approvalStatus == 'pending') ||
               (_snapshot?.hasActiveTechnicalHolds ?? false);
+          final workflowFailed =
+              _snapshot?.workflowStatus == 'error' ||
+              (_snapshot?.lastError != null &&
+                  _snapshot!.lastError!.trim().isNotEmpty);
+          if (workflowFailed) {
+            debugPrint('[Agent] workflow error: ${_snapshot?.lastError}');
+            _error = "Stud couldn't finish this step. Try again or start a new plan.";
+          }
           _isStreaming = false;
           _activeNode = null;
           break;
         case 'error':
-          _error = "Stud couldn't finish this step. Try again or start a new plan.";
+          sawComplete = true;
+          _error =
+              "Stud couldn't finish this step. Try again or start a new plan.";
           _isStreaming = false;
           _activeNode = null;
           break;
@@ -431,6 +458,10 @@ class AgentSessionController extends ChangeNotifier {
     if (_isStreaming) {
       _isStreaming = false;
       _activeNode = null;
+      if (!sawComplete) {
+        _error =
+            "Stud couldn't finish this step. Try again or start a new plan.";
+      }
       notifyListeners();
     }
   }

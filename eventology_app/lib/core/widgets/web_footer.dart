@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../theme/app_colors.dart';
+import '../utils/external_link.dart';
 import '../../services/client_mode_notifier.dart';
 import 'responsive_web_container.dart';
 
@@ -68,9 +70,19 @@ class WebFooter extends StatelessWidget {
                     _footerLink('Venues', () => context.go('/venues')),
                     _footerLink('Crews', () => context.go('/vendors')),
                     _footerLink('Events', () => context.go('/my-events')),
+                    _footerLink(
+                      'Main website',
+                      () => openExternalUrl('https://eventalogy.com'),
+                    ),
                     if (!isClientMode) ...[
-                      _footerLink('Connectors', () => context.push('/connectors')),
-                      _footerLink('Become a Partner', () => context.push('/become-vendor')),
+                      _footerLink(
+                        'Connectors',
+                        () => context.push('/connectors'),
+                      ),
+                      _footerLink(
+                        'Become a Partner',
+                        () => context.push('/become-vendor'),
+                      ),
                     ],
                   ],
                 ),

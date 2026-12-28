@@ -162,48 +162,78 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
           ).filter(Boolean);
           const docs: any[] = [];
           const seen = new Set<string>();
-          for (const variant of cityVariants) {
-            const snap = await db.collection("vendors").where("city", "==", variant).limit(200).get();
-            for (const doc of snap.docs) {
-              if (seen.has(doc.id)) continue;
-              seen.add(doc.id);
-              docs.push(doc);
+          const locCityMap = new Map<string, string>();
+          if (cityRaw) {
+            const locSnap = await db.collection("locations").where("active", "==", true).get();
+            const wantedLower = cityRaw.toLowerCase();
+            const matchedLocIds: string[] = [];
+            for (const locDoc of locSnap.docs) {
+              const ld = locDoc.data() || {};
+              const lc = String(ld.city ?? "").trim();
+              if (!lc) continue;
+              locCityMap.set(locDoc.id, lc);
+              if (
+                lc.toLowerCase() === wantedLower ||
+                lc.toLowerCase().includes(wantedLower)
+              ) {
+                matchedLocIds.push(locDoc.id);
+              }
+            }
+            if (matchedLocIds.length > 0) {
+              const snap = await db
+                .collection("vendors")
+                .where("status", "==", "active")
+                .where("locationId", "in", matchedLocIds.slice(0, 10))
+                .limit(200)
+                .get();
+              for (const doc of snap.docs) {
+                if (seen.has(doc.id)) continue;
+                seen.add(doc.id);
+                docs.push(doc);
+              }
+            }
+            if (docs.length === 0) {
+              for (const variant of cityVariants) {
+                const snap = await db.collection("vendors").where("city", "==", variant).limit(200).get();
+                for (const doc of snap.docs) {
+                  if (seen.has(doc.id)) continue;
+                  seen.add(doc.id);
+                  docs.push(doc);
+                }
+              }
             }
           }
-          if (docs.length === 0) {
-            const snap = await db.collection("vendors").where("status", "==", "active").limit(200).get();
-            for (const doc of snap.docs) {
-              if (seen.has(doc.id)) continue;
-              seen.add(doc.id);
-              docs.push(doc);
-            }
-          }
+          // Do NOT fall back to unrelated cities or unrelated categories.
           const catSnap = await db.collection("categories").limit(100).get();
           const categoryNames = new Map<string, string>();
           for (const cat of catSnap.docs) {
             categoryNames.set(cat.id, String(cat.data().name ?? cat.id));
           }
+          const stopWords = new Set(["and", "or", "the", "for", "with", "full", "pro", "live", "event", "events", "service", "services", "production", "concert", "intelligent", "royal", "pa"]);
           for (const doc of docs) {
             const d = doc.data() || {};
             if (String(d.status ?? "active").toLowerCase() !== "active") continue;
             const names = (Array.isArray(d.categoryIds) ? d.categoryIds : [])
               .map((id: any) => categoryNames.get(String(id)) ?? "")
               .filter(Boolean);
-            const matchedService =
-              required.find((service) =>
-                names.some((name) => {
-                  const a = name.toLowerCase();
-                  const b = service.toLowerCase();
-                  return a.includes(b) || b.includes(a);
-                })
-              ) ?? names[0] ?? required[0] ?? "General";
+            const matchedService = required.find((service) => {
+              const sTokens = service
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((t) => t.length >= 3 && !stopWords.has(t));
+              return names.some((name) => {
+                const a = name.toLowerCase();
+                return a.includes(service.toLowerCase()) || sTokens.some((tok) => a.includes(tok));
+              });
+            });
+            if (required.length > 0 && !matchedService) continue;
             recordVendor({
               vendorId: doc.id,
               businessName: d.businessName ?? d.name,
-              city: d.city ?? cityRaw,
+              city: locCityMap.get(String(d.locationId ?? "")) ?? d.city ?? cityRaw,
               rating: d.rating,
               priceRange: d.priceRange,
-              serviceCategory: matchedService,
+              serviceCategory: matchedService ?? names[0] ?? "General",
             });
           }
           fallbackVendors = Array.from(knownVendorData.values());
