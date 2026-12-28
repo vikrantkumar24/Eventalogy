@@ -4,32 +4,41 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Building2,
   Camera,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Crosshair,
-  Eye,
+  FileImage,
+  Footprints,
   Gem,
+  Layers,
   Library,
   Loader2,
   LogOut,
   MessageSquare,
   Moon,
+  Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Route,
   Sparkles,
+  Square,
   Sun,
   Sunset,
   Trash2,
   Trees,
+  Volume2,
   X,
 } from "lucide-react";
 import AuthGate from "./AuthGate";
+import DrawingsModal from "./DrawingsModal";
 import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
@@ -52,12 +61,21 @@ import {
 } from "./engine";
 import { getIdTokenSafe, readUserRole, signOutFromStudio, subscribeStudioAuth } from "./firebaseAuth";
 import {
+  computeSoundCoverage,
+  findSpeakers,
+  findValidSpotsNear,
+  isSpeakerObject,
+  ZONE_META,
+  type ZoneKind,
+} from "./insights";
+import {
   BUILTIN_LIBRARY,
   catalogToLibraryItems,
   libraryItemToAddObject,
   searchLibrary,
 } from "./library";
 import { WEDDING_PRESETS } from "./presets";
+import { AmbientSoundPreview } from "./soundPreview";
 import type {
   ChatMessage,
   CreatePlanInput,
@@ -179,6 +197,86 @@ const CAMERA_OPTIONS: Array<{ id: CameraPreset; label: string }> = [
   { id: "entrance", label: "Entrance" },
 ];
 
+function HoldButton({
+  label,
+  onHold,
+  children,
+}: {
+  label: string;
+  onHold: (pressed: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const heldRef = useRef(false);
+  const start = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    heldRef.current = true;
+    setPressed(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore capture errors
+    }
+    onHold(true);
+  };
+  const end = () => {
+    if (!heldRef.current) return;
+    heldRef.current = false;
+    setPressed(false);
+    onHold(false);
+  };
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onPointerDown={start}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onContextMenu={(event) => event.preventDefault()}
+      className={`flex h-12 min-w-[62px] select-none flex-col items-center justify-center gap-0.5 rounded-xl border text-[10px] font-bold transition ${
+        pressed
+          ? "border-[#e2bd6c] bg-[#d6b25e] text-[#1a1308]"
+          : "border-[#3a3024] bg-[#1a1510] text-[#e7d6b8] hover:border-[#c9a24f]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function OverlayToggle({
+  active,
+  label,
+  title,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  title: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-pressed={active}
+      className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+        active
+          ? "bg-gradient-to-r from-[#e0bb6c] to-[#c99a41] text-[#1b1308]"
+          : "text-[#cfc0a7] hover:bg-[#2a2117] hover:text-[#f7ebd5]"
+      }`}
+    >
+      {children}
+      {label}
+    </button>
+  );
+}
+
 export default function Wedding3DStudio() {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -215,6 +313,14 @@ export default function Wedding3DStudio() {
   const [mobilePanel, setMobilePanel] = useState<"library" | "chat" | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; type: "success" | "error" | "info" } | null>(null);
 
+  // Phase 2: walkthrough + insight overlays + ambient sound preview
+  const [walkMode, setWalkMode] = useState(false);
+  const [zonesVisible, setZonesVisible] = useState(false);
+  const [flowVisible, setFlowVisible] = useState(false);
+  const [soundVisible, setSoundVisible] = useState(false);
+  const [soundPlaying, setSoundPlaying] = useState(false);
+  const [drawingsOpen, setDrawingsOpen] = useState(false);
+
   // Refs mirror latest values for engine callbacks and async handlers.
   const engineRef = useRef<Wedding3DEngine | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -230,12 +336,16 @@ export default function Wedding3DStudio() {
   const lastPlanKeyRef = useRef("");
   const lastDesignIdRef = useRef("");
   const toastTimerRef = useRef<number | null>(null);
+  const walkModeRef = useRef(false);
+  const soundPreviewRef = useRef<AmbientSoundPreview | null>(null);
+  const soundSpatialTimerRef = useRef<number | null>(null);
 
   planRef.current = plan;
   selectedIdRef.current = selectedId;
   savingRef.current = saving;
   userRef.current = user;
   themeRef.current = theme;
+  walkModeRef.current = walkMode;
 
   const library = useMemo(() => [...BUILTIN_LIBRARY, ...catalog], [catalog]);
   libraryRef.current = library;
@@ -248,6 +358,11 @@ export default function Wedding3DStudio() {
   const selectedObject = useMemo(
     () => plan?.objects.find((object) => object.id === selectedId) || null,
     [plan, selectedId]
+  );
+  const speakers = useMemo(() => (plan ? findSpeakers(plan) : []), [plan]);
+  const soundCoverage = useMemo(
+    () => (plan && soundVisible ? computeSoundCoverage(plan) : null),
+    [plan, soundVisible]
   );
 
   const showToast = useCallback((text: string, type: "success" | "error" | "info" = "info") => {
@@ -265,6 +380,46 @@ export default function Wedding3DStudio() {
   const appendChat = useCallback((role: "user" | "assistant", text: string) => {
     setChatMessages((prev) => [...prev.slice(-49), makeMessage(role, text)]);
   }, []);
+
+  const stopSoundPreview = useCallback(() => {
+    if (soundSpatialTimerRef.current !== null) {
+      window.clearInterval(soundSpatialTimerRef.current);
+      soundSpatialTimerRef.current = null;
+    }
+    soundPreviewRef.current?.stop();
+    soundPreviewRef.current = null;
+    setSoundPlaying(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (soundSpatialTimerRef.current !== null) window.clearInterval(soundSpatialTimerRef.current);
+      soundPreviewRef.current?.stop();
+      soundPreviewRef.current = null;
+    };
+  }, []);
+
+  const toggleSoundPreview = useCallback(async () => {
+    if (soundPlaying) {
+      stopSoundPreview();
+      return;
+    }
+    try {
+      const preview = new AmbientSoundPreview();
+      await preview.start();
+      soundPreviewRef.current = preview;
+      setSoundPlaying(true);
+      const spatial = engineRef.current?.getAudioSpatial();
+      if (spatial) preview.update(spatial);
+      soundSpatialTimerRef.current = window.setInterval(() => {
+        const pose = engineRef.current?.getAudioSpatial();
+        if (pose) soundPreviewRef.current?.update(pose);
+      }, 180);
+    } catch (error) {
+      stopSoundPreview();
+      showToast(errorMessage(error) || "Sound preview is not available in this browser.", "error");
+    }
+  }, [showToast, soundPlaying, stopSoundPreview]);
 
   /* ------------------------------------------------------------------ */
   /* Auth                                                                */
@@ -466,6 +621,7 @@ export default function Wedding3DStudio() {
     onCommitMove: () => {},
     onBlocked: () => {},
     onError: () => {},
+    onWalkModeChange: () => {},
   });
 
   callbacksRef.current.onSelect = (id: string | null) => {
@@ -486,6 +642,16 @@ export default function Wedding3DStudio() {
     setEngineError(message);
     showToast(message, "error");
   };
+  callbacksRef.current.onWalkModeChange = (active: boolean) => {
+    walkModeRef.current = active;
+    setWalkMode(active);
+    if (active) {
+      setMobilePanel(null);
+      // Release chat/inspector inputs so WASD, arrow keys and Esc work right away.
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && typeof focused.blur === "function") focused.blur();
+    }
+  };
 
   useEffect(() => {
     if (!user || role === "vendor") return;
@@ -502,6 +668,7 @@ export default function Wedding3DStudio() {
           onCommitMove: (objectId, x, y) => callbacksRef.current.onCommitMove(objectId, x, y),
           onBlocked: (message) => callbacksRef.current.onBlocked(message),
           onError: (message) => callbacksRef.current.onError(message),
+          onWalkModeChange: (active) => callbacksRef.current.onWalkModeChange?.(active),
         },
         themeRef.current
       );
@@ -556,6 +723,18 @@ export default function Wedding3DStudio() {
     if (engineReady) engineRef.current?.setTheme(theme);
   }, [theme, engineReady]);
 
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setZonesVisible(zonesVisible);
+  }, [zonesVisible, engineReady]);
+
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setFlowVisible(flowVisible);
+  }, [flowVisible, engineReady]);
+
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setSoundVisible(soundVisible);
+  }, [soundVisible, engineReady]);
+
   // New chat greeting whenever a different plan is opened.
   useEffect(() => {
     if (plan?.designId) {
@@ -578,6 +757,7 @@ export default function Wedding3DStudio() {
       const currentUser = userRef.current;
       if (!currentUser || savingRef.current || switchingPlan) return;
       if (designId === planRef.current?.designId) return;
+      if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
       setSwitchingPlan(true);
       try {
         const token = await getIdTokenSafe(currentUser);
@@ -604,6 +784,7 @@ export default function Wedding3DStudio() {
     async (input: CreatePlanInput) => {
       const currentUser = userRef.current;
       if (!currentUser || creatingPlan) return;
+      if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
       setCreatingPlan(true);
       setCreateError(null);
       try {
@@ -754,6 +935,99 @@ export default function Wedding3DStudio() {
     if (id) engineRef.current?.focusObject(id);
   }, []);
 
+  const toggleWalkthrough = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || !planRef.current) return;
+    if (engine.isWalkthroughActive()) engine.exitWalkthrough();
+    else engine.enterWalkthrough();
+  }, []);
+
+  const addSpeakerPair = useCallback(async (): Promise<boolean> => {
+    const current = planRef.current;
+    if (!current) return false;
+    if (savingRef.current) {
+      showToast("A change is still saving. Try again in a moment.", "info");
+      return false;
+    }
+    const stage = current.objects.find((o) => o.type === "stage");
+    const frontY = stage ? stage.y + stage.depth / 2 + 2.2 : current.room.lengthM * 0.36;
+    const targetLeft = {
+      x: stage ? Math.max(1.2, stage.x - stage.width / 2 - 1.1) : current.room.widthM * 0.25,
+      y: Math.min(current.room.lengthM - 1.6, frontY),
+    };
+    const targetRight = {
+      x: stage ? Math.min(current.room.widthM - 1.2, stage.x + stage.width / 2 + 1.1) : current.room.widthM * 0.75,
+      y: targetLeft.y,
+    };
+    const template: DesignObject = {
+      id: "__speaker__",
+      type: "speaker_stack",
+      label: "Speaker Stack",
+      layer: "equipment",
+      shape: "rect",
+      x: 0,
+      y: 0,
+      width: 0.75,
+      depth: 0.75,
+      heightM: 2.2,
+      source: "user",
+    };
+    const leftSpot = findValidSpotsNear(current, template, targetLeft, 1)[0];
+    if (!leftSpot) {
+      showToast("No clear space near the stage for the left speaker. Clear a spot and try again.", "error");
+      return false;
+    }
+    const afterLeft: DesignPlan = { ...current, objects: [...current.objects, leftSpot] };
+    const rightSpot = findValidSpotsNear(afterLeft, template, targetRight, 1)[0];
+    if (!rightSpot) {
+      showToast("No clear space near the stage for the right speaker. Clear a spot and try again.", "error");
+      return false;
+    }
+    const existing = current.objects.filter(isSpeakerObject).length;
+    const suffix = existing > 0 ? ` ${Math.floor(existing / 2) + 1}` : "";
+    const result = await applyRevision(
+      [
+        {
+          op: "add",
+          object: {
+            type: "speaker_stack",
+            label: `Speaker Stack (Left${suffix})`,
+            layer: "equipment",
+            shape: "rect",
+            x: leftSpot.x,
+            y: leftSpot.y,
+            width: 0.75,
+            depth: 0.75,
+            heightM: 2.2,
+            rotation: 0,
+          },
+        },
+        {
+          op: "add",
+          object: {
+            type: "speaker_stack",
+            label: `Speaker Stack (Right${suffix})`,
+            layer: "equipment",
+            shape: "rect",
+            x: rightSpot.x,
+            y: rightSpot.y,
+            width: 0.75,
+            depth: 0.75,
+            heightM: 2.2,
+            rotation: 0,
+          },
+        },
+      ],
+      "Add speaker pair"
+    );
+    if (result.ok) {
+      setSoundVisible(true);
+      showToast("Speaker pair added — sound coverage updated.", "success");
+      return true;
+    }
+    return false;
+  }, [applyRevision, showToast]);
+
   /* ------------------------------------------------------------------ */
   /* Library add + drag/drop                                             */
   /* ------------------------------------------------------------------ */
@@ -795,6 +1069,11 @@ export default function Wedding3DStudio() {
       event.preventDefault();
       return;
     }
+    if (walkModeRef.current) {
+      event.preventDefault();
+      showToast("Exit walkthrough to drag pieces onto the floor.", "info");
+      return;
+    }
     draggingItemRef.current = item;
     setDraggingItemId(item.id);
     event.dataTransfer.effectAllowed = "copy";
@@ -810,7 +1089,7 @@ export default function Wedding3DStudio() {
 
   const handleCanvasDragOver = useCallback((event: React.DragEvent) => {
     const item = draggingItemRef.current;
-    if (!item || !engineRef.current || !planRef.current) return;
+    if (!item || !engineRef.current || !planRef.current || walkModeRef.current) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     engineRef.current.previewDrop(item, event.clientX, event.clientY);
@@ -820,6 +1099,14 @@ export default function Wedding3DStudio() {
     (event: React.DragEvent) => {
       const item = draggingItemRef.current;
       if (!item || !engineRef.current) return;
+      if (walkModeRef.current) {
+        event.preventDefault();
+        draggingItemRef.current = null;
+        setDraggingItemId(null);
+        engineRef.current.clearDropPreview();
+        showToast("Exit walkthrough to place pieces on the floor.", "info");
+        return;
+      }
       event.preventDefault();
       const preview = engineRef.current.getDropPreview();
       engineRef.current.clearDropPreview();
@@ -887,6 +1174,39 @@ export default function Wedding3DStudio() {
             const data = await getPlanDetails(token, current.designId);
             appendChat("assistant", formatPlanDetails(data, current));
           }
+        } else if (result.kind === "drawings") {
+          setDrawingsOpen(true);
+          appendChat("assistant", result.reply);
+        } else if (result.kind === "add_speakers") {
+          const added = await addSpeakerPair();
+          appendChat(
+            "assistant",
+            added
+              ? "Added a left + right speaker pair near the stage and switched on the sound coverage map. Use “Ambient preview” in the Sound coverage panel to hear a synthesised preview."
+              : "I couldn't place a speaker pair — there may be no clear floor space near the stage. Clear a spot and try again."
+          );
+        } else if (result.kind === "walk") {
+          if (result.walkOn) {
+            if (engineRef.current && !engineRef.current.isWalkthroughActive()) {
+              engineRef.current.enterWalkthrough();
+            }
+          } else {
+            engineRef.current?.exitWalkthrough();
+          }
+          appendChat("assistant", result.reply);
+        } else if (result.kind === "overlay") {
+          if (result.overlay === "all-off") {
+            setZonesVisible(false);
+            setFlowVisible(false);
+            setSoundVisible(false);
+          } else if (result.overlay === "sound") {
+            setSoundVisible(true);
+          } else if (result.overlay === "flow") {
+            setFlowVisible(true);
+          } else if (result.overlay === "zones") {
+            setZonesVisible(true);
+          }
+          appendChat("assistant", result.reply);
         } else {
           appendChat("assistant", result.reply);
         }
@@ -901,7 +1221,7 @@ export default function Wedding3DStudio() {
         setChatBusy(false);
       }
     },
-    [applyRevision, appendChat, chatInput, showToast]
+    [addSpeakerPair, applyRevision, appendChat, chatInput, showToast]
   );
 
   /* ------------------------------------------------------------------ */
@@ -923,6 +1243,10 @@ export default function Wedding3DStudio() {
           target.tagName === "SELECT" ||
           target.isContentEditable)
       ) {
+        return;
+      }
+      if (walkModeRef.current) {
+        if (event.key === "Escape") engineRef.current?.exitWalkthrough();
         return;
       }
       if (newPlanOpen) return;
@@ -1148,6 +1472,7 @@ export default function Wedding3DStudio() {
                 void handleSelectDesign(id);
               }}
               onNewPlan={() => {
+                if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
                 setCreateError(null);
                 setNewPlanOpen(true);
                 setMobilePanel(null);
@@ -1171,25 +1496,197 @@ export default function Wedding3DStudio() {
         >
           <div ref={mountRef} className="absolute inset-0 z-0" />
 
-          {/* HUD overlay */}
-          {plan && engineReady && !engineError && (
+          {/* HUD overlay: planning mode */}
+          {plan && engineReady && !engineError && !walkMode && (
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5">
               <div className="flex items-start justify-between gap-2">
-                {/* Camera presets */}
-                <div className="pointer-events-auto flex max-w-[62%] flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur">
-                  <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#8f8069] sm:inline-flex">
-                    <Camera className="h-3.5 w-3.5 text-[#d6b25e]" /> View
-                  </span>
-                  {CAMERA_OPTIONS.map((opt) => (
+                <div className="flex min-w-0 flex-col items-start gap-1.5">
+                  {/* Camera presets + Walkthrough */}
+                  <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur">
+                    <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#8f8069] 2xl:inline-flex">
+                      <Camera className="h-3.5 w-3.5 text-[#d6b25e]" /> View
+                    </span>
+                    {CAMERA_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => engineRef.current?.setCameraPreset(opt.id)}
+                        className="rounded-xl px-2 py-1.5 text-[11px] font-semibold text-[#cfc0a7] transition hover:bg-[#2a2117] hover:text-[#f7ebd5]"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <span className="mx-0.5 hidden h-5 w-px bg-[#3a3024] sm:block" />
                     <button
-                      key={opt.id}
                       type="button"
-                      onClick={() => engineRef.current?.setCameraPreset(opt.id)}
-                      className="rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-[#cfc0a7] transition hover:bg-[#2a2117] hover:text-[#f7ebd5]"
+                      onClick={toggleWalkthrough}
+                      title="Enter eye-level walkthrough (WASD move, drag to look, Esc exit)"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#5a4626] bg-[#261d10] px-2 py-1.5 text-[11px] font-bold text-[#f0d28c] transition hover:border-[#d6b25e] hover:bg-[#302413]"
                     >
-                      {opt.label}
+                      <Footprints className="h-3.5 w-3.5" /> Walkthrough
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setDrawingsOpen(true)}
+                      title="Open 2D drawings: top plan, front elevation and side elevation"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2 py-1.5 text-[11px] font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
+                    >
+                      <FileImage className="h-3.5 w-3.5 text-[#d6b25e]" /> Drawings
+                    </button>
+                  </div>
+
+                  {/* Overlay toggles */}
+                  <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur">
+                    <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#8f8069] sm:inline-flex">
+                      <Layers className="h-3.5 w-3.5 text-[#d6b25e]" /> Overlays
+                    </span>
+                    <OverlayToggle
+                      active={zonesVisible}
+                      title="Show stage, seating, catering, production and decor zones"
+                      label="Zones"
+                      onClick={() => setZonesVisible((v) => !v)}
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                    </OverlayToggle>
+                    <OverlayToggle
+                      active={flowVisible}
+                      title="Show guest flow from entrances through aisles to the stage"
+                      label="Guest flow"
+                      onClick={() => setFlowVisible((v) => !v)}
+                    >
+                      <Route className="h-3.5 w-3.5" />
+                    </OverlayToggle>
+                    <OverlayToggle
+                      active={soundVisible}
+                      title="Show speaker coverage heatmap and sound preview"
+                      label="Sound map"
+                      onClick={() => setSoundVisible((v) => !v)}
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </OverlayToggle>
+                  </div>
+
+                  {/* Insight panel */}
+                  {(zonesVisible || flowVisible || soundVisible) && (
+                    <div className="pointer-events-auto w-[272px] max-w-[78vw] rounded-2xl border border-[#3a3024]/85 bg-[#120f0c]/90 p-3 text-[11px] leading-snug text-[#c3b49d] shadow-xl backdrop-blur">
+                      {soundVisible && (
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-[#f1dfbb]">
+                              <Volume2 className="h-3.5 w-3.5 text-[#7dd3fc]" /> Sound coverage
+                            </span>
+                            {speakers.length > 0 && (
+                              <span className="text-[10px] text-[#9a8b75]">
+                                {speakers.length} speaker{speakers.length === 1 ? "" : "s"}
+                              </span>
+                            )}
+                          </div>
+                          {speakers.length === 0 ? (
+                            <>
+                              <p className="mt-1.5 text-[#a99b85]">
+                                No speakers in this plan yet. Add a left + right pair near the stage to see
+                                coverage and try the ambient sound preview.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => void addSpeakerPair()}
+                                disabled={saving}
+                                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-3 py-1.5 text-[11px] font-bold text-[#1b1308] transition hover:brightness-105 disabled:opacity-50"
+                              >
+                                <Plus className="h-3.5 w-3.5" /> Add L/R speaker pair
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <p className="mt-1 text-[10px] text-[#9d8f79]">
+                                Good coverage over{" "}
+                                <b className="text-[#f2e3c6]">{Math.round(soundCoverage?.goodPercent ?? 0)}%</b>{" "}
+                                of the floor · peak{" "}
+                                {Math.round(Math.min(1, soundCoverage?.peak ?? 0) * 100)}%
+                              </p>
+                              <div
+                                className="mt-2 h-2 rounded-full"
+                                style={{
+                                  background:
+                                    "linear-gradient(90deg,#3b82f6,#2dd4bf,#a3e635,#facc15,#fb923c,#f43f5e)",
+                                }}
+                              />
+                              <div className="mt-0.5 flex justify-between text-[9px] uppercase tracking-wide text-[#827562]">
+                                <span>Quiet</span>
+                                <span>Strong</span>
+                              </div>
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void toggleSoundPreview()}
+                                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#3f5468] bg-[#17232e] px-2.5 py-1.5 text-[11px] font-bold text-[#cfe9ff] transition hover:border-[#7dd3fc]"
+                                >
+                                  {soundPlaying ? (
+                                    <>
+                                      <Square className="h-3 w-3" /> Stop preview
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Play className="h-3 w-3" /> Ambient preview
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void addSpeakerPair()}
+                                  disabled={saving}
+                                  title="Add another left/right speaker pair"
+                                  className="inline-flex items-center gap-1 rounded-xl border border-[#3a3024] px-2 py-1.5 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-50"
+                                >
+                                  <Plus className="h-3 w-3" /> Pair
+                                </button>
+                              </div>
+                              <p className="mt-1.5 text-[9px] leading-snug text-[#746856]">
+                                Relative planning preview only, not a calibrated acoustic report. Ambient audio
+                                is synthesised in your browser.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {flowVisible && (
+                        <div className={soundVisible ? "mt-2.5 border-t border-[#2c241b] pt-2.5" : ""}>
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#f1dfbb]">
+                            <Route className="h-3.5 w-3.5 text-[#ffc857]" /> Guest flow
+                          </span>
+                          <p className="mt-1 text-[10px] text-[#9d8f79]">
+                            Entrances → rear and side aisles → stage front. Amber arrows show the main route;
+                            cyan shows secondary exits.
+                          </p>
+                        </div>
+                      )}
+
+                      {zonesVisible && (
+                        <div
+                          className={soundVisible || flowVisible ? "mt-2.5 border-t border-[#2c241b] pt-2.5" : ""}
+                        >
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#f1dfbb]">
+                            <Layers className="h-3.5 w-3.5 text-[#86efac]" /> Zones
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1">
+                            {(Object.keys(ZONE_META) as ZoneKind[]).map((kind) => (
+                              <span
+                                key={kind}
+                                className="inline-flex items-center gap-1.5 text-[10px] text-[#b6a88f]"
+                              >
+                                <span
+                                  className="h-2 w-2 rounded-sm"
+                                  style={{ backgroundColor: ZONE_META[kind].color }}
+                                />
+                                {ZONE_META[kind].label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Theme switch */}
@@ -1308,6 +1805,100 @@ export default function Wedding3DStudio() {
                     Drag item to move · <kbd className="rounded bg-[#2a2117] px-1">R</kbd> rotate ·{" "}
                     <kbd className="rounded bg-[#2a2117] px-1">Del</kbd> remove · <kbd className="rounded bg-[#2a2117] px-1">F</kbd> focus
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* HUD overlay: walkthrough mode */}
+          {plan && engineReady && !engineError && walkMode && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5">
+              <div className="flex justify-center">
+                <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#5a4626]/85 bg-[#120f0c]/88 px-3.5 py-2 text-[11px] text-[#e4d4b8] shadow-xl backdrop-blur">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#f4e3bd]">
+                    <Footprints className="h-4 w-4 text-[#d6b25e]" /> Walkthrough · eye height 1.65m
+                  </span>
+                  <span className="hidden text-[10px] text-[#a4937a] sm:inline">
+                    W A S D move · drag to look · ← → turn · Esc exit
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleWalkthrough}
+                    className="rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-3 py-1.5 text-[11px] font-bold text-[#1b1308] transition hover:brightness-105"
+                  >
+                    Exit walkthrough
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#3a3024]/75 bg-[#120f0c]/80 px-3 py-2 text-[10px] text-[#b2a38c] shadow-lg backdrop-blur sm:text-[11px]">
+                  {stats && (
+                    <>
+                      <span>
+                        <b className="text-[#f0e2ca]">{stats.tables}</b> tables
+                      </span>
+                      <span>
+                        <b className="text-[#f0e2ca]">{stats.seats}</b> seats / {stats.guests} guests
+                      </span>
+                      <span className={stats.errors > 0 ? "text-[#ffb48a]" : "text-[#8fe3b3]"}>
+                        {stats.errors > 0
+                          ? `${stats.errors} layout check${stats.errors === 1 ? "" : "s"}`
+                          : "Layout clear"}
+                      </span>
+                    </>
+                  )}
+                  <span className="hidden text-[#7e715e] md:inline">Walk mode</span>
+                </div>
+
+                <div className="pointer-events-auto rounded-2xl border border-[#3a3024]/85 bg-[#120f0c]/88 p-2 shadow-xl backdrop-blur">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <HoldButton
+                      label="Turn left"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("turnLeft", pressed)}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>Turn L</span>
+                    </HoldButton>
+                    <HoldButton
+                      label="Move forward"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("forward", pressed)}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                      <span>Forward</span>
+                    </HoldButton>
+                    <HoldButton
+                      label="Turn right"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("turnRight", pressed)}
+                    >
+                      <RotateCw className="h-4 w-4" />
+                      <span>Turn R</span>
+                    </HoldButton>
+                    <HoldButton
+                      label="Step left"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("left", pressed)}
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      <span>Left</span>
+                    </HoldButton>
+                    <HoldButton
+                      label="Move back"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("back", pressed)}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                      <span>Back</span>
+                    </HoldButton>
+                    <HoldButton
+                      label="Step right"
+                      onHold={(pressed) => engineRef.current?.setWalkButton("right", pressed)}
+                    >
+                      <ArrowRight className="h-4 w-4" />
+                      <span>Right</span>
+                    </HoldButton>
+                  </div>
+                  <p className="mt-1.5 text-center text-[10px] text-[#8f816c]">
+                    Hold to move · drag the view to look around
+                  </p>
                 </div>
               </div>
             </div>
@@ -1484,6 +2075,9 @@ export default function Wedding3DStudio() {
           </div>
         </aside>
       </div>
+
+      {/* 2D drawings generated from the same plan geometry */}
+      <DrawingsModal open={drawingsOpen} plan={plan} onClose={() => setDrawingsOpen(false)} />
 
       {/* New plan modal */}
       <NewPlanModal

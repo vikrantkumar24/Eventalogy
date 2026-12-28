@@ -6,10 +6,29 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildObjectGroup, makeBuilderEnv } from "./objectBuilders";
-import { disposeUnownedGroup, getMaterials } from "./sceneKit";
+import { boxGeo, disposeUnownedGroup, getMaterials } from "./sceneKit";
+import {
+  buildGuestFlowPaths,
+  buildZoneRects,
+  computeSoundCoverage,
+  coverageToCanvas,
+  findSpeakers,
+  speakerDirection,
+  ZONE_META,
+  type FlowPath,
+  type ZoneKind,
+  type ZoneRect,
+} from "./insights";
+import type { SoundSpatial } from "./soundPreview";
 import type { DesignObject, DesignPlan, LibraryItem, ThemeId } from "./types";
 import { buildVenue } from "./venueBuilder";
-import { GRID_SNAP_M, libraryTemplate, snapToGrid, validatePlacement } from "./validation";
+import {
+  footprintOfObject,
+  GRID_SNAP_M,
+  libraryTemplate,
+  snapToGrid,
+  validatePlacement,
+} from "./validation";
 
 export type CameraPreset = "overview" | "stage" | "audience" | "top" | "entrance";
 
@@ -27,6 +46,16 @@ export interface EngineCallbacks {
   onCommitMove: (objectId: string, x: number, y: number) => void;
   onBlocked: (message: string) => void;
   onError: (message: string) => void;
+  onWalkModeChange?: (active: boolean) => void;
+}
+
+export type WalkButton = "forward" | "back" | "left" | "right" | "turnLeft" | "turnRight";
+
+interface FlowAnimation {
+  points: Array<{ x: number; z: number; cum: number }>;
+  total: number;
+  markers: Array<{ mesh: THREE.Mesh; offset: number }>;
+  speed: number;
 }
 
 export interface DropPreviewState {
@@ -63,6 +92,8 @@ interface CameraTransition {
 const GOLD = 0xffd36e;
 const RED = 0xff6b6b;
 const GREEN = 0x86e6ae;
+const EYE_HEIGHT = 1.65;
+const WALK_RADIUS = 0.32;
 
 export class Wedding3DEngine {
   private container: HTMLElement;
@@ -109,6 +140,49 @@ export class Wedding3DEngine {
   private boundPointerCancel: (event: PointerEvent) => void;
   private boundContextMenu: (event: Event) => void;
   private boundControlsStart: () => void;
+
+  // Insights overlays (zones / guest flow / sound coverage)
+  private zonesGroup = new THREE.Group();
+  private flowGroup = new THREE.Group();
+  private soundGroup = new THREE.Group();
+  private zonesVisible = false;
+  private flowVisible = false;
+  private soundVisible = false;
+  private soundTexture: THREE.CanvasTexture | null = null;
+  private unitPlane = new THREE.PlaneGeometry(1, 1);
+  private flowArrowGeo: THREE.ConeGeometry | null = null;
+  private zoneFillMaterials = new Map<ZoneKind, THREE.MeshBasicMaterial>();
+  private zoneLineMaterials = new Map<ZoneKind, THREE.LineBasicMaterial>();
+  private flowRibbonPrimary: THREE.MeshBasicMaterial | null = null;
+  private flowRibbonSecondary: THREE.MeshBasicMaterial | null = null;
+  private flowArrowPrimary: THREE.MeshBasicMaterial | null = null;
+  private flowArrowSecondary: THREE.MeshBasicMaterial | null = null;
+  private soundOverlayMat: THREE.MeshBasicMaterial | null = null;
+  private soundWedgeMat: THREE.LineBasicMaterial | null = null;
+  private flowAnimations: FlowAnimation[] = [];
+  private flowClock = 0;
+
+  // First-person walkthrough
+  private walkMode = false;
+  private walkPos = new THREE.Vector3();
+  private walkYaw = 0;
+  private walkPitch = 0;
+  private walkBob = 0;
+  private savedOrbit: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  private walkKeys = new Set<string>();
+  private walkButtons: Record<WalkButton, boolean> = {
+    forward: false,
+    back: false,
+    left: false,
+    right: false,
+    turnLeft: false,
+    turnRight: false,
+  };
+  private walkLookPointerId: number | null = null;
+  private walkLookLastX = 0;
+  private walkLookLastY = 0;
+  private walkColliders: Array<{ x: number; y: number; width: number; depth: number }> = [];
+  private lastRenderTime = 0;
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks, theme: ThemeId) {
     this.container = container;
@@ -174,6 +248,10 @@ export class Wedding3DEngine {
 
     this.scene.add(this.objectsGroup);
     this.scene.add(this.overlayGroup);
+    this.zonesGroup.visible = false;
+    this.flowGroup.visible = false;
+    this.soundGroup.visible = false;
+    this.overlayGroup.add(this.zonesGroup, this.flowGroup, this.soundGroup);
 
     // Selection outline
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -223,6 +301,9 @@ export class Wedding3DEngine {
     container.addEventListener("pointermove", this.onPointerMoveAny, { capture: true });
     window.addEventListener("pointerup", this.onPointerUpAny);
     window.addEventListener("pointercancel", this.onPointerCancelAny);
+    window.addEventListener("keydown", this.onWalkKeyDown);
+    window.addEventListener("keyup", this.onWalkKeyUp);
+    window.addEventListener("blur", this.onWalkWindowBlur);
     canvas.addEventListener("contextmenu", this.onContextMenu);
     this.boundPointerDown = this.onPointerDownCapture;
     this.boundPointerMove = this.onPointerMoveAny;
@@ -235,6 +316,7 @@ export class Wedding3DEngine {
       this.callbacks.onError("The 3D view lost its graphics context. Reload the page to continue.");
     });
 
+    this.lastRenderTime = performance.now() / 1000;
     this.renderLoop();
   }
 
@@ -286,6 +368,22 @@ export class Wedding3DEngine {
 
   private onPointerDownCapture = (event: PointerEvent) => {
     if (event.button !== 0) return;
+    if (this.walkMode) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      this.transition = null;
+      this.walkLookPointerId = event.pointerId;
+      this.walkLookLastX = event.clientX;
+      this.walkLookLastY = event.clientY;
+      try {
+        this.renderer.domElement.setPointerCapture(event.pointerId);
+      } catch {
+        // ignore capture errors
+      }
+      this.renderer.domElement.style.cursor = "grabbing";
+      return;
+    }
     if (!this.plan) return;
     const objectId = this.pickObjectAt(event.clientX, event.clientY);
     if (!objectId) return;
@@ -327,6 +425,19 @@ export class Wedding3DEngine {
   };
 
   private onPointerMoveAny = (event: PointerEvent) => {
+    if (this.walkMode) {
+      if (this.walkLookPointerId !== null && event.pointerId === this.walkLookPointerId) {
+        event.preventDefault();
+        const dx = event.clientX - this.walkLookLastX;
+        const dy = event.clientY - this.walkLookLastY;
+        this.walkLookLastX = event.clientX;
+        this.walkLookLastY = event.clientY;
+        this.walkYaw -= dx * 0.0032;
+        this.walkPitch = Math.max(-0.78, Math.min(0.82, this.walkPitch - dy * 0.0028));
+        this.applyWalkCamera();
+      }
+      return;
+    }
     if (this.drag) {
       if (event.pointerId !== this.drag.pointerId) return;
       this.handleDragMove(event);
@@ -378,6 +489,18 @@ export class Wedding3DEngine {
   }
 
   private finishPointer(event: PointerEvent, cancelled: boolean): void {
+    if (this.walkMode) {
+      if (this.walkLookPointerId === event.pointerId) {
+        this.walkLookPointerId = null;
+        try {
+          this.renderer.domElement.releasePointerCapture(event.pointerId);
+        } catch {
+          // ignore
+        }
+        this.renderer.domElement.style.cursor = "default";
+      }
+      return;
+    }
     if (!this.drag) return;
     if (event.pointerId !== this.drag.pointerId) return;
     const drag = this.drag;
@@ -426,12 +549,15 @@ export class Wedding3DEngine {
   setPlan(plan: DesignPlan, options: { fitCamera?: boolean; keepSelection?: string | null } = {}): void {
     const previousId = this.plan?.designId;
     const planChanged = previousId !== plan.designId;
+    if (planChanged && this.walkMode) this.exitWalkthrough();
     this.plan = plan;
     this.rebuildVenue();
     const keepId = options.keepSelection !== undefined ? options.keepSelection : this.selectedId;
     this.rebuildObjects(keepId && plan.objects.some((o) => o.id === keepId) ? keepId : null);
+    this.walkColliders = this.collectWalkColliders(plan);
+    this.refreshInsightsOverlays();
     const shouldFit = options.fitCamera ?? (planChanged || !this.firstFitDone);
-    if (shouldFit) {
+    if (shouldFit && !this.walkMode) {
       this.firstFitDone = true;
       this.setCameraPreset("overview", false);
     }
@@ -587,6 +713,7 @@ export class Wedding3DEngine {
   }
 
   setCameraPreset(preset: CameraPreset, animate = true): void {
+    if (this.walkMode) return;
     const { position, target } = this.presetVectors(preset);
     if (!animate) {
       this.transition = null;
@@ -599,6 +726,7 @@ export class Wedding3DEngine {
   }
 
   focusObject(objectId: string): void {
+    if (this.walkMode) return;
     const group = this.groupsById.get(objectId);
     const obj = this.plan?.objects.find((o) => o.id === objectId);
     if (!group || !obj || !this.plan) return;
@@ -660,13 +788,615 @@ export class Wedding3DEngine {
     this.ghostEdges.visible = false;
   }
 
+  /* ----------------------------- Walkthrough ----------------------------- */
+
+  private collectWalkColliders(plan: DesignPlan): Array<{ x: number; y: number; width: number; depth: number }> {
+    return plan.objects
+      .filter((o) => {
+        if (o.type === "standing_area" || o.type === "dance_floor") return false;
+        if (o.layer === "circulation") return false;
+        if ((o.heightM ?? 1) <= 0.12) return false;
+        return true;
+      })
+      .map((o) => footprintOfObject(o));
+  }
+
+  private walkCanStand(px: number, py: number): boolean {
+    if (!this.plan) return false;
+    const { widthM: W, lengthM: L } = this.plan.room;
+    if (px < WALK_RADIUS || px > W - WALK_RADIUS || py < WALK_RADIUS || py > L - WALK_RADIUS) return false;
+    const notch = this.plan.room.shape === "l_shape" ? this.plan.room.notch : undefined;
+    if (notch && notch.widthM > 0 && notch.depthM > 0) {
+      const nx = W - notch.widthM;
+      const ny = notch.depthM;
+      if (px > nx - WALK_RADIUS && py < ny + WALK_RADIUS) return false;
+    }
+    for (const c of this.walkColliders) {
+      if (
+        px > c.x - WALK_RADIUS &&
+        px < c.x + c.width + WALK_RADIUS &&
+        py > c.y - WALK_RADIUS &&
+        py < c.y + c.depth + WALK_RADIUS
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  enterWalkthrough(): void {
+    if (!this.plan || this.walkMode) return;
+    this.walkColliders = this.collectWalkColliders(this.plan);
+    const W = this.plan.room.widthM;
+    const L = this.plan.room.lengthM;
+    const stage = this.plan.objects.find((o) => o.type === "stage");
+    const candidates: Array<[number, number]> = [
+      [W / 2, L - 2.2],
+      [W / 2 - W * 0.14, L - 2.5],
+      [W / 2 + W * 0.14, L - 2.5],
+      [W * 0.28, L - 2.6],
+      [W * 0.72, L - 2.6],
+      [W / 2, L * 0.78],
+      [W * 0.24, L * 0.62],
+      [W * 0.76, L * 0.62],
+    ];
+    let spawn = candidates.find(([x, y]) => this.walkCanStand(x, y));
+    if (!spawn) {
+      outer: for (let y = L - 1.2; y >= 0.8; y -= 0.5) {
+        for (let x = W / 2; x <= W - 0.5; x += 0.5) {
+          if (this.walkCanStand(x, y)) {
+            spawn = [x, y];
+            break outer;
+          }
+          if (this.walkCanStand(W - x, y)) {
+            spawn = [W - x, y];
+            break outer;
+          }
+        }
+      }
+    }
+    if (!spawn) spawn = [W / 2, L - 1];
+    const [spawnX, spawnY] = spawn;
+    this.savedOrbit = {
+      position: this.camera.position.clone(),
+      target: this.controls.target.clone(),
+    };
+    this.walkMode = true;
+    this.walkKeys.clear();
+    this.walkButtons = { forward: false, back: false, left: false, right: false, turnLeft: false, turnRight: false };
+    this.walkLookPointerId = null;
+    this.walkPos.set(spawnX - W / 2, EYE_HEIGHT, spawnY - L / 2);
+    const targetX = stage ? stage.x : W / 2;
+    const targetY = stage ? Math.max(1.2, stage.y) : Math.max(1.2, L * 0.25);
+    this.walkYaw = Math.atan2(-(targetX - spawnX), -(targetY - spawnY));
+    this.walkPitch = 0.015;
+    this.walkBob = 0;
+    this.transition = null;
+    this.controls.enabled = false;
+    this.clearDropPreview();
+    this.drag = null;
+    if (this.selectedId) this.selectObject(null, true);
+    this.camera.fov = 68;
+    this.camera.near = 0.05;
+    this.camera.updateProjectionMatrix();
+    this.camera.rotation.order = "YXZ";
+    this.lastRenderTime = performance.now() / 1000;
+    this.zonesGroup.visible = false;
+    this.flowGroup.visible = false;
+    this.soundGroup.visible = false;
+    this.applyWalkCamera();
+    this.renderer.domElement.style.cursor = "grab";
+    this.callbacks.onWalkModeChange?.(true);
+  }
+
+  exitWalkthrough(): void {
+    if (!this.walkMode) return;
+    this.walkMode = false;
+    this.walkKeys.clear();
+    this.walkButtons = { forward: false, back: false, left: false, right: false, turnLeft: false, turnRight: false };
+    this.walkLookPointerId = null;
+    this.renderer.domElement.style.cursor = "default";
+    this.controls.enabled = true;
+    this.camera.fov = 44;
+    this.camera.near = 0.1;
+    this.camera.updateProjectionMatrix();
+    if (this.savedOrbit) {
+      this.camera.position.copy(this.savedOrbit.position);
+      this.controls.target.copy(this.savedOrbit.target);
+      this.savedOrbit = null;
+      this.controls.update();
+    }
+    this.transition = null;
+    this.zonesGroup.visible = this.zonesVisible;
+    this.flowGroup.visible = this.flowVisible && this.flowAnimations.length > 0;
+    this.soundGroup.visible = this.soundVisible;
+    this.callbacks.onWalkModeChange?.(false);
+  }
+
+  toggleWalkthrough(): void {
+    if (this.walkMode) this.exitWalkthrough();
+    else this.enterWalkthrough();
+  }
+
+  isWalkthroughActive(): boolean {
+    return this.walkMode;
+  }
+
+  setWalkButton(button: WalkButton, pressed: boolean): void {
+    if (!this.walkMode) return;
+    this.walkButtons[button] = pressed;
+  }
+
+  private applyWalkCamera(): void {
+    const bob = Math.abs(Math.sin(this.walkBob)) * 0.022;
+    this.camera.position.set(this.walkPos.x, EYE_HEIGHT + bob, this.walkPos.z);
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.set(this.walkPitch, this.walkYaw, 0);
+  }
+
+  private updateWalk(dt: number): void {
+    if (!this.plan) return;
+    const keys = this.walkKeys;
+    const b = this.walkButtons;
+    const turn =
+      (keys.has("ArrowLeft") || keys.has("KeyQ") ? 1 : 0) -
+      (keys.has("ArrowRight") || keys.has("KeyE") ? 1 : 0) +
+      (b.turnLeft ? 1 : 0) -
+      (b.turnRight ? 1 : 0);
+    this.walkYaw += turn * 1.6 * dt;
+
+    let forward =
+      (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
+      (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) +
+      (b.forward ? 1 : 0) -
+      (b.back ? 1 : 0);
+    let strafe =
+      (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0) + (b.right ? 1 : 0) - (b.left ? 1 : 0);
+
+    if (forward !== 0 || strafe !== 0) {
+      const len = Math.hypot(forward, strafe);
+      forward /= len;
+      strafe /= len;
+      const speed = 3.1;
+      const fx = -Math.sin(this.walkYaw);
+      const fz = -Math.cos(this.walkYaw);
+      const rx = Math.cos(this.walkYaw);
+      const rz = -Math.sin(this.walkYaw);
+      const dx = (fx * forward + rx * strafe) * speed * dt;
+      const dz = (fz * forward + rz * strafe) * speed * dt;
+      const W = this.plan.room.widthM;
+      const L = this.plan.room.lengthM;
+      const px = this.walkPos.x + W / 2;
+      const py = this.walkPos.z + L / 2;
+      let nx = px;
+      let ny = py;
+      let moved = false;
+      if (this.walkCanStand(px + dx, py + dz)) {
+        nx = px + dx;
+        ny = py + dz;
+        moved = true;
+      } else if (this.walkCanStand(px + dx, py)) {
+        nx = px + dx;
+        moved = true;
+      } else if (this.walkCanStand(px, py + dz)) {
+        ny = py + dz;
+        moved = true;
+      }
+      if (moved) {
+        this.walkPos.x = nx - W / 2;
+        this.walkPos.z = ny - L / 2;
+        this.walkBob += dt * 8.4;
+      }
+    }
+    this.applyWalkCamera();
+  }
+
+  private onWalkKeyDown = (event: KeyboardEvent) => {
+    if (!this.walkMode) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    const codes = ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+    if (!codes.includes(event.code)) return;
+    event.preventDefault();
+    this.walkKeys.add(event.code);
+  };
+
+  private onWalkKeyUp = (event: KeyboardEvent) => {
+    if (!this.walkMode) return;
+    this.walkKeys.delete(event.code);
+  };
+
+  private onWalkWindowBlur = () => {
+    this.walkKeys.clear();
+    this.walkButtons = { forward: false, back: false, left: false, right: false, turnLeft: false, turnRight: false };
+    this.walkLookPointerId = null;
+  };
+
+  /** Spatial pose of the current camera relative to the nearest speaker / stage for sound preview. */
+  getAudioSpatial(): SoundSpatial {
+    const plan = this.plan;
+    if (!plan) return { pan: 0, proximity: 0.5 };
+    const W = plan.room.widthM;
+    const L = plan.room.lengthM;
+    this.camera.updateMatrixWorld();
+    const camPos = new THREE.Vector3().setFromMatrixPosition(this.camera.matrixWorld);
+    const speakers = findSpeakers(plan);
+    let srcX = 0;
+    let srcZ = -L / 2 + 1.5;
+    if (speakers.length > 0) {
+      let best = speakers[0];
+      let bestD = Infinity;
+      for (const s of speakers) {
+        const sx = s.x - W / 2;
+        const sz = s.y - L / 2;
+        const d = Math.hypot(sx - camPos.x, sz - camPos.z);
+        if (d < bestD) {
+          bestD = d;
+          best = s;
+        }
+      }
+      srcX = best.x - W / 2;
+      srcZ = best.y - L / 2;
+    } else {
+      const stage = plan.objects.find((o) => o.type === "stage");
+      if (stage) {
+        srcX = stage.x - W / 2;
+        srcZ = stage.y - L / 2;
+      }
+    }
+    const dx = srcX - camPos.x;
+    const dz = srcZ - camPos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.001) return { pan: 0, proximity: 1 };
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    right.y = 0;
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
+    const pan = Math.max(-1, Math.min(1, (dx * right.x + dz * right.z) / dist));
+    const span = Math.max(W, L);
+    const proximity = Math.max(0, Math.min(1, 1 - dist / (span * 0.65)));
+    return { pan, proximity };
+  }
+
+  /* ----------------------------- Insight overlays ----------------------------- */
+
+  setZonesVisible(visible: boolean): void {
+    this.zonesVisible = visible;
+    if (visible) this.rebuildZonesOverlay();
+    else {
+      this.clearGroup(this.zonesGroup);
+      this.zonesGroup.visible = false;
+    }
+  }
+
+  setFlowVisible(visible: boolean): void {
+    this.flowVisible = visible;
+    if (visible) this.rebuildFlowOverlay();
+    else {
+      this.clearGroup(this.flowGroup);
+      this.flowAnimations = [];
+      this.flowGroup.visible = false;
+    }
+  }
+
+  setSoundVisible(visible: boolean): void {
+    this.soundVisible = visible;
+    if (visible) this.rebuildSoundOverlay();
+    else {
+      this.clearGroup(this.soundGroup);
+      this.soundGroup.visible = false;
+      this.disposeSoundTexture();
+    }
+  }
+
+  private refreshInsightsOverlays(): void {
+    if (this.zonesVisible) this.rebuildZonesOverlay();
+    else {
+      this.clearGroup(this.zonesGroup);
+      this.zonesGroup.visible = false;
+    }
+    if (this.flowVisible) this.rebuildFlowOverlay();
+    else {
+      this.clearGroup(this.flowGroup);
+      this.flowAnimations = [];
+      this.flowGroup.visible = false;
+    }
+    if (this.soundVisible) this.rebuildSoundOverlay();
+    else {
+      this.clearGroup(this.soundGroup);
+      this.soundGroup.visible = false;
+      this.disposeSoundTexture();
+    }
+  }
+
+  private clearGroup(group: THREE.Group): void {
+    for (const child of [...group.children]) {
+      group.remove(child);
+      disposeUnownedGroup(child);
+    }
+  }
+
+  private zoneFillMaterial(kind: ZoneKind): THREE.MeshBasicMaterial {
+    let material = this.zoneFillMaterials.get(kind);
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({
+        color: ZONE_META[kind].hex,
+        transparent: true,
+        opacity: 0.17,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.zoneFillMaterials.set(kind, material);
+    }
+    return material;
+  }
+
+  private zoneLineMaterial(kind: ZoneKind): THREE.LineBasicMaterial {
+    let material = this.zoneLineMaterials.get(kind);
+    if (!material) {
+      material = new THREE.LineBasicMaterial({
+        color: ZONE_META[kind].hex,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      });
+      this.zoneLineMaterials.set(kind, material);
+    }
+    return material;
+  }
+
+  private rebuildZonesOverlay(): void {
+    if (!this.plan) return;
+    this.clearGroup(this.zonesGroup);
+    const W = this.plan.room.widthM;
+    const L = this.plan.room.lengthM;
+    const rects = buildZoneRects(this.plan);
+    const byKind = new Map<ZoneKind, ZoneRect[]>();
+    for (const rect of rects) {
+      const list = byKind.get(rect.kind) || [];
+      list.push(rect);
+      byKind.set(rect.kind, list);
+      const mesh = new THREE.Mesh(this.unitPlane, this.zoneFillMaterial(rect.kind));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(rect.x + rect.width / 2 - W / 2, 0.036, rect.y + rect.depth / 2 - L / 2);
+      mesh.scale.set(rect.width, rect.depth, 1);
+      mesh.renderOrder = 2;
+      this.zonesGroup.add(mesh);
+    }
+    for (const [kind, list] of byKind) {
+      const positions: number[] = [];
+      const y = 0.078;
+      for (const rect of list) {
+        const x1 = rect.x - W / 2;
+        const x2 = x1 + rect.width;
+        const z1 = rect.y - L / 2;
+        const z2 = z1 + rect.depth;
+        positions.push(x1, y, z1, x2, y, z1, x2, y, z1, x2, y, z2, x2, y, z2, x1, y, z2, x1, y, z2, x1, y, z1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      const lines = new THREE.LineSegments(geo, this.zoneLineMaterial(kind));
+      lines.userData.ownedGeometry = true;
+      lines.renderOrder = 3;
+      this.zonesGroup.add(lines);
+    }
+    this.zonesGroup.visible = !this.walkMode;
+  }
+
+  private ensureFlowMaterials(): void {
+    if (!this.flowRibbonPrimary) {
+      this.flowRibbonPrimary = new THREE.MeshBasicMaterial({
+        color: 0xffc857,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.flowRibbonSecondary = new THREE.MeshBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.flowArrowPrimary = new THREE.MeshBasicMaterial({ color: 0xffe29a });
+      this.flowArrowSecondary = new THREE.MeshBasicMaterial({ color: 0xa5f3fc });
+      this.soundOverlayMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        opacity: 0.9,
+      });
+      this.soundWedgeMat = new THREE.LineBasicMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+    }
+    if (!this.flowArrowGeo) {
+      this.flowArrowGeo = new THREE.ConeGeometry(0.24, 0.62, 3);
+    }
+  }
+
+  private rebuildFlowOverlay(): void {
+    if (!this.plan) return;
+    this.ensureFlowMaterials();
+    this.clearGroup(this.flowGroup);
+    this.flowAnimations = [];
+    this.flowClock = 0;
+    const W = this.plan.room.widthM;
+    const L = this.plan.room.lengthM;
+    const paths: FlowPath[] = buildGuestFlowPaths(this.plan);
+    if (paths.length === 0) {
+      this.flowGroup.visible = false;
+      return;
+    }
+    for (const path of paths) {
+      const worldPoints = path.points.map((p) => ({ x: p.x - W / 2, z: p.y - L / 2 }));
+      const sampled: Array<{ x: number; z: number; cum: number }> = [];
+      let total = 0;
+      sampled.push({ ...worldPoints[0], cum: 0 });
+      for (let i = 1; i < worldPoints.length; i++) {
+        const prev = sampled[i - 1];
+        const point = worldPoints[i];
+        const dx = point.x - prev.x;
+        const dz = point.z - prev.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        total += len;
+        const segment = new THREE.Mesh(
+          boxGeo(0.18, 0.014, len + 0.06),
+          path.primary ? this.flowRibbonPrimary! : this.flowRibbonSecondary!
+        );
+        segment.position.set((prev.x + point.x) / 2, 0.07, (prev.z + point.z) / 2);
+        segment.rotation.y = Math.atan2(dx, dz);
+        segment.renderOrder = 3;
+        this.flowGroup.add(segment);
+        sampled.push({ x: point.x, z: point.z, cum: total });
+      }
+      if (total < 0.2) continue;
+      const markerCount = path.primary ? 3 : 2;
+      const markers: Array<{ mesh: THREE.Mesh; offset: number }> = [];
+      for (let i = 0; i < markerCount; i++) {
+        const marker = new THREE.Mesh(
+          this.flowArrowGeo!,
+          path.primary ? this.flowArrowPrimary! : this.flowArrowSecondary!
+        );
+        marker.rotation.order = "YXZ";
+        marker.renderOrder = 9;
+        this.flowGroup.add(marker);
+        markers.push({ mesh: marker, offset: i / markerCount });
+      }
+      this.flowAnimations.push({
+        points: sampled,
+        total,
+        markers,
+        speed: path.primary ? 1.55 : 1.05,
+      });
+    }
+    this.flowGroup.visible = this.flowAnimations.length > 0 && !this.walkMode;
+    this.updateFlowAnimation(0);
+  }
+
+  private sampleFlow(anim: FlowAnimation, distance: number): { x: number; z: number; yaw: number } {
+    const total = Math.max(0.0001, anim.total);
+    const target = ((distance % total) + total) % total;
+    let index = 1;
+    while (index < anim.points.length - 1 && anim.points[index].cum < target) index++;
+    const a = anim.points[index - 1];
+    const b = anim.points[index];
+    const span = Math.max(0.0001, b.cum - a.cum);
+    const t = Math.max(0, Math.min(1, (target - a.cum) / span));
+    return {
+      x: a.x + (b.x - a.x) * t,
+      z: a.z + (b.z - a.z) * t,
+      yaw: Math.atan2(b.x - a.x, b.z - a.z),
+    };
+  }
+
+  private updateFlowAnimation(dt: number): void {
+    if (!this.flowVisible) return;
+    this.flowClock += dt;
+    for (const anim of this.flowAnimations) {
+      for (const marker of anim.markers) {
+        const dist = this.flowClock * anim.speed + marker.offset * anim.total;
+        const sample = this.sampleFlow(anim, dist);
+        marker.mesh.position.set(sample.x, 0.132, sample.z);
+        marker.mesh.rotation.set(Math.PI / 2, sample.yaw, 0);
+      }
+    }
+  }
+
+  private disposeSoundTexture(): void {
+    if (this.soundTexture) {
+      this.soundTexture.dispose();
+      this.soundTexture = null;
+    }
+    if (this.soundOverlayMat) {
+      this.soundOverlayMat.map = null;
+      this.soundOverlayMat.needsUpdate = true;
+    }
+  }
+
+  private rebuildSoundOverlay(): void {
+    if (!this.plan) return;
+    this.ensureFlowMaterials();
+    this.clearGroup(this.soundGroup);
+    this.disposeSoundTexture();
+    const W = this.plan.room.widthM;
+    const L = this.plan.room.lengthM;
+    const coverage = computeSoundCoverage(this.plan);
+    const canvas = coverageToCanvas(coverage);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    this.soundTexture = texture;
+    this.soundOverlayMat!.map = texture;
+    this.soundOverlayMat!.needsUpdate = true;
+
+    const heat = new THREE.Mesh(this.unitPlane, this.soundOverlayMat!);
+    heat.rotation.x = -Math.PI / 2;
+    heat.position.set(0, 0.052, 0);
+    heat.scale.set(W, L, 1);
+    heat.renderOrder = 6;
+    this.soundGroup.add(heat);
+
+    const positions: number[] = [];
+    const originY = 0.082;
+    const length = Math.min(11, Math.max(5, Math.max(W, L) * 0.32));
+    const halfAngle = 0.6;
+    for (const speaker of coverage.speakers) {
+      const ox = speaker.x - W / 2;
+      const oz = speaker.y - L / 2;
+      const dir = speakerDirection(speaker.rotationDeg);
+      const rotated = (angle: number) => ({
+        x: dir.x * Math.cos(angle) - dir.y * Math.sin(angle),
+        y: dir.x * Math.sin(angle) + dir.y * Math.cos(angle),
+      });
+      const a = rotated(halfAngle);
+      const b = rotated(-halfAngle);
+      positions.push(ox, originY, oz, ox + a.x * length, originY, oz + a.y * length);
+      positions.push(ox, originY, oz, ox + b.x * length, originY, oz + b.y * length);
+      positions.push(ox, originY, oz, ox + dir.x * length, originY, oz + dir.y * length);
+    }
+    if (positions.length > 0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      const wedges = new THREE.LineSegments(geo, this.soundWedgeMat!);
+      wedges.userData.ownedGeometry = true;
+      wedges.renderOrder = 7;
+      this.soundGroup.add(wedges);
+    }
+    this.soundGroup.visible = !this.walkMode;
+  }
+
   /* ----------------------------- Render loop ----------------------------- */
 
   private renderLoop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.renderLoop);
-    this.updateTransition(performance.now() / 1000);
-    this.controls.update();
+    const now = performance.now() / 1000;
+    const dt = Math.max(0.001, Math.min(0.05, now - this.lastRenderTime));
+    this.lastRenderTime = now;
+    if (this.walkMode) {
+      this.updateWalk(dt);
+      this.updateFlowAnimation(dt);
+    } else {
+      this.updateTransition(now);
+      this.controls.update();
+      this.updateFlowAnimation(dt);
+    }
     this.updateSelectionBox();
     if (this.composer) {
       try {
@@ -706,11 +1436,28 @@ export class Wedding3DEngine {
     this.container.removeEventListener("pointermove", this.boundPointerMove, { capture: true } as any);
     window.removeEventListener("pointerup", this.boundPointerUp);
     window.removeEventListener("pointercancel", this.boundPointerCancel);
+    window.removeEventListener("keydown", this.onWalkKeyDown);
+    window.removeEventListener("keyup", this.onWalkKeyUp);
+    window.removeEventListener("blur", this.onWalkWindowBlur);
     canvas.removeEventListener("contextmenu", this.boundContextMenu);
     this.controls.removeEventListener("start", this.boundControlsStart);
     this.controls.dispose();
     if (this.venueRoot) disposeUnownedGroup(this.venueRoot);
     for (const child of this.objectsGroup.children) disposeUnownedGroup(child);
+    this.clearGroup(this.zonesGroup);
+    this.clearGroup(this.flowGroup);
+    this.clearGroup(this.soundGroup);
+    this.disposeSoundTexture();
+    for (const material of this.zoneFillMaterials.values()) material.dispose();
+    for (const material of this.zoneLineMaterials.values()) material.dispose();
+    this.flowRibbonPrimary?.dispose();
+    this.flowRibbonSecondary?.dispose();
+    this.flowArrowPrimary?.dispose();
+    this.flowArrowSecondary?.dispose();
+    this.soundOverlayMat?.dispose();
+    this.soundWedgeMat?.dispose();
+    this.flowArrowGeo?.dispose();
+    this.unitPlane.dispose();
     if (this.lightsGroup) {
       this.lightsGroup.traverse((obj: any) => {
         if (obj.isLight && obj.shadow?.map) obj.shadow.map.dispose?.();

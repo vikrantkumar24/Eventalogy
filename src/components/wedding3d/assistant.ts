@@ -12,11 +12,13 @@ import {
 
 export interface AssistantResult {
   reply: string;
-  kind: "ops" | "theme" | "review" | "info" | "error";
+  kind: "ops" | "theme" | "review" | "info" | "error" | "walk" | "overlay" | "add_speakers" | "drawings";
   ops?: RevisionOp[];
   theme?: ThemeId;
   reviewMode?: "details" | "ai";
   label?: string;
+  walkOn?: boolean;
+  overlay?: "zones" | "flow" | "sound" | "all-off";
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -517,14 +519,60 @@ export function interpretChatCommand(
   if (/\b(review|critique|audit|safety check|check (?:my |this )?plan|is (?:my|this) plan (?:ok|valid|safe))\b/.test(lower)) {
     return { kind: "review", reviewMode: "details", reply: "Checking the plan…" };
   }
-  if (/\b(how many|summary|status|capacity|overview|what'?s in|count)\b/.test(lower) && !/\b(add|place|put|move|rotate|remove|delete)\b/.test(lower)) {
+  if (/\b(how many|summary|status|capacity|overview|what'?s in|count)\b/.test(lower) && !/\b(add|place|put|move|rotate|remove|delete|show|hide|turn on|turn off)\b/.test(lower)) {
     return { kind: "info", reply: summarizePlan(plan) };
+  }
+  if (
+    /\b(2d drawings?|drawings?|elevations?|drawing set|top plan|floor plan)\b/.test(lower) &&
+    /\b(show|open|view|generate|export|draw|get|see|need|want)\b/.test(lower) &&
+    !/\b(add|move|rotate|remove|delete)\b/.test(lower)
+  ) {
+    return {
+      kind: "drawings",
+      reply: "Opening your 2D drawings — top plan, front elevation and side elevation generated live from this 3D layout.",
+    };
   }
   if (/\b(help|what can you do|commands|examples)\b/.test(lower)) {
     return {
       kind: "info",
-      reply: "I can edit the plan live. Try: \"add 2 round tables near the entrance\", \"add a bar counter on the left side\", \"add a floral arch near the stage\", \"add a dance floor in the centre\", \"move Round table 2 1m right\", \"rotate it 45\", \"remove Round table 5\", \"make lighting warmer\", or \"review my plan\".",
+      reply: "I can edit the plan live. Try: \"add 2 round tables near the entrance\", \"add speaker pair\", \"add a bar counter on the left side\", \"move Round table 2 1m right\", \"rotate it 45\", \"remove Round table 5\", \"make lighting warmer\", \"show sound map\", \"show guest flow\", \"show zones\", \"start walkthrough\", or \"review my plan\".",
     };
+  }
+
+  // Phase 2 studio controls: speaker pair, walkthrough and overlays.
+  if (
+    /\b(add|place|put|set up|setup|install|need|want)\b/.test(lower) &&
+    /\b(speaker pair|speakers|sound setup|sound system|pa setup|pa system|set up sound|setup sound)\b/.test(lower)
+  ) {
+    return {
+      kind: "add_speakers",
+      reply: "Adding a left + right speaker pair near the stage and switching on the sound coverage map…",
+    };
+  }
+  if (
+    /\b(walkthrough|walk through|walk mode|start walking|enter walk)\b/.test(lower) &&
+    !/\b(exit|stop|end|leave|close)\b/.test(lower)
+  ) {
+    return {
+      kind: "walk",
+      walkOn: true,
+      reply: "Starting eye-level walkthrough. Use W A S D to move, drag to look, and Esc to exit.",
+    };
+  }
+  if (/\b(exit|stop|end|leave|close)\b.*\b(walkthrough|walk through|walk mode|walk)\b/.test(lower)) {
+    return { kind: "walk", walkOn: false, reply: "Leaving walkthrough." };
+  }
+  if (/\b(hide|clear|turn off|remove)\b.*\b(overlay|overlays|zones|guest flow|sound map)\b/.test(lower)) {
+    return { kind: "overlay", overlay: "all-off", reply: "Hiding overlays." };
+  }
+  if (/\b(show|turn on|open|view|display)\b.*\b(sound map|speaker coverage|sound coverage|coverage map)\b/.test(lower)) {
+    return { kind: "overlay", overlay: "sound", reply: "Showing the speaker coverage map." };
+  }
+  if (/\b(show|turn on|open|view|display)\b.*\b(guest flow|flow|guest movement)\b/.test(lower)) {
+    return { kind: "overlay", overlay: "flow", reply: "Showing guest flow routes." };
+  }
+  if (/\b(show|turn on|open|view|display)\b.*\b(zones|zoning)\b/.test(lower)) {
+    return { kind: "overlay", overlay: "zones", reply: "Showing the zone overlay." };
   }
 
   if (/\b(remove|delete|clear|take out|get rid of)\b/.test(lower)) {
