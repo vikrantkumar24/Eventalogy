@@ -35,11 +35,9 @@ export function createRateLimiter(options: RateLimitOptions) {
       return next();
     }
 
-    const ip =
-      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-      req.ip ||
-      req.socket?.remoteAddress ||
-      "unknown";
+    // Rely on Express req.ip (configured via app.set("trust proxy", 1))
+    // rather than parsing the raw client-controlled X-Forwarded-For header.
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
 
     const now = Date.now();
     const existing = buckets.get(ip);
