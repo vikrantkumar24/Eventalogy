@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 
+import '../../core/config/api_config.dart';
 import '../../core/config/app_variant.dart';
 import '../../core/theme/app_colors.dart';
 import '../../services/auth_state_notifier.dart';
@@ -42,6 +45,41 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Future<void> _fetchCategories() async {
     try {
+      // Load public categories via backend so unauthenticated partner signup
+      // works without opening direct Firestore reads.
+      final res = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/api/public/categories'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        final rawList = decoded is Map<String, dynamic>
+            ? decoded['categories']
+            : null;
+        if (rawList is List) {
+          final parsed = rawList
+              .whereType<Map>()
+              .map(
+                (item) => {
+                  'id': item['id']?.toString() ?? '',
+                  'name': item['name']?.toString() ?? '',
+                },
+              )
+              .where((item) => item['id']!.isNotEmpty && item['name']!.isNotEmpty)
+              .toList();
+          if (mounted && parsed.isNotEmpty) {
+            setState(() {
+              _categories = parsed;
+              _categoriesLoading = false;
+            });
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching public categories: $e');
+    }
+
+    try {
       final snap = await FirestoreConfig.instance
           .collection(Collections.categories)
           .get();
@@ -53,8 +91,7 @@ class _SignupScreenState extends State<SignupScreen> {
         });
       }
     } catch (e) {
-      debugPrint('Error fetching categories: $e');
-      // Fallback categories if Firestore fails (e.g., due to auth rules before login)
+      debugPrint('Error fetching categories from Firestore: $e');
       // Categories load from the live catalog; no placeholder list is shown.
     } finally {
       if (mounted) {

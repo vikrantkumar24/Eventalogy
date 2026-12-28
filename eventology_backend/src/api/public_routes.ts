@@ -229,6 +229,20 @@ function mapPublicVendorDoc(doc: any, meta: any): any | null {
  * Read-only, PII-free public showcase of venues, vendors, and packages
  * sorted newest-first so newly registered listings appear immediately.
  */
+publicRouter.get("/categories", async (_req: express.Request, res: express.Response) => {
+  try {
+    const meta = await getCatalogMeta();
+    const categories = Array.from(meta.categoryMap.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.setHeader("Cache-Control", "public, max-age=120");
+    return res.json({ success: true, categories });
+  } catch (err: any) {
+    console.error("[PublicAPI] /categories error:", err?.message || err);
+    return res.status(500).json({ error: "Unable to load categories right now." });
+  }
+});
+
 publicRouter.get("/catalog", async (req: express.Request, res: express.Response) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
