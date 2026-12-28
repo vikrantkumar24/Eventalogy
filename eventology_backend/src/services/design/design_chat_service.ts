@@ -462,7 +462,7 @@ function buildSystemPrompt(): string {
     "Never claim bookings, payments, approvals, structural/fire certification, or prices. Geometry-only edits, no BOM changes.",
     "Coordinates are in metres: x is the object centre from the west/left wall (0..room width), y is the object centre from the north/stage wall (0..room length).",
     "Rotation is clockwise degrees; 0 faces south (toward the entrance). Keep exits, clearance zones and aisles clear, keep 0.12m safe spacing, respect locked objects.",
-    "Response format MUST be strict JSON only, no markdown: {\"reply\": string, \"operations\": [ ... ]}.",
+    "Response format MUST be strict JSON only, no markdown fences and no prose outside the JSON object — even for questions: {\"reply\": string, \"operations\": [ ... ]}.",
     "Allowed operations:",
     "1) {\"op\":\"add\",\"object\":{\"type\":\"<piece key>\",\"x\":number,\"y\":number,\"rotation\"?:number,\"label\"?:string}} — only these piece keys: " + catalogLines,
     "2) {\"op\":\"move\",\"objectId\":\"<existing id>\",\"x\":number,\"y\":number}",
@@ -534,6 +534,32 @@ export async function runDesignAssistant(input: DesignAssistantInput): Promise<D
     const text = extractResponseText(response);
     const parsed = parseAssistantJson(text);
     if (!parsed) {
+      // The model occasionally answers a question in plain prose instead of JSON.
+      // Never run unvalidated operations from malformed output, but do show the
+      // helpful text and be honest that nothing was changed.
+      const plain = String(text || "")
+        .replace(/^```(?:json)?/i, "")
+        .replace(/```$/i, "")
+        .trim();
+      const replyMatch = plain.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      let fallbackText = "";
+      if (replyMatch) {
+        try {
+          fallbackText = JSON.parse(`"${replyMatch[1]}"`);
+        } catch {
+          fallbackText = replyMatch[1];
+        }
+      } else if (plain && !plain.trim().startsWith("{")) {
+        fallbackText = plain;
+      }
+      if (fallbackText) {
+        return {
+          success: true,
+          mode: "llm",
+          reply: `${fallbackText.slice(0, 1000)}\n\nNo plan changes were saved from that reply — ask for a specific piece and place to edit the plan.`,
+          appliedOperations: 0,
+        };
+      }
       return {
         success: true,
         mode: "unavailable",
