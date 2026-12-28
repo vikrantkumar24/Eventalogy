@@ -19,6 +19,7 @@ import '../../features/user/catalog/screens/vendor_detail_screen.dart';
 import '../../features/user/catalog/screens/venue_detail_screen.dart';
 import '../../features/admin/admin_dashboard_screen.dart';
 import '../../features/vendor/shell/vendor_shell_screen.dart';
+import '../../features/vendor/vendor_session.dart';
 import '../../features/vendor/dashboard/vendor_dashboard_view.dart';
 import '../../features/vendor/enquiries/vendor_enquiries_view.dart';
 import '../../features/vendor/bookings/vendor_bookings_view.dart';
@@ -211,7 +212,8 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/vendor/availability',
-      builder: (context, state) => const VendorAvailabilityView(),
+      builder: (context, state) =>
+          const VendorAuthWrapper(child: VendorAvailabilityView()),
     ),
     GoRoute(
       path: '/vendor/gear',
@@ -222,7 +224,9 @@ final appRouter = GoRouter(
       builder: (context, state) {
         final vendorId = state.uri.queryParameters['vendorId'];
         final vendorName = state.uri.queryParameters['vendorName'];
-        return VendorRfqInboxView(vendorId: vendorId, vendorName: vendorName);
+        return VendorAuthWrapper(
+          child: VendorRfqInboxView(vendorId: vendorId, vendorName: vendorName),
+        );
       },
     ),
     GoRoute(

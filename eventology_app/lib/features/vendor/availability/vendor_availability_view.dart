@@ -73,7 +73,11 @@ class _VendorAvailabilityViewState extends State<VendorAvailabilityView> {
     super.initState();
     _apiService = widget.testApiService ?? AvailabilityApiService();
     _initDefaults();
-    _loadData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadData();
+      }
+    });
   }
 
   void _initDefaults() {
