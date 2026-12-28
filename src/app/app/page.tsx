@@ -15,8 +15,8 @@ import {
   Terminal,
 } from "lucide-react";
 
-const APK_URL =
-  "https://github.com/DeepannkarGupta0/Eventalogy/releases/latest/download/eventology-release.apk";
+const ANDROID_RELEASES_URL =
+  "https://github.com/DeepannkarGupta0/Eventalogy/releases/tag/v1.1.0";
 const STUDIO_3D_URL = "/studio/3d";
 
 export default function WebAppGatewayPage() {
@@ -104,12 +104,13 @@ export default function WebAppGatewayPage() {
               </a>
 
               <a
-                href={APK_URL}
-                download="eventology-release.apk"
+                href={ANDROID_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
               >
                 <Download className="h-4 w-4 text-[#B8860B]" />
-                <span>Partner app for vendors &amp; venues</span>
+                <span>Partner app beta (GitHub)</span>
               </a>
 
               <Link
@@ -338,12 +339,13 @@ export default function WebAppGatewayPage() {
               </p>
             </div>
             <a
-              href={APK_URL}
-              download="eventology-release.apk"
+              href={ANDROID_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FFF8E7] px-5 py-2.5 text-xs font-bold text-[#78350F] hover:bg-[#FEF0C7] transition-colors shrink-0"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>Download Partner app</span>
+              <span>View Partner app (GitHub)</span>
             </a>
           </div>
 

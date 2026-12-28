@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 
 export default function VendorsRedirectPage() {
-  redirect("/browse?tab=vendors");
+  permanentRedirect("/browse?tab=vendors");
 }
