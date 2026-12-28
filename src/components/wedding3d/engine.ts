@@ -208,7 +208,7 @@ export class Wedding3DEngine {
     canvas.style.display = "block";
     canvas.style.outline = "none";
     canvas.style.touchAction = "none";
-    canvas.setAttribute("aria-label", "Interactive 3D wedding venue");
+    canvas.setAttribute("aria-label", "Interactive 3D event venue");
     container.appendChild(canvas);
 
     const width = Math.max(1, container.clientWidth);
@@ -611,7 +611,8 @@ export class Wedding3DEngine {
     const env = makeBuilderEnv(
       this.theme,
       this.plan.room.openSky ? 6 : this.plan.room.ceilingHeightM ?? 4.5,
-      this.plan.room.openSky
+      this.plan.room.openSky,
+      this.plan.eventType || "wedding"
     );
     for (const obj of this.plan.objects) {
       const group = buildObjectGroup(obj, env);

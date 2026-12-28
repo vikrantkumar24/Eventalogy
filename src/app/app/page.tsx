@@ -55,7 +55,7 @@ export default function WebAppGatewayPage() {
           <div className="relative mx-auto max-w-5xl space-y-6">
             <p className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/90 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-textSecondary shadow-sm">
               <span className="h-2 w-2 rounded-full bg-accent" />
-              Eventalogy Web Studio · 3D Wedding Studio · Partner App
+              Eventalogy Web Studio · 3D Event Studio · Partner App
             </p>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.04em] text-textPrimary leading-[1.06]">
@@ -65,7 +65,7 @@ export default function WebAppGatewayPage() {
 
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
               Clients and admins plan in the browser: use the Eventalogy Web Studio for briefs, venue
-              planning and bookings, and the new 3D Wedding Studio to walk through the venue, drag pieces
+              planning and bookings, and the new 3D Event Studio to walk through the venue, drag pieces
               and shape the design with an assistant. Vendors and venues onboard and manage their work in
               the Eventalogy Partner Android app.
             </p>
@@ -89,7 +89,7 @@ export default function WebAppGatewayPage() {
                 href={STUDIO_3D_URL}
                 className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
               >
-                <span>Open 3D Wedding Studio</span>
+                <span>Open 3D Event Studio</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
 

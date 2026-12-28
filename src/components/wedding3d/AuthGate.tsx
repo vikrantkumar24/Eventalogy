@@ -52,23 +52,24 @@ export default function AuthGate() {
         <div className="hidden max-w-lg lg:block">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#493c28] bg-[#17130f] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dfbd72]">
             <Gem className="h-3.5 w-3.5" />
-            Eventalogy Web Studio
+            Eventalogy Web Studio · Weddings · Corporate · Birthdays
           </div>
           <h1 className="font-display text-5xl font-extrabold leading-[1.05] tracking-[-0.03em] text-[#f7f0e2]">
-            3D Wedding
+            3D Event
             <br />
             <span className="bg-gradient-to-r from-[#f1d184] via-[#dfb45f] to-[#e9a8b3] bg-clip-text text-transparent">
               Design Studio
             </span>
           </h1>
           <p className="mt-5 max-w-md text-base leading-relaxed text-[#b7ab97]">
-            Walk through a realistic wedding venue, drag tables and decor into place, and shape the
-            plan in 3D with your planning assistant beside you.
+            Walk through a realistic venue for weddings, corporate summits or birthdays, drag pieces
+            into place, and shape the plan in 3D with your AI planning assistant beside you.
           </p>
           <ul className="mt-7 space-y-3 text-sm text-[#d9cfbd]">
             {[
               "Drag, rotate and remove pieces with live collision and safe-spacing checks",
-              "Live 3D assistant for adding, moving and reviewing plan items",
+              "Eye-level walkthrough, sound coverage, guest flow and 2D drawings",
+              "AI assistant that edits the plan through safe, validated steps",
               "Every change saves to the same Eventalogy plan and revision history as the 2D Studio",
             ].map((line) => (
               <li key={line} className="flex items-start gap-2.5">
@@ -89,7 +90,7 @@ export default function AuthGate() {
               <Gem className="h-3 w-3" /> EVENTALOGY
             </div>
             <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-[#f7f0e2]">
-              3D Wedding Studio
+              3D Event Studio
             </h1>
           </div>
 

@@ -8,7 +8,9 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Briefcase,
   Building2,
+  Cake,
   Camera,
   CheckCircle2,
   Copy,
@@ -43,6 +45,7 @@ import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
 import {
+  assistantDesignEdit,
   generateDesign,
   getAiReview,
   getDesign,
@@ -74,7 +77,7 @@ import {
   libraryItemToAddObject,
   searchLibrary,
 } from "./library";
-import { WEDDING_PRESETS } from "./presets";
+import { EVENT_PRESETS, EVENT_TYPE_OPTIONS, type EventTypeId } from "./presets";
 import { AmbientSoundPreview } from "./soundPreview";
 import type {
   ChatMessage,
@@ -113,9 +116,15 @@ function makeMessage(role: "user" | "assistant", text: string): ChatMessage {
 }
 
 function greetingForPlan(plan: DesignPlan): string {
-  return `Opened "${plan.eventTitle || "your wedding plan"}" (v${plan.version}, rev ${plan.revision}) with ${plan.objects.length} pieces for ${plan.guestCount} guests.
+  const examples =
+    plan.eventType === "corporate_conference"
+      ? "“add a podium near the stage”, “make the stage feel more premium”"
+      : plan.eventType === "birthday"
+        ? "“decorate the stage with a balloon arch”, “add a cake table near the stage”"
+        : "“add a mehendi swing on the left side”, “make the stage feel more premium”";
+  return `Opened "${plan.eventTitle || "your event plan"}" (v${plan.version}, rev ${plan.revision}) with ${plan.objects.length} pieces for ${plan.guestCount} guests.
 
-I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. Try: “add 2 round tables near the entrance”, “add a bar counter on the left side”, or “review my plan”.`;
+I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. Ask naturally, like ${examples}, or “review my plan”.`;
 }
 
 function formatPlanDetails(data: any, plan: DesignPlan): string {
@@ -125,7 +134,7 @@ function formatPlanDetails(data: any, plan: DesignPlan): string {
   const runOfShow = data?.runOfShow || {};
   const lines: string[] = [];
   const score = typeof critique.score === "number" ? `${critique.score}/100 (Grade ${critique.grade || "—"})` : "not scored";
-  lines.push(`Plan check for "${plan.eventTitle || "Wedding plan"}": ${score}`);
+  lines.push(`Plan check for "${plan.eventTitle || "Event plan"}": ${score}`);
   const safetyStatus = safety.status === "preliminary_pass" ? "preliminary pass" : "needs review";
   lines.push(
     `Safety screening: ${safetyStatus}${typeof safety.exitCount === "number" ? ` · ${safety.exitCount} exits recorded` : ""}${
@@ -160,7 +169,7 @@ function formatPlanDetails(data: any, plan: DesignPlan): string {
 function formatAiReview(data: any, plan: DesignPlan): string {
   const review = data?.review ?? data ?? {};
   const lines: string[] = [];
-  lines.push(`AI design review for "${plan.eventTitle || "Wedding plan"}" (${review.mode === "llm" ? "AI-assisted" : "deterministic checklist"}):`);
+  lines.push(`AI design review for "${plan.eventTitle || "Event plan"}" (${review.mode === "llm" ? "AI-assisted" : "deterministic checklist"}):`);
   const themeIdeas: string[] = Array.isArray(review.themeIdeas) ? review.themeIdeas.slice(0, 3) : [];
   const suggestions: string[] = Array.isArray(review.layoutSuggestions) ? review.layoutSuggestions.slice(0, 4) : [];
   const risks: string[] = Array.isArray(review.riskNotes) ? review.riskNotes.slice(0, 3) : [];
@@ -320,6 +329,7 @@ export default function Wedding3DStudio() {
   const [soundVisible, setSoundVisible] = useState(false);
   const [soundPlaying, setSoundPlaying] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
+  const [welcomeEventType, setWelcomeEventType] = useState<EventTypeId>("wedding");
 
   // Refs mirror latest values for engine callbacks and async handlers.
   const engineRef = useRef<Wedding3DEngine | null>(null);
@@ -339,8 +349,10 @@ export default function Wedding3DStudio() {
   const walkModeRef = useRef(false);
   const soundPreviewRef = useRef<AmbientSoundPreview | null>(null);
   const soundSpatialTimerRef = useRef<number | null>(null);
+  const chatMessagesRef = useRef<ChatMessage[]>([]);
 
   planRef.current = plan;
+  chatMessagesRef.current = chatMessages;
   selectedIdRef.current = selectedId;
   savingRef.current = saving;
   userRef.current = user;
@@ -499,7 +511,7 @@ export default function Wedding3DStudio() {
           }
         }
         if (!initial) {
-          initial = list.find((d) => d.eventType === "wedding") || list[0] || null;
+          initial = list[0] || null;
         }
         if (cancelled) return;
         if (initial && initial.designId && !list.some((d) => d.designId === initial!.designId)) {
@@ -538,7 +550,7 @@ export default function Wedding3DStudio() {
       const previous = planRef.current;
       const currentUser = userRef.current;
       if (!previous?.designId || !currentUser) {
-        return { ok: false, error: "Open or create a wedding plan first." };
+        return { ok: false, error: "Open or create an event plan first." };
       }
       if (savingRef.current) {
         return { ok: false, error: "The previous change is still saving. Try again in a moment." };
@@ -1036,7 +1048,7 @@ export default function Wedding3DStudio() {
     async (item: LibraryItem, at?: { x: number; y: number }) => {
       const current = planRef.current;
       if (!current) {
-        showToast("Create a wedding plan first.", "error");
+        showToast("Create an event plan first.", "error");
         return;
       }
       let x = at?.x;
@@ -1136,7 +1148,7 @@ export default function Wedding3DStudio() {
       const current = planRef.current;
       const currentUser = userRef.current;
       if (!current?.designId || !currentUser) {
-        appendChat("assistant", "Create or open a wedding plan first, then I can edit it.");
+        appendChat("assistant", "Create or open an event plan first, then I can edit it.");
         return;
       }
       if (chatBusyRef.current) return;
@@ -1150,7 +1162,66 @@ export default function Wedding3DStudio() {
       appendChat("user", text);
       try {
         const result = interpretChatCommand(text, current, libraryRef.current, selectedIdRef.current);
-        if (result.kind === "ops" && result.ops && result.ops.length > 0) {
+        if (result.fallback) {
+          // Unrecognised free-form request: ask the backend LLM assistant to propose
+          // and safely apply edits through the same revision rules.
+          try {
+            const token = await getIdTokenSafe(currentUser);
+            const history = chatMessagesRef.current.slice(-8).map((m) => ({ role: m.role, content: m.text }));
+            const ai = await assistantDesignEdit(
+              token,
+              current.designId,
+              text,
+              history,
+              selectedIdRef.current || undefined
+            );
+            if (ai.mode === "llm") {
+              if (ai.design) {
+                const next = ai.design;
+                setDesigns((prev) => [next, ...prev.filter((d) => d.designId !== next.designId)]);
+                planRef.current = next;
+                const keep =
+                  selectedIdRef.current && next.objects.some((o) => o.id === selectedIdRef.current)
+                    ? selectedIdRef.current
+                    : null;
+                selectedIdRef.current = keep;
+                setSelectedId(keep);
+                setPlan(next);
+                showToast(`AI edit saved · v${next.version} rev ${next.revision}`, "success");
+              }
+              appendChat("assistant", ai.reply);
+            } else {
+              appendChat("assistant", ai.reply || result.reply);
+            }
+          } catch (aiError) {
+            if (aiError instanceof StudioApiError && aiError.status === 409) {
+              try {
+                const token = await getIdTokenSafe(currentUser);
+                const latest = await getDesign(token, current.designId);
+                planRef.current = latest;
+                setPlan(latest);
+              } catch {
+                // ignore reload failure
+              }
+              appendChat(
+                "assistant",
+                "This plan changed elsewhere while I was thinking. I loaded the latest version — send that message again."
+              );
+            } else if (aiError instanceof StudioApiError && (aiError.status === 404 || aiError.status === 405)) {
+              appendChat(
+                "assistant",
+                "The AI assistant is not available on the backend yet. I can still handle simple commands like “add 2 round tables near the stage”, “add a floral arch near the stage” or “review my plan”."
+              );
+            } else if (aiError instanceof StudioApiError && aiError.status === 429) {
+              appendChat("assistant", "The AI assistant is handling a lot of requests right now. Wait a few seconds and try again.");
+            } else {
+              appendChat(
+                "assistant",
+                `The AI assistant couldn't complete that (${errorMessage(aiError)}). Try a simpler command like “add 2 round tables near the stage”.`
+              );
+            }
+          }
+        } else if (result.kind === "ops" && result.ops && result.ops.length > 0) {
           const saved = await applyRevision(result.ops, result.label || "Assistant change");
           if (saved.ok) {
             let reply = result.reply;
@@ -1304,7 +1375,7 @@ export default function Wedding3DStudio() {
         <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#4c3e27] bg-[#1a150f]">
           <Gem className="h-6 w-6 animate-pulse text-[#d6b25e]" />
         </div>
-        <p className="text-sm font-semibold text-[#d6c7ad]">Opening Eventalogy 3D Wedding Studio…</p>
+        <p className="text-sm font-semibold text-[#d6c7ad]">Opening Eventalogy 3D Event Studio…</p>
       </div>
     );
   }
@@ -1320,7 +1391,7 @@ export default function Wedding3DStudio() {
           <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#493c28] bg-[#1f1912] text-[#d6b25e]">
             <Building2 className="h-6 w-6" />
           </div>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#f8f1e4]">3D Wedding Studio is for clients &amp; admins</h1>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#f8f1e4]">3D Event Studio is for clients &amp; admins</h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[#a99c88]">
             Vendor and venue accounts manage onboarding, availability, enquiries and bookings in the
             Eventalogy Partner app. The web 2D/3D studios are for clients, hosts and admins.
@@ -1371,12 +1442,12 @@ export default function Wedding3DStudio() {
             </span>
             <div className="leading-tight">
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#b7a583]">EVENTALOGY</p>
-              <p className="text-[12px] font-bold text-[#f8f1e4] sm:text-[13px]">3D Wedding Studio</p>
+              <p className="text-[12px] font-bold text-[#f8f1e4] sm:text-[13px]">3D Event Studio</p>
             </div>
           </div>
           {plan && (
-            <span className="ml-2 hidden max-w-[220px] truncate rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1 text-[11px] font-semibold text-[#b8a98f] xl:inline-block" title={plan.eventTitle || "Wedding plan"}>
-              {plan.eventTitle || "Wedding plan"}
+            <span className="ml-2 hidden max-w-[220px] truncate rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1 text-[11px] font-semibold text-[#b8a98f] xl:inline-block" title={plan.eventTitle || "Event plan"}>
+              {plan.eventTitle || "Event plan"}
             </span>
           )}
         </div>
@@ -1934,7 +2005,7 @@ export default function Wedding3DStudio() {
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0c0a08]/72 backdrop-blur-[2px]">
               <div className="flex items-center gap-3 rounded-2xl border border-[#3a3024] bg-[#15110d] px-5 py-4 text-sm font-semibold text-[#e9dcc4] shadow-2xl">
                 <Loader2 className="h-5 w-5 animate-spin text-[#d6b25e]" />
-                {switchingPlan ? "Opening plan…" : "Loading your wedding plans…"}
+                {switchingPlan ? "Opening plan…" : "Loading your event plans…"}
               </div>
             </div>
           )}
@@ -1974,23 +2045,54 @@ export default function Wedding3DStudio() {
                   <Sparkles className="h-6 w-6 text-[#e4bf72]" />
                 </div>
                 <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#fbf5e8] sm:text-3xl">
-                  Design your wedding in 3D
+                  Design your event in 3D
                 </h1>
                 <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#ac9f8b]">
-                  Pick a venue to generate a safe seating layout with a grand mandap, then drag pieces
-                  around in 3D or ask the assistant for changes. Everything saves to your Eventalogy plans.
+                  Choose a wedding, corporate summit or birthday layout, then drag pieces around in 3D or ask the AI assistant for changes. Everything saves to your Eventalogy plans.
                 </p>
+
+                {!creatingPlan && (
+                  <div className="mt-5 flex flex-wrap justify-center gap-1.5">
+                    {EVENT_TYPE_OPTIONS.map((option) => {
+                      const typeActive = welcomeEventType === option.id;
+                      const TypeIcon =
+                        option.id === "wedding" ? Trees : option.id === "corporate_conference" ? Briefcase : Cake;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          title={option.hint}
+                          onClick={() => setWelcomeEventType(option.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                            typeActive
+                              ? "bg-[#d6b25e] text-[#1a1308]"
+                              : "border border-[#3a3024] bg-[#1a1510] text-[#cfc0a7] hover:border-[#c9a24f]"
+                          }`}
+                        >
+                          <TypeIcon className="h-3.5 w-3.5" /> {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {creatingPlan ? (
                   <div className="mt-7 flex flex-col items-center gap-2.5 rounded-2xl border border-[#3a3024] bg-[#19140f] px-5 py-7">
                     <Loader2 className="h-6 w-6 animate-spin text-[#d6b25e]" />
-                    <p className="text-sm font-semibold text-[#f0e2ca]">Building your 3D wedding venue…</p>
-                    <p className="text-xs text-[#9a8c77]">Placing the stage, mandap, tables and exits safely.</p>
+                    <p className="text-sm font-semibold text-[#f0e2ca]">Building your 3D venue?</p>
+                    <p className="text-xs text-[#9a8c77]">Placing the stage, furniture and exits safely.</p>
                   </div>
                 ) : (
                   <div className="mt-6 grid gap-2.5 text-left sm:grid-cols-3">
-                    {WEDDING_PRESETS.map((preset) => {
-                      const Icon = preset.id === "garden" ? Trees : Building2;
+                    {EVENT_PRESETS.filter((p) => p.eventType === welcomeEventType).map((preset) => {
+                      const Icon =
+                        preset.id === "garden" || preset.id === "birthday_garden"
+                          ? Trees
+                          : preset.eventType === "corporate_conference"
+                            ? Briefcase
+                            : preset.eventType === "birthday"
+                              ? Cake
+                              : Building2;
                       return (
                         <button
                           key={preset.id}
@@ -1999,7 +2101,7 @@ export default function Wedding3DStudio() {
                           className="group rounded-2xl border border-[#342b20] bg-[#1a1510] p-4 text-left transition hover:border-[#d6b25e] hover:bg-[#221b13]"
                         >
                           <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#2a2116] text-[#e2bf76] transition group-hover:bg-[#d6b25e] group-hover:text-[#1a1308]">
-                            <Icon className="h-4.5 w-4.5" />
+                            <Icon className="h-4 w-4" />
                           </span>
                           <span className="mt-3 block text-sm font-bold text-[#f7f0e2]">{preset.name}</span>
                           <span className="mt-1 block text-[11px] leading-snug text-[#a6967f]">{preset.blurb}</span>
@@ -2028,7 +2130,7 @@ export default function Wedding3DStudio() {
                       }}
                       className="rounded-xl border border-[#4a3c2b] px-4 py-2.5 text-xs font-semibold text-[#e5d7c0] transition hover:border-[#c9a24f]"
                     >
-                      Customise venue size, guests &amp; layout
+                      Customise event type, venue size &amp; guests
                     </button>
                     <p className="text-[10px] leading-snug text-[#7f7260]">
                       Preliminary planning visual only — verify dimensions, exits, rigging and safety on site.

@@ -19,6 +19,8 @@ export interface AssistantResult {
   label?: string;
   walkOn?: boolean;
   overlay?: "zones" | "flow" | "sound" | "all-off";
+  /** True when the local parser did not understand the request; the UI should ask the backend AI assistant. */
+  fallback?: boolean;
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -199,7 +201,7 @@ function summarizePlan(plan: DesignPlan): string {
     ? "Validation passed"
     : `Validation needs attention: ${stats.errors} error${stats.errors === 1 ? "" : "s"}, ${stats.warnings} warning${stats.warnings === 1 ? "" : "s"}`;
   const firstIssue = plan.validation?.issues?.[0];
-  return `"${plan.eventTitle || "Wedding plan"}" (v${plan.version}, rev ${plan.revision}) has ${stats.objects} objects, ${stats.tables} tables and ${stats.seats} seats planned for ${stats.guests} guests. ${validation}.${firstIssue && !plan.validation.passed ? ` Top issue: ${firstIssue.message}` : ""}`;
+  return `"${plan.eventTitle || "Event plan"}" (v${plan.version}, rev ${plan.revision}) has ${stats.objects} objects, ${stats.tables} tables and ${stats.seats} seats planned for ${stats.guests} guests. ${validation}.${firstIssue && !plan.validation.passed ? ` Top issue: ${firstIssue.message}` : ""}`;
 }
 
 function nextNumberedLabel(item: LibraryItem, plan: DesignPlan, offset: number): string {
@@ -214,6 +216,7 @@ function handleAdd(text: string, plan: DesignPlan, library: LibraryItem[]): Assi
     return {
       kind: "error",
       reply: "I couldn't match that to a component. Try \"add 2 round tables near the stage\", \"add a bar counter on the left side\", or \"add a floral arch near the entrance\".",
+      fallback: true,
     };
   }
   const { count, explicit } = parseCount(text);
@@ -258,7 +261,7 @@ function handleAdd(text: string, plan: DesignPlan, library: LibraryItem[]): Assi
 function handleRemove(text: string, plan: DesignPlan, selectedId: string | null): AssistantResult {
   const target = findTargetObject(text, plan, selectedId);
   if (!target) {
-    return { kind: "error", reply: "I couldn't find that item in this plan. Try \"remove Round table 2\" or select it in 3D and say \"remove selected\"." };
+    return { kind: "error", reply: "I couldn't find that item in this plan. Try \"remove Round table 2\" or select it in 3D and say \"remove selected\".", fallback: true };
   }
   const obj = target.object;
   if (obj.locked) {
@@ -291,7 +294,7 @@ function handleRotate(text: string, plan: DesignPlan, selectedId: string | null)
   const counter = /\b(anticlockwise|counterclockwise|anti clockwise|counter clockwise|left)\b/i.test(residual);
   const target = findTargetObject(targetText, plan, selectedId);
   if (!target) {
-    return { kind: "error", reply: "I couldn't find which item to rotate. Try \"rotate Round table 2 by 90 degrees\" or select an item and say \"rotate selected 45\"." };
+    return { kind: "error", reply: "I couldn't find which item to rotate. Try \"rotate Round table 2 by 90 degrees\" or select an item and say \"rotate selected 45\".", fallback: true };
   }
   const obj = target.object;
   const delta = counter ? -angle : angle;
@@ -344,7 +347,7 @@ function handleMove(text: string, plan: DesignPlan, selectedId: string | null): 
   const residual = text.replace(/^.*?\b(?:move|shift|slide|drag)\b/i, " ");
   const target = findTargetObject(residual, plan, selectedId);
   if (!target) {
-    return { kind: "error", reply: "I couldn't find which item to move. Try \"move Round table 2 one metre left\" or select an item and say \"move it near the entrance\"." };
+    return { kind: "error", reply: "I couldn't find which item to move. Try \"move Round table 2 one metre left\" or select an item and say \"move it near the entrance\".", fallback: true };
   }
   const obj = target.object;
   if (obj.locked) {
@@ -612,5 +615,6 @@ export function interpretChatCommand(
   return {
     kind: "info",
     reply: "I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. For example: \"add 2 round tables near the entrance\" or \"review my plan\".",
+    fallback: true,
   };
 }

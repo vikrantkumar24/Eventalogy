@@ -6,7 +6,7 @@ import Footer from "@/components/Footer";
 import ConciergeBar from "@/components/ConciergeBar";
 
 /**
- * Hides the marketing site chrome inside the full-screen 3D Wedding Studio.
+ * Hides the marketing site chrome inside the full-screen 3D Event Studio.
  */
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "";

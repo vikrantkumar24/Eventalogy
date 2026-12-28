@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Wedding3DStudio from "@/components/wedding3d/Wedding3DStudio";
 
 export const metadata: Metadata = {
-  title: "3D Wedding Studio",
+  title: "3D Event Studio",
   description:
-    "Plan a wedding venue in realistic 3D with drag-and-drop pieces, live collision and safe-spacing checks, and a planning assistant that edits the plan as you chat.",
+    "Plan weddings, corporate events and birthdays in realistic 3D: walkthrough, drag-and-drop pieces, speaker coverage, guest flow, 2D drawings and an AI assistant that edits the plan as you chat.",
   alternates: { canonical: "/studio/3d" },
   robots: { index: false, follow: false },
 };

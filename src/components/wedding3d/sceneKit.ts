@@ -26,7 +26,7 @@ function makeTexture(width: number, height: number, draw: (ctx: CanvasRenderingC
   return tex;
 }
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
   return () => {
@@ -343,6 +343,66 @@ export function welcomeSignTexture(): THREE.CanvasTexture {
   );
 }
 
+export function eventScreenTexture(kind: "corporate" | "birthday"): THREE.CanvasTexture {
+  return cachedTexture(`event-screen-${kind}`, () =>
+    makeTexture(1024, 640, (ctx, w, h) => {
+      if (kind === "corporate") {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#0b1730");
+        g.addColorStop(0.55, "#132c55");
+        g.addColorStop(1, "#0d3f58");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(230,188,100,0.35)";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 14; i++) {
+          ctx.beginPath();
+          ctx.moveTo(0, 80 + i * 42);
+          ctx.lineTo(w, 40 + i * 42);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#e9c675";
+        ctx.fillRect(w * 0.08, h * 0.28, 8, h * 0.38);
+        ctx.fillStyle = "rgba(240,234,220,0.96)";
+        ctx.font = "700 78px Georgia, serif";
+        ctx.textAlign = "left";
+        ctx.fillText("WELCOME", w * 0.13, h * 0.48);
+        ctx.fillStyle = "rgba(233,198,117,0.92)";
+        ctx.font = "600 28px Arial, sans-serif";
+        ctx.fillText("ANNUAL SUMMIT & CONFERENCE", w * 0.135, h * 0.59);
+        ctx.fillStyle = "rgba(220,228,240,0.65)";
+        ctx.font = "400 20px Arial, sans-serif";
+        ctx.fillText("Connect · Learn · Celebrate", w * 0.135, h * 0.69);
+      } else {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, "#3a154a");
+        g.addColorStop(0.5, "#7a2a58");
+        g.addColorStop(1, "#d2683e");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        const rnd = seeded(171);
+        const colors = ["#ffd166", "#ff8fab", "#7bdff2", "#c9b6ff", "#fff0d4", "#ffb26b"];
+        for (let i = 0; i < 26; i++) {
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.globalAlpha = 0.55;
+          ctx.beginPath();
+          ctx.arc(rnd() * w, rnd() * h, 24 + rnd() * 50, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff4dc";
+        ctx.font = "700 92px Georgia, serif";
+        ctx.fillText("HAPPY", w / 2, h * 0.4);
+        ctx.fillText("BIRTHDAY!", w / 2, h * 0.56);
+        ctx.fillStyle = "rgba(255,220,150,0.95)";
+        ctx.font = "600 28px Arial, sans-serif";
+        ctx.fillText("LET'S CELEBRATE TOGETHER", w / 2, h * 0.7);
+      }
+    })
+  );
+}
+
 export function exitSignTexture(): THREE.CanvasTexture {
   return cachedTexture("exit-sign", () =>
     makeTexture(256, 96, (ctx, w, h) => {
@@ -466,6 +526,8 @@ export interface SceneMaterials {
   blushFabric: THREE.MeshStandardMaterial;
   roseFabric: THREE.MeshStandardMaterial;
   maroonFabric: THREE.MeshStandardMaterial;
+  haldiYellow: THREE.MeshStandardMaterial;
+  haldiOrange: THREE.MeshStandardMaterial;
   foliage: THREE.MeshStandardMaterial;
   foliageLight: THREE.MeshStandardMaterial;
   wood: THREE.MeshStandardMaterial;
@@ -517,6 +579,8 @@ export function getMaterials(): SceneMaterials {
     blushFabric,
     roseFabric: std({ color: 0xc86a7c, roughness: 0.9, map: fabricTexture(0xcb7284) }),
     maroonFabric: std({ color: 0x6e2437, roughness: 0.9, map: fabricTexture(0x752b3e) }),
+    haldiYellow: std({ color: 0xf4c63d, roughness: 0.92, map: fabricTexture(0xf4c63d) }),
+    haldiOrange: std({ color: 0xee8a28, roughness: 0.92, map: fabricTexture(0xee8a28) }),
     foliage: std({ color: 0x3f6b45, roughness: 0.92 }),
     foliageLight: std({ color: 0x6d9b5f, roughness: 0.9 }),
     wood: std({ map: woodTexture(3, 2), color: 0xffffff, roughness: 0.52, metalness: 0.05 }),

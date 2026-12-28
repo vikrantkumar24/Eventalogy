@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Loader2, Sparkles, Trees, X } from "lucide-react";
-import { LAYOUT_OPTIONS, WEDDING_PRESETS } from "./presets";
+import { Briefcase, Building2, Cake, Loader2, Sparkles, Trees, X } from "lucide-react";
+import {
+  EVENT_PRESETS,
+  EVENT_TYPE_OPTIONS,
+  LAYOUT_OPTIONS,
+  type EventTypeId,
+} from "./presets";
 import type { CreatePlanInput } from "./types";
 
 interface NewPlanModalProps {
@@ -45,11 +50,30 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
     setLocalError(null);
   };
 
+  const activeType: EventTypeId =
+    form.eventType === "corporate_conference" || form.eventType === "birthday"
+      ? form.eventType
+      : "wedding";
+  const presetsForType = EVENT_PRESETS.filter((p) => p.eventType === activeType);
+
   const applyPreset = (id: string) => {
-    const preset = WEDDING_PRESETS.find((p) => p.id === id);
+    const preset = EVENT_PRESETS.find((p) => p.id === id);
     if (!preset) return;
     setForm({ ...preset.input });
     setPresetId(id);
+    setLocalError(null);
+  };
+
+  const selectEventType = (type: EventTypeId) => {
+    if (type === activeType) return;
+    const firstPreset = EVENT_PRESETS.find((p) => p.eventType === type);
+    if (firstPreset) {
+      setForm({ ...firstPreset.input });
+      setPresetId(firstPreset.id);
+    } else {
+      setForm((prev) => ({ ...prev, eventType: type }));
+      setPresetId("");
+    }
     setLocalError(null);
   };
 
@@ -103,21 +127,52 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
         )}
         <div className="pr-8">
           <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#d6b25e]">
-            <Sparkles className="h-3.5 w-3.5" /> New wedding plan
+            <Sparkles className="h-3.5 w-3.5" /> New event plan
           </p>
           <h2 id="new-plan-title" className="mt-2 font-display text-2xl font-extrabold tracking-tight text-[#fbf5e8]">
-            Choose a venue to start in 3D
+            Choose a starting point
           </h2>
           <p className="mt-1.5 text-sm text-[#a99c88]">
-            We generate a safe, deterministic seating layout first. Then drag pieces around, edit in 3D,
-            or ask the assistant for changes.
+            Weddings, corporate summits and birthdays: we generate a safe layout first. Then drag pieces
+            around, edit in 3D, or ask the AI assistant for changes.
           </p>
         </div>
 
-        <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
-          {WEDDING_PRESETS.map((preset) => {
+        <div className="mt-5 flex flex-wrap gap-1.5">
+          {EVENT_TYPE_OPTIONS.map((option) => {
+            const active = activeType === option.id;
+            const TypeIcon =
+              option.id === "wedding" ? Trees : option.id === "corporate_conference" ? Briefcase : Cake;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => selectEventType(option.id)}
+                disabled={busy}
+                title={option.hint}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? "bg-[#d6b25e] text-[#1a1308]"
+                    : "border border-[#3a3024] bg-[#1a1510] text-[#cfc0a7] hover:border-[#c9a24f]"
+                }`}
+              >
+                <TypeIcon className="h-3.5 w-3.5" /> {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+          {presetsForType.map((preset) => {
             const active = presetId === preset.id;
-            const Icon = preset.id === "garden" ? Trees : Building2;
+            const Icon =
+              preset.id === "garden" || preset.id === "birthday_garden"
+                ? Trees
+                : preset.eventType === "corporate_conference"
+                  ? Briefcase
+                  : preset.eventType === "birthday"
+                    ? Cake
+                    : Building2;
             return (
               <button
                 key={preset.id}
@@ -234,7 +289,11 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
 
           <div className="flex flex-col-reverse gap-2.5 border-t border-[#2d261d] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[11px] leading-snug text-[#8e816e]">
-              Exits, aisles and safe spacing are generated automatically, then checked on every edit.
+              {activeType === "wedding"
+                ? "Wedding stage uses a mandap. Exits, aisles and safe spacing are generated automatically and checked on every edit."
+                : activeType === "corporate_conference"
+                  ? "Corporate layouts use an LED stage with truss lighting. Exits, aisles and safe spacing are checked on every edit."
+                  : "Birthday layouts use a balloon stage with a cake pedestal. Exits, aisles and safe spacing are checked on every edit."}
             </p>
             <div className="flex items-center justify-end gap-2">
               {canClose && (
@@ -253,7 +312,7 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-5 py-2.5 text-sm font-bold text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                {busy ? "Building 3D venue…" : "Create 3D wedding plan"}
+                {busy ? "Building 3D venue…" : "Create 3D event plan"}
               </button>
             </div>
           </div>

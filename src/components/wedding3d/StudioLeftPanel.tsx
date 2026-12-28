@@ -91,8 +91,8 @@ export default function StudioLeftPanel({
         </div>
         {plan ? (
           <>
-            <p className="mt-2 truncate text-sm font-bold text-[#f8f1e4]" title={plan.eventTitle || "Wedding plan"}>
-              {plan.eventTitle || "Wedding plan"}
+            <p className="mt-2 truncate text-sm font-bold text-[#f8f1e4]" title={plan.eventTitle || "Event plan"}>
+              {plan.eventTitle || "Event plan"}
             </p>
             <p className="mt-0.5 text-[11px] text-[#9f917c]">
               {plan.room.openSky ? "Open sky" : "Indoor"} · {plan.room.widthM}m × {plan.room.lengthM}m ·{" "}

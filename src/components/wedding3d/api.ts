@@ -116,3 +116,30 @@ export async function getPlanDetails(token: string, designId: string): Promise<a
 export async function getAiReview(token: string, designId: string): Promise<any> {
   return studioRequest<any>(token, `/${encodeURIComponent(designId)}/ai-review`, { method: "POST" });
 }
+
+export interface AssistantApiResult {
+  success: boolean;
+  mode: "llm" | "unavailable";
+  reply: string;
+  design?: DesignPlan | null;
+  appliedOperations?: number;
+  skippedOperations?: string[];
+  reason?: string;
+}
+
+export async function assistantDesignEdit(
+  token: string,
+  designId: string,
+  message: string,
+  history: Array<{ role: "user" | "assistant"; content: string }> = [],
+  selectedObjectId?: string
+): Promise<AssistantApiResult> {
+  return studioRequest<AssistantApiResult>(token, `/${encodeURIComponent(designId)}/assistant`, {
+    method: "POST",
+    body: JSON.stringify({
+      message,
+      history,
+      ...(selectedObjectId ? { selectedObjectId } : {}),
+    }),
+  });
+}

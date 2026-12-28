@@ -41,14 +41,37 @@ interface StudioRightPanelProps {
   onFocusSelected: () => void;
 }
 
-const CHAT_SUGGESTIONS = [
-  "Add 2 round tables near the entrance",
-  "Add a bar counter on the left side",
-  "Add a floral arch near the stage",
-  "Add a dance floor in the centre",
-  "Make lighting warmer",
-  "Review my plan",
-];
+function chatSuggestionsFor(plan: DesignPlan | null): string[] {
+  const type = plan?.eventType || "wedding";
+  if (type === "corporate_conference") {
+    return [
+      "Add a podium near the stage",
+      "Decorate the stage with a LED wall and truss lights",
+      "Add a lounge sofa on the left side",
+      "Set up sound and show the sound map",
+      "Open 2D drawings",
+      "Review my plan",
+    ];
+  }
+  if (type === "birthday") {
+    return [
+      "Decorate the stage with a balloon arch",
+      "Add a cake table near the stage",
+      "Add a DJ booth near the stage",
+      "Show guest flow",
+      "Open 2D drawings",
+      "Review my plan",
+    ];
+  }
+  return [
+    "Add a mehendi swing on the left side",
+    "Add a haldi backdrop near the stage",
+    "Add 2 round tables near the entrance",
+    "Set up sound and show the sound map",
+    "Open 2D drawings",
+    "Review my plan",
+  ];
+}
 
 function InspectorField({
   label,
@@ -194,8 +217,9 @@ export default function StudioRightPanel({
                   <Bot className="h-4 w-4 text-[#d6b25e]" /> 3D planning assistant
                 </p>
                 <p className="mt-1.5">
-                  Tell me what to add, move or remove. I check collisions, aisles, exits and safe spacing,
-                  then save each change to this plan. For example: “add 2 round tables near the stage”.
+                  Tell me what to add, move or remove in your own words. Quick commands run instantly and
+                  free-form requests go to the AI assistant, which checks collisions, aisles, exits and
+                  safe spacing before saving. For example: “add a mehendi swing near the stage”.
                 </p>
               </div>
             )}
@@ -228,7 +252,7 @@ export default function StudioRightPanel({
 
           <div className="shrink-0 border-t border-[#2a231a] p-3">
             <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {CHAT_SUGGESTIONS.map((suggestion) => (
+              {chatSuggestionsFor(plan).map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"

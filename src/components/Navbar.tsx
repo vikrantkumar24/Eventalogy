@@ -20,7 +20,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Shortlist", href: "/shortlist", desc: "Venues, vendors and packages saved in this browser" },
       { label: "Cost Estimate", href: "/cost-estimator", desc: "How event budgets are built" },
       { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
-      { label: "3D Wedding Studio", href: "/studio/3d", desc: "Walk through and edit a wedding venue in 3D" },
+      { label: "3D Event Studio", href: "/studio/3d", desc: "Walk through and edit weddings, corporate events and birthdays in 3D" },
       { label: "Pricing", href: "/pricing", desc: "Packages listed by venues and partners" },
     ],
   },

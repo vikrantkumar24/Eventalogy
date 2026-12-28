@@ -57,7 +57,7 @@ export default function DrawingsModal({
               <FileImage className="h-3.5 w-3.5" /> 2D Drawings · from this 3D layout
             </p>
             <h2 id="drawings-title" className="mt-1 truncate font-display text-lg font-extrabold tracking-tight text-[#fbf5e8] sm:text-xl">
-              {plan.eventTitle || "Wedding plan"} — multi-angle drawings
+              {plan.eventTitle || "Event plan"} — multi-angle drawings
             </h2>
             <p className="mt-0.5 text-[11px] text-[#9c8e79]">
               {activeTab.label}: {activeTab.hint}. Generated live from the saved plan geometry.
