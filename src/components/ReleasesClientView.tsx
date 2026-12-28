@@ -161,12 +161,13 @@ export default function ReleasesClientView({
             </a>
 
             <a
-              href="https://github.com/DeepannkarGupta0/Eventalogy/releases/latest/download/eventology-release.apk"
-              download="eventology-release.apk"
+              href={GITHUB_RELEASE_PAGE}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>Download Partner Android app</span>
+              <span>Partner Android beta (GitHub)</span>
             </a>
 
             <Link
