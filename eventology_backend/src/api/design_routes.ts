@@ -31,6 +31,7 @@ import {
 } from "../services/design/design_exporters";
 import { getPlanDetails } from "../services/design/design_planning_extras";
 import { generateAiDesignReview } from "../services/design/design_ai_review_service";
+import { runDesignAssistant } from "../services/design/design_chat_service";
 import {
   buildDesignLogisticsDraft,
   syncDesignTechnicalReviews,
@@ -382,6 +383,22 @@ designRouter.post("/:id/ai-review", aiLimiter, async (req: Request, res: Respons
     res.json({ review });
   } catch (err) {
     sendError(res, err, "Could not generate AI design review.");
+  }
+});
+
+designRouter.post("/:id/assistant", aiLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await runDesignAssistant({
+      designId: String(req.params.id),
+      user: (req as any).user,
+      message: typeof req.body?.message === "string" ? req.body.message : "",
+      selectedObjectId:
+        typeof req.body?.selectedObjectId === "string" ? req.body.selectedObjectId : undefined,
+      history: Array.isArray(req.body?.history) ? req.body.history : [],
+    });
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, "Could not run the AI design assistant.");
   }
 });
 
