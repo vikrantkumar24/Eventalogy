@@ -1,7 +1,7 @@
 # 3D Event Studio — Phase 4 Plan (draft)
 
 Date: 28 Dec 2026
-Status: **Milestones 1-4 (Concert + Campus; Venue photos + Android in-app browser; Style + Budget; Realism + Sound) implemented and live 29 Dec 2026; Milestone 5 planned**
+Status: **Milestones 1-5 (Concert + Campus; Venue photos + Android in-app browser; Style + Budget; Realism + Sound; Exports) implemented and live 29 Dec 2026 ? Phase 4 complete**
 Scope: Web-only `/studio/3d` plus supporting backend design APIs. No Android APK/AAB builds.
 
 ## 1. Goal
@@ -224,7 +224,7 @@ Recommended: build in 5 independently deployable milestones.
 4. **Milestone 4 - Realism + Sound (DONE - live 29 Dec 2026)**
    - Materials/textures/lighting polish + concert beams.
    - Event-aware procedural sound preview.
-5. **Milestone 5 — Exports**
+5. **Milestone 5 - Exports (DONE - live 29 Dec 2026)**
    - Backend PNG/PDF/DXF/GLB/JSON buttons + 3D screenshot.
    - Optional styled GLB.
 
