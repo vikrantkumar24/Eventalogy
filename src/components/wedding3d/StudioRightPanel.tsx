@@ -192,7 +192,7 @@ function BudgetTab({ plan }: { plan: DesignPlan | null }) {
       <div className="rounded-2xl border border-[#3a3024] bg-[#19140f] p-3.5">
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a8b74]">Preliminary budget</p>
         <p className="mt-1.5 font-display text-2xl font-extrabold tracking-tight text-[#fbf3e3]">
-          {formatInrFromPaise(summary.pricedTotalPaise)}
+          {summary.pricedCount > 0 ? formatInrFromPaise(summary.pricedTotalPaise) : "No priced items yet"}
         </p>
         <p className="mt-0.5 text-[11px] text-[#a99b85]">
           {summary.pricedCount} priced catalog line{summary.pricedCount === 1 ? "" : "s"} ·{" "}
