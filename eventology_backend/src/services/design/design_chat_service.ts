@@ -10,7 +10,14 @@
 
 import { getLLMProvider } from "../../llm/provider";
 import { DesignService, StoredDesign } from "./design_service";
-import { DesignInputError, DesignObject, DesignPlan, DesignRevisionOperation } from "./design_types";
+import {
+  DESIGN_PALETTES,
+  DesignInputError,
+  DesignObject,
+  DesignPaletteId,
+  DesignPlan,
+  DesignRevisionOperation,
+} from "./design_types";
 import { applyDesignRevision } from "./design_planner";
 
 export interface AssistantHistoryTurn {
@@ -122,7 +129,9 @@ function extractResponseText(response: any): string {
   return text;
 }
 
-function parseAssistantJson(text: string): { reply?: string; operations?: unknown[] } | null {
+function parseAssistantJson(
+  text: string
+): { reply?: string; operations?: unknown[]; style?: unknown } | null {
   const cleaned = String(text || "")
     .replace(/^```(?:json)?/i, "")
     .replace(/```$/i, "")
@@ -138,6 +147,7 @@ function parseAssistantJson(text: string): { reply?: string; operations?: unknow
         return {
           reply: typeof parsed.reply === "string" ? parsed.reply : undefined,
           operations: Array.isArray(parsed.operations) ? parsed.operations : [],
+          style: parsed.style,
         };
       }
     } catch {
@@ -154,6 +164,7 @@ function compactPlanForPrompt(plan: DesignPlan) {
     title: plan.eventTitle,
     eventType: plan.eventType,
     layoutMode: plan.layoutMode,
+    style: plan.style ?? { paletteId: "royal_gold", mood: "reception" },
     guests: plan.guestCount,
     seatedCapacity: plan.seatedCapacity,
     room: {
@@ -483,7 +494,9 @@ function buildSystemPrompt(): string {
     "Never claim bookings, payments, approvals, structural/fire certification, or prices. Geometry-only edits, no BOM changes.",
     "Coordinates are in metres: x is the object centre from the west/left wall (0..room width), y is the object centre from the north/stage wall (0..room length).",
     "Rotation is clockwise degrees; 0 faces south (toward the entrance). Keep exits, clearance zones and aisles clear, keep 0.12m safe spacing, respect locked objects.",
-    "Response format MUST be strict JSON only, no markdown fences and no prose outside the JSON object — even for questions: {\"reply\": string, \"operations\": [ ... ]}.",
+    "Response format MUST be strict JSON only, no markdown fences and no prose outside the JSON object ? even for questions: {\"reply\": string, \"operations\": [ ... ], \"style\"?: {\"paletteId\"?: string, \"mood\"?: \"day\"|\"reception\"|\"night\"}}.",
+    "Allowed style palettes (preview only; never changes geometry or BOM): " + DESIGN_PALETTES.join(", ") + ".",
+    "Use the optional style field only for visual palette/mood requests. Never invent prices; for budget questions tell the user to check the Budget tab, which uses the saved BOM and catalog prices.",
     "Allowed operations:",
     "1) {\"op\":\"add\",\"object\":{\"type\":\"<piece key>\",\"x\":number,\"y\":number,\"rotation\"?:number,\"label\"?:string}} — only these piece keys: " + catalogLines,
     "2) {\"op\":\"move\",\"objectId\":\"<existing id>\",\"x\":number,\"y\":number}",
@@ -590,9 +603,21 @@ export async function runDesignAssistant(input: DesignAssistantInput): Promise<D
     }
     const reply = String(parsed.reply || "").trim().slice(0, 1200) || "Done.";
     const rawOps = Array.isArray(parsed.operations) ? parsed.operations.slice(0, 12) : [];
+    const styleOps: DesignRevisionOperation[] = [];
+    let styleNote = "";
+    if (parsed.style && typeof parsed.style === "object") {
+      const rawStyle = parsed.style as { paletteId?: unknown; mood?: unknown };
+      const paletteId = rawStyle.paletteId !== undefined ? String(rawStyle.paletteId).trim() : plan.style?.paletteId ?? "royal_gold";
+      const mood = rawStyle.mood !== undefined ? String(rawStyle.mood).trim() : plan.style?.mood ?? "reception";
+      if (DESIGN_PALETTES.includes(paletteId as DesignPaletteId) && ["day", "reception", "night"].includes(mood)) {
+        styleOps.push({ op: "set_style", style: { paletteId, mood } });
+      } else {
+        styleNote = " (That palette was not recognised, so the style was not changed.)";
+      }
+    }
 
-    if (rawOps.length === 0) {
-      return { success: true, mode: "llm", reply, appliedOperations: 0, design: null };
+    if (rawOps.length === 0 && styleOps.length === 0) {
+      return { success: true, mode: "llm", reply: reply + styleNote, appliedOperations: 0, design: null };
     }
 
     const sanitized: SanitizedOp[] = [];
@@ -600,32 +625,33 @@ export async function runDesignAssistant(input: DesignAssistantInput): Promise<D
       sanitized.push(sanitizeRawOperation(raw, plan, selection));
     }
     const { operations, skipped, pendingNotes } = buildSafeOperationList(plan, sanitized, selection);
-    if (operations.length === 0) {
+    const allOps: DesignRevisionOperation[] = [...styleOps, ...operations];
+    if (allOps.length === 0) {
       const note = skipped.slice(0, 3).join(" ");
       return {
         success: true,
         mode: "llm",
-        reply: note ? `${reply}\n\nNo change was saved: ${note}` : reply,
+        reply: note ? `${reply}\n\nNo change was saved: ${note}` : reply + styleNote,
         appliedOperations: 0,
         skippedOperations: skipped.slice(0, 5),
         design: null,
       };
     }
 
-    const saved = await DesignService.reviseDesign(input.designId, input.user, operations, {
+    const saved = await DesignService.reviseDesign(input.designId, input.user, allOps, {
       expectedVersion: plan.version,
       label: `AI assistant: ${message.slice(0, 70)}`,
     });
     const notes: string[] = [...pendingNotes, ...skipped];
     const finalReply = notes.length > 0
       ? `${reply}\n\nServer safety check: ${notes.slice(0, 3).join(" ")}`
-      : reply;
+      : reply + styleNote;
     return {
       success: true,
       mode: "llm",
       reply: finalReply,
       design: saved.design,
-      appliedOperations: operations.length,
+      appliedOperations: allOps.length,
       skippedOperations: skipped.slice(0, 5),
     };
   } catch (err: any) {

@@ -11,9 +11,12 @@
 
 import {
   CanonicalEventType,
+  DESIGN_PALETTES,
   DESIGN_PLAN_DISCLAIMER,
   DesignAisle,
   DesignBomLine,
+  DesignMood,
+  DesignPaletteId,
   DesignExit,
   DesignExitInput,
   DesignInputError,
@@ -1166,6 +1169,7 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
     eventType,
     eventTypeLabel: EVENT_LABELS[eventType],
     layoutMode,
+    style: { paletteId: "royal_gold", mood: "reception" },
     guestCount,
     seatedCapacity,
     room: {
@@ -1384,28 +1388,53 @@ export function applyDesignRevision(
         source: linkedEquipment ? "catalog" : "user",
         metadata: Object.keys(meta).length ? meta : undefined,
       });
+    } else if (op.op === "set_style") {
+      const raw = (op.style ?? {}) as { paletteId?: unknown; mood?: unknown };
+      const paletteIdRaw =
+        raw.paletteId !== undefined ? String(raw.paletteId).trim() : next.style?.paletteId ?? "royal_gold";
+      if (!DESIGN_PALETTES.includes(paletteIdRaw as DesignPaletteId)) {
+        throw new DesignInputError(
+          `Unsupported style palette "${paletteIdRaw}". Allowed: ${DESIGN_PALETTES.join(", ")}.`,
+          "STYLE_PALETTE_INVALID"
+        );
+      }
+      const moodRaw =
+        raw.mood !== undefined ? String(raw.mood).trim() : next.style?.mood ?? "reception";
+      if (!["day", "reception", "night"].includes(moodRaw)) {
+        throw new DesignInputError(
+          `Unsupported style mood "${moodRaw}". Allowed: day, reception, night.`,
+          "STYLE_MOOD_INVALID"
+        );
+      }
+      next.style = {
+        paletteId: paletteIdRaw as DesignPaletteId,
+        mood: moodRaw as DesignMood,
+      };
     } else {
       throw new DesignInputError(`Unsupported revision op "${(op as any).op}".`);
     }
   }
 
+  const styleOnly = operations.every((op) => op.op === "set_style");
   next.version = plan.version + 1;
   next.revision = plan.revision + 1;
   next.updatedAt = new Date().toISOString();
-  next.requiresReview = true;
-  next.downstreamStale = true;
-  next.staleArtifacts = Array.from(
-    new Set([
-      ...(plan.staleArtifacts ?? []),
-      "bom",
-      "budget",
-      "stage_plot",
-      "run_of_show",
-      "safety_review",
-      "scene_3d",
-      "plan_image",
-    ])
-  );
+  if (!styleOnly) {
+    next.requiresReview = true;
+    next.downstreamStale = true;
+    next.staleArtifacts = Array.from(
+      new Set([
+        ...(plan.staleArtifacts ?? []),
+        "bom",
+        "budget",
+        "stage_plot",
+        "run_of_show",
+        "safety_review",
+        "scene_3d",
+        "plan_image",
+      ])
+    );
+  }
   next.seatedCapacity = calculateSeatedCapacity(next.objects);
   next.bom = recalculateBom(next.objects);
   next.validation = validateDesignPlan(next);

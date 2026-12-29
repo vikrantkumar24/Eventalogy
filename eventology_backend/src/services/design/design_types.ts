@@ -134,6 +134,24 @@ export interface DesignValidation {
   warningCount: number;
 }
 
+export const DESIGN_PALETTES = [
+  "royal_gold",
+  "pastel_blush",
+  "emerald_gold",
+  "midnight_modern",
+  "sunset_tropical",
+  "minimal_white",
+] as const;
+
+export type DesignPaletteId = (typeof DESIGN_PALETTES)[number];
+
+export type DesignMood = "day" | "reception" | "night";
+
+export interface DesignStyle {
+  paletteId: DesignPaletteId;
+  mood?: DesignMood;
+}
+
 export interface VenuePhotoRef {
   id: string;
   name: string;
@@ -153,6 +171,8 @@ export interface DesignPlan {
   eventType: CanonicalEventType;
   eventTypeLabel: string;
   layoutMode: string;
+  /** Preview-only visual style (palette/mood). Never changes geometry or BOM. */
+  style?: DesignStyle;
   guestCount: number;
   seatedCapacity: number;
   room: {
@@ -214,7 +234,11 @@ export type DesignRevisionOperation =
       };
     }
   | { op: "lock"; objectId: string; locked?: boolean }
-  | { op: "duplicate"; objectId: string; offsetX?: number; offsetY?: number };
+  | { op: "duplicate"; objectId: string; offsetX?: number; offsetY?: number }
+  | {
+      op: "set_style";
+      style: { paletteId?: string; mood?: string };
+    };
 
 export const DESIGN_PLAN_DISCLAIMER =
   "Preliminary AI-assisted space plan for discussion only. Not a construction, structural, fire-safety or occupancy-certified drawing. All dimensions, exits, clearances and safety layouts must be verified on site by qualified professionals and local authorities before implementation.";

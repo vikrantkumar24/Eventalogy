@@ -369,6 +369,25 @@ describe("Deterministic 2D plan generation", () => {
     expect(campus.objects.some((o) => o.type === "chair_row")).toBe(true);
   });
 
+  it("supports preview style palette revisions without changing geometry or BOM", () => {
+    const base = generateDesignPlan({ eventType: "wedding", guestCount: 80, room: { lengthM: 18, widthM: 14 } });
+    expect(base.style).toEqual({ paletteId: "royal_gold", mood: "reception" });
+    const next = applyDesignRevision(base, [
+      { op: "set_style", style: { paletteId: "emerald_gold", mood: "night" } },
+    ]);
+    expect(next.style).toEqual({ paletteId: "emerald_gold", mood: "night" });
+    expect(next.objects).toEqual(base.objects);
+    expect(next.bom).toEqual(base.bom);
+    expect(next.version).toBe(base.version + 1);
+    expect(next.downstreamStale).toBe(base.downstreamStale);
+    expect(() =>
+      applyDesignRevision(base, [{ op: "set_style", style: { paletteId: "neon_party" } }])
+    ).toThrow(/Unsupported style palette/);
+    expect(() =>
+      applyDesignRevision(base, [{ op: "set_style", style: { paletteId: "royal_gold", mood: "midnight" } }])
+    ).toThrow(/Unsupported style mood/);
+  });
+
   it("reports an honest capacity shortfall instead of claiming an impossible layout works", () => {
     const plan = generateDesignPlan({
       eventType: "birthday",
