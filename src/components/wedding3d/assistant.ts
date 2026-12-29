@@ -1,4 +1,6 @@
 import { libraryItemToAddObject } from "./library";
+import { matchPaletteInText, getPalette, type DesignPaletteId } from "./palettes";
+import { budgetSummaryReply, unpricedItemsReply } from "./budget";
 import type { DesignObject, DesignPlan, LibraryItem, RevisionOp, ThemeId } from "./types";
 import {
   findFreeSpots,
@@ -12,9 +14,20 @@ import {
 
 export interface AssistantResult {
   reply: string;
-  kind: "ops" | "theme" | "review" | "info" | "error" | "walk" | "overlay" | "add_speakers" | "drawings";
+  kind:
+    | "ops"
+    | "theme"
+    | "style"
+    | "review"
+    | "info"
+    | "error"
+    | "walk"
+    | "overlay"
+    | "add_speakers"
+    | "drawings";
   ops?: RevisionOp[];
   theme?: ThemeId;
+  paletteId?: DesignPaletteId;
   reviewMode?: "details" | "ai";
   label?: string;
   walkOn?: boolean;
@@ -516,6 +529,34 @@ export function interpretChatCommand(
   }
   const lower = clean(text);
 
+  // Budget / BOM questions are answered strictly from the saved plan BOM.
+  if (/\b(budget|cost|costs|price|prices|pricing|quote|estimate|bom|bill of materials|how much)\b/.test(lower)) {
+    if (/\b(unpriced|missing price|need.*quote|which items|what items|not priced|without price)\b/.test(lower)) {
+      return { kind: "info", reply: unpricedItemsReply(plan) };
+    }
+    return { kind: "info", reply: budgetSummaryReply(plan) };
+  }
+
+  // Visual style palette commands (preview only; saved as a style revision).
+  if (/\b(what|which|current)\s+(style|palette|colou?r theme)\b/.test(lower) || /\bwhat style is (this|the plan)\b/.test(lower)) {
+    const palette = getPalette(plan.style?.paletteId);
+    return {
+      kind: "info",
+      reply: `This plan uses the ${palette.label} palette (visual preview only). You can switch it from the Style palette panel or say "make it emerald and gold".`,
+    };
+  }
+  const styleIntent = /\b(palette|style|theme|colou?r scheme|make it|use|switch to|apply|try)\b/.test(lower) || /\b(royal gold|pastel blush|emerald|midnight modern|sunset|tropical|minimal white)\b/.test(lower);
+  if (styleIntent && !/\b(add|move|rotate|remove|delete|lock|unlock|duplicate|review|walkthrough|overlay|sound map|guest flow|zones|drawings)\b/.test(lower)) {
+    const matched = matchPaletteInText(lower);
+    if (matched) {
+      return {
+        kind: "style",
+        paletteId: matched.id,
+        reply: `Switching the visual palette to ${matched.label}. This is a preview-only style change — it does not change the plan geometry, validation or BOM.`,
+      };
+    }
+  }
+
   if (/\b(ai review|ai audit|expert review)\b/.test(lower)) {
     return { kind: "review", reviewMode: "ai", reply: "Running an AI design review on the saved plan…" };
   }
@@ -538,7 +579,7 @@ export function interpretChatCommand(
   if (/\b(help|what can you do|commands|examples)\b/.test(lower)) {
     return {
       kind: "info",
-      reply: "I can edit the plan live. Try: \"add 2 round tables near the entrance\", \"add speaker pair\", \"add a bar counter on the left side\", \"move Round table 2 1m right\", \"rotate it 45\", \"remove Round table 5\", \"make lighting warmer\", \"show sound map\", \"show guest flow\", \"show zones\", \"start walkthrough\", or \"review my plan\".",
+      reply: "I can edit the plan live and answer budget questions. Try: \"add 2 round tables near the entrance\", \"move Round table 2 1m right\", \"make it emerald and gold\", \"what's the budget?\", \"which items are unpriced?\", \"add speaker pair\", \"start walkthrough\", or \"review my plan\".",
     };
   }
 
@@ -614,7 +655,7 @@ export function interpretChatCommand(
 
   return {
     kind: "info",
-    reply: "I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. For example: \"add 2 round tables near the entrance\" or \"review my plan\".",
+    reply: "I can add, move, rotate or remove pieces, switch the style palette, check the budget, change the lighting mood, or review the plan. For example: \"add 2 round tables near the entrance\", \"make it royal gold\" or \"what's the budget?\".",
     fallback: true,
   };
 }

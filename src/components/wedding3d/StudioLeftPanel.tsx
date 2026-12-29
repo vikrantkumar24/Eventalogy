@@ -7,6 +7,7 @@ import {
   GripVertical,
   Lightbulb,
   Package,
+  Palette,
   Plus,
   Search,
   Sparkles,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import type { DesignPlan, LibraryCategory, LibraryItem } from "./types";
 import { LIBRARY_CATEGORIES } from "./library";
+import { PALETTES, getPalette, type DesignPaletteId } from "./palettes";
 
 interface StudioLeftPanelProps {
   plan: DesignPlan | null;
@@ -28,6 +30,8 @@ interface StudioLeftPanelProps {
   onAddItem: (item: LibraryItem) => void;
   onDragStart: (event: React.DragEvent, item: LibraryItem) => void;
   onDragEnd: () => void;
+  paletteId: string;
+  onSelectPalette: (paletteId: DesignPaletteId) => void;
   saving: boolean;
 }
 
@@ -69,10 +73,13 @@ export default function StudioLeftPanel({
   onAddItem,
   onDragStart,
   onDragEnd,
+  paletteId,
+  onSelectPalette,
   saving,
 }: StudioLeftPanelProps) {
   const counts = new Map<string, number>();
   for (const item of library) counts.set(item.category, (counts.get(item.category) || 0) + 1);
+  const activePalette = getPalette(paletteId);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#120f0c]">
@@ -125,6 +132,53 @@ export default function StudioLeftPanel({
             </select>
           </div>
         )}
+      </div>
+
+      {/* Style palette (preview only) */}
+      <div className="border-b border-[#2a231a] px-3.5 pb-3 pt-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-[#9c8d77]">
+            <Palette className="h-3 w-3 text-[#d6b25e]" /> Style palette
+          </span>
+          <span className="truncate text-[10px] font-semibold text-[#c7b28e]" title={activePalette.label}>
+            {activePalette.label}
+          </span>
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Style palette">
+          {PALETTES.map((palette) => {
+            const active = activePalette.id === palette.id;
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                disabled={!plan || saving}
+                onClick={() => onSelectPalette(palette.id)}
+                title={`${palette.label} — ${palette.description} (preview only; does not change layout or BOM)`}
+                aria-label={`Use ${palette.label} palette`}
+                aria-pressed={active}
+                className={`flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  active
+                    ? "border-[#d6b25e] bg-[#2a2012] text-[#f6e7c4]"
+                    : "border-[#332a20] bg-[#19140f] text-[#a99b85] hover:border-[#6b5736] hover:text-[#e8dcc7]"
+                }`}
+              >
+                <span className="flex shrink-0 -space-x-1">
+                  {palette.swatch.map((hex, index) => (
+                    <span
+                      key={index}
+                      className="h-3 w-3 rounded-full border border-black/30"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </span>
+                <span className="min-w-0 truncate text-[9px] font-semibold leading-tight">{palette.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-[9.5px] leading-snug text-[#756957]">
+          Preview only. Saved with the plan; never changes geometry or BOM.
+        </p>
       </div>
 
       {/* Library header */}

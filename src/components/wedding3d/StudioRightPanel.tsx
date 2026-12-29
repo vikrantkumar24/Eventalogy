@@ -17,12 +17,14 @@ import {
   Sparkles,
   Trash2,
   Unlock,
+  Wallet,
 } from "lucide-react";
 import type { ChatMessage, DesignObject, DesignPlan } from "./types";
+import { computeBudgetSummary, formatInrFromPaise, formatQuantity } from "./budget";
 
 interface StudioRightPanelProps {
-  tab: "chat" | "properties";
-  onTabChange: (tab: "chat" | "properties") => void;
+  tab: "chat" | "properties" | "budget";
+  onTabChange: (tab: "chat" | "properties" | "budget") => void;
   plan: DesignPlan | null;
   selected: DesignObject | null;
   chatMessages: ChatMessage[];
@@ -51,6 +53,7 @@ function chatSuggestionsFor(plan: DesignPlan | null): string[] {
       "Add a food stall near the entrance",
       "Show guest flow",
       "Review my plan",
+      "What's the budget?",
     ];
   }
   if (type === "campus_event") {
@@ -61,6 +64,7 @@ function chatSuggestionsFor(plan: DesignPlan | null): string[] {
       "Add a food stall near the seating",
       "Open 2D drawings",
       "Review my plan",
+      "What's the budget?",
     ];
   }
   if (type === "corporate_conference") {
@@ -71,6 +75,7 @@ function chatSuggestionsFor(plan: DesignPlan | null): string[] {
       "Set up sound and show the sound map",
       "Open 2D drawings",
       "Review my plan",
+      "What's the budget?",
     ];
   }
   if (type === "birthday") {
@@ -81,6 +86,7 @@ function chatSuggestionsFor(plan: DesignPlan | null): string[] {
       "Show guest flow",
       "Open 2D drawings",
       "Review my plan",
+      "What's the budget?",
     ];
   }
   return [
@@ -90,6 +96,7 @@ function chatSuggestionsFor(plan: DesignPlan | null): string[] {
     "Set up sound and show the sound map",
     "Open 2D drawings",
     "Review my plan",
+      "What's the budget?",
   ];
 }
 
@@ -169,6 +176,88 @@ function InspectorField({
   );
 }
 
+function BudgetTab({ plan }: { plan: DesignPlan | null }) {
+  const summary = computeBudgetSummary(plan);
+  if (!plan) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+        <div className="rounded-2xl border border-dashed border-[#3a3024] bg-[#17120e] p-4 text-xs leading-relaxed text-[#a99b85]">
+          Open a plan to see its preliminary budget from the saved BOM and catalog prices.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+      <div className="rounded-2xl border border-[#3a3024] bg-[#19140f] p-3.5">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a8b74]">Preliminary budget</p>
+        <p className="mt-1.5 font-display text-2xl font-extrabold tracking-tight text-[#fbf3e3]">
+          {formatInrFromPaise(summary.pricedTotalPaise)}
+        </p>
+        <p className="mt-0.5 text-[11px] text-[#a99b85]">
+          {summary.pricedCount} priced catalog line{summary.pricedCount === 1 ? "" : "s"} ·{" "}
+          {summary.unpricedCount > 0 ? (
+            <span className="font-semibold text-[#f0c47a]">
+              {summary.unpricedCount} need{summary.unpricedCount === 1 ? "s" : ""} a confirmed quote
+            </span>
+          ) : (
+            <span className="font-semibold text-[#8fe3b3]">all lines priced</span>
+          )}
+        </p>
+      </div>
+
+      {summary.lines.length === 0 ? (
+        <div className="mt-3 rounded-2xl border border-dashed border-[#3a3024] bg-[#17120e] p-4 text-xs leading-relaxed text-[#a99b85]">
+          No BOM lines yet. Verified catalog equipment added to the plan appears here with its real catalog price.
+        </div>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {summary.lines.map((line) => (
+            <div key={line.key} className="rounded-xl border border-[#2e261d] bg-[#19140f] px-3 py-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#efe4d1]" title={line.label}>
+                    {line.label}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#8e806b]">
+                    {formatQuantity(line)}
+                    {line.isPriced && line.unitPricePaise !== null
+                      ? ` · ${formatInrFromPaise(line.unitPricePaise)} each`
+                      : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  {line.isPriced ? (
+                    <p className="text-xs font-bold text-[#f4dca4]">{formatInrFromPaise(line.lineTotalPaise)}</p>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#654d25] bg-[#261d11] px-2 py-0.5 text-[9.5px] font-bold text-[#f0c47a]">
+                      {line.pricingStatus === "missing_catalog_price" ? "Quote needed" : "Planning estimate"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 rounded-2xl border border-[#3a3024] bg-[#15110d] p-3 text-[10px] leading-relaxed text-[#8f816c]">
+        <p>
+          Preliminary BOM from this saved plan and verified catalog prices only. Not a quotation. Unpriced
+          lines are never counted as ₹0 — confirm them with the vendor or add a catalog price.
+        </p>
+        {summary.missingCatalogPriceCount > 0 && (
+          <p className="mt-1">
+            {summary.missingCatalogPriceCount} catalog line{summary.missingCatalogPriceCount === 1 ? "" : "s"}{" "}
+            missing a price and {summary.solverEstimateCount} solver planning estimate
+            {summary.solverEstimateCount === 1 ? "" : "s"}.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function StudioRightPanel({
   tab,
   onTabChange,
@@ -225,6 +314,17 @@ export default function StudioRightPanel({
         >
           <SlidersHorizontal className="h-3.5 w-3.5" /> Properties
           {selected && <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#d6b25e]" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => onTabChange("budget")}
+          className={`flex flex-1 items-center justify-center gap-1.5 px-2 py-3 text-xs font-bold transition ${
+            tab === "budget"
+              ? "border-b-2 border-[#d6b25e] text-[#f5ecdc]"
+              : "border-b-2 border-transparent text-[#8d7f6b] hover:text-[#d8cbb8]"
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5" /> Budget
         </button>
       </div>
 
@@ -311,10 +411,12 @@ export default function StudioRightPanel({
               </button>
             </div>
             <p className="mt-2 text-[10px] leading-snug text-[#6d6150]">
-              Changes save as plan revisions. Lighting moods change the 3D preview only.
+              Changes save as plan revisions. Lighting moods and style palettes change the 3D preview only.
             </p>
           </div>
         </>
+      ) : tab === "budget" ? (
+        <BudgetTab plan={plan} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
           {!selected ? (

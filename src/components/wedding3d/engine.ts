@@ -6,7 +6,8 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildObjectGroup, makeBuilderEnv } from "./objectBuilders";
-import { boxGeo, disposeUnownedGroup, getMaterials } from "./sceneKit";
+import { applyScenePalette, boxGeo, disposeUnownedGroup, getMaterials } from "./sceneKit";
+import { DEFAULT_PALETTE_ID, isPaletteId } from "./palettes";
 import {
   buildGuestFlowPaths,
   buildZoneRects,
@@ -121,6 +122,7 @@ export class Wedding3DEngine {
 
   private plan: DesignPlan | null = null;
   private theme: ThemeId;
+  private paletteId: string = DEFAULT_PALETTE_ID;
   private selectedId: string | null = null;
   private drag: DragState | null = null;
   private dropPreview: DropPreviewState | null = null;
@@ -188,6 +190,7 @@ export class Wedding3DEngine {
     this.container = container;
     this.callbacks = callbacks;
     this.theme = theme;
+    applyScenePalette(this.paletteId);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -551,6 +554,11 @@ export class Wedding3DEngine {
     const planChanged = previousId !== plan.designId;
     if (planChanged && this.walkMode) this.exitWalkthrough();
     this.plan = plan;
+    const nextPalette = isPaletteId(plan.style?.paletteId) ? plan.style!.paletteId : DEFAULT_PALETTE_ID;
+    if (nextPalette !== this.paletteId) {
+      this.paletteId = nextPalette;
+      applyScenePalette(nextPalette);
+    }
     this.rebuildVenue();
     const keepId = options.keepSelection !== undefined ? options.keepSelection : this.selectedId;
     this.rebuildObjects(keepId && plan.objects.some((o) => o.id === keepId) ? keepId : null);

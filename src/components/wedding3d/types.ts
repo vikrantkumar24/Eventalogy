@@ -98,6 +98,13 @@ export interface DesignRoom {
   venuePhotos?: VenuePhotoRef[];
 }
 
+import type { DesignPaletteId } from "./palettes";
+
+export interface DesignStyle {
+  paletteId: DesignPaletteId;
+  mood?: ThemeId;
+}
+
 export interface DesignPlan {
   designId?: string;
   schemaVersion: string;
@@ -107,6 +114,7 @@ export interface DesignPlan {
   eventType: string;
   eventTypeLabel: string;
   layoutMode: string;
+  style?: DesignStyle;
   guestCount: number;
   seatedCapacity: number;
   room: DesignRoom;
@@ -161,7 +169,11 @@ export type RevisionOp =
       };
     }
   | { op: "lock"; objectId: string; locked?: boolean }
-  | { op: "duplicate"; objectId: string; offsetX?: number; offsetY?: number };
+  | { op: "duplicate"; objectId: string; offsetX?: number; offsetY?: number }
+  | {
+      op: "set_style";
+      style: { paletteId?: DesignPaletteId; mood?: ThemeId };
+    };
 
 export interface CatalogEquipmentItem {
   equipmentId: string;

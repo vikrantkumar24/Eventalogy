@@ -83,6 +83,7 @@ import {
   searchLibrary,
 } from "./library";
 import { EVENT_PRESETS, EVENT_TYPE_OPTIONS, type EventTypeId } from "./presets";
+import { DEFAULT_PALETTE_ID, getPalette, type DesignPaletteId } from "./palettes";
 import { AmbientSoundPreview } from "./soundPreview";
 import type {
   ChatMessage,
@@ -319,7 +320,7 @@ export default function Wedding3DStudio() {
   const [librarySearch, setLibrarySearch] = useState("");
   const [libraryCategory, setLibraryCategory] = useState("all");
 
-  const [rightTab, setRightTab] = useState<"chat" | "properties">("chat");
+  const [rightTab, setRightTab] = useState<"chat" | "properties" | "budget">("chat");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
@@ -880,6 +881,21 @@ export default function Wedding3DStudio() {
     setDesigns((prev) => prev.map((d) => (d.designId === next.designId ? next : d)));
   }, []);
 
+  const selectPalette = useCallback(
+    (paletteId: DesignPaletteId) => {
+      const current = planRef.current;
+      if (!current?.designId) return;
+      const activePalette = current.style?.paletteId || DEFAULT_PALETTE_ID;
+      if (activePalette === paletteId) return;
+      const palette = getPalette(paletteId);
+      void applyRevision(
+        [{ op: "set_style", style: { paletteId, mood: themeRef.current } }],
+        `Style palette: ${palette.label}`
+      );
+    },
+    [applyRevision]
+  );
+
   /* ------------------------------------------------------------------ */
   /* Selection edit actions                                              */
   /* ------------------------------------------------------------------ */
@@ -1292,6 +1308,25 @@ export default function Wedding3DStudio() {
         } else if (result.kind === "theme" && result.theme) {
           setTheme(result.theme);
           appendChat("assistant", result.reply);
+        } else if (result.kind === "style" && result.paletteId) {
+          const palette = getPalette(result.paletteId);
+          const currentPalette = current.style?.paletteId || DEFAULT_PALETTE_ID;
+          if (currentPalette === result.paletteId) {
+            appendChat("assistant", `This plan already uses the ${palette.label} palette.`);
+          } else {
+            const saved = await applyRevision(
+              [{ op: "set_style", style: { paletteId: result.paletteId, mood: themeRef.current } }],
+              `Style palette: ${palette.label}`
+            );
+            if (saved.ok) {
+              appendChat("assistant", result.reply);
+            } else {
+              appendChat(
+                "assistant",
+                `I couldn't save that style change: ${saved.error || "unknown error"}. Nothing in the plan was changed.`
+              );
+            }
+          }
         } else if (result.kind === "review") {
           const token = await getIdTokenSafe(currentUser);
           if (result.reviewMode === "ai") {
@@ -1621,6 +1656,8 @@ export default function Wedding3DStudio() {
               }}
               onDragStart={handleLibraryDragStart}
               onDragEnd={handleLibraryDragEnd}
+              paletteId={plan?.style?.paletteId || DEFAULT_PALETTE_ID}
+              onSelectPalette={selectPalette}
               saving={saving || creatingPlan || switchingPlan}
             />
           </div>

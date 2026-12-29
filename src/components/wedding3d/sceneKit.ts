@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { getPalette } from "./palettes";
 import type { ThemeId } from "./types";
 
 /* ------------------------------------------------------------------ */
@@ -643,6 +644,18 @@ export function getMaterials(): SceneMaterials {
     lineGlowPink: new THREE.MeshBasicMaterial({ color: 0xff8fb1, transparent: true, opacity: 0.85 }),
   };
   return cachedMaterials;
+}
+
+/** Applies a curated preview palette to the shared scene materials. */
+export function applyScenePalette(paletteId?: string | null): void {
+  const m = getMaterials();
+  const colors = getPalette(paletteId).colors;
+  for (const key of Object.keys(colors) as Array<keyof typeof colors>) {
+    const material = (m as any)[key] as THREE.MeshStandardMaterial | undefined;
+    if (!material || !material.color) continue;
+    material.color.setHex(colors[key]);
+    material.needsUpdate = true;
+  }
 }
 
 function fabricTexture(baseHex: number): THREE.CanvasTexture {
