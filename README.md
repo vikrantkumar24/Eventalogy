@@ -107,8 +107,12 @@ flowchart TB
 ```
 Eventalogy/
 ├── README.md                          # Platform documentation
+├── AGENTS.md                          # Project rules for AI agents
+├── DATABASE_GUIDE.md / DATABASE_STATE.md  # Firestore schema + live counts
+├── INTERNAL_EMAILS.md                 # Team-only email guide (not public)
 ├── firebase.json                      # Firebase Hosting (SPA) & Firestore emulator rules
-├── vercel.json                        # Vercel Edge CDN configuration
+├── architecture_specifications/       # Active specs (handover, contracts, integrations, security)
+├── archive/                           # Historical docs, old configs, legacy code (not deployed)
 │
 ├── eventology_app/                    # Unified Flutter Multiplatform Application
 │   ├── android/                       # Native Android container & Gradle build

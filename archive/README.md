@@ -1,6 +1,25 @@
-# Archived legacy code (not built or deployed)
+# Archived legacy code & documents (not built or deployed)
 
 These folders are kept only for history. Nothing in the live app or backend imports them.
+
+## `docs/`
+
+Historical planning and audit documents moved out of the repo root (Dec 2026):
+- `EVENTOLOGY_AGENT_SYSTEM_REVIEW.md`
+- `EVENTOLOGY_MASTER_SYSTEM_DOCUMENTATION.md`
+- `PROJECT_EXECUTION_MAP.md`
+- `SYSTEM_BLUEPRINT.md`
+- `architecture_specifications/` — old plan/design docs (the active specs stay in the repo's `architecture_specifications/`)
+
+## `design_audit/`
+
+Older UI/UX and component audits + screenshots (historical reference only).
+
+## `config/`
+
+Stale deployment configs from retired hosts:
+- `render.yaml` (Render was deleted on 29 Dec 2026; backend runs on Cloud Run)
+- `vercel.json` (root Vercel config; the marketing site is deployed from `D:\Projects\Eventology-Website`)
 
 ## `legacy_flutter_backend/`
 

@@ -37,4 +37,4 @@ See `.env.example` for the full list:
 
 ## Deployment
 
-Configured for container/Render deployment via `Dockerfile` and root `render.yaml`.
+Deployed as a container on Google Cloud Run (`eventology-backend`, project `eventalogy-p1`, `asia-southeast1`) behind `api.eventalogy.com` using `Dockerfile`. Legacy Render config is kept in `archive/config/render.yaml` only for history.
