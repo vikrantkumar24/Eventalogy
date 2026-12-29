@@ -24,6 +24,7 @@ import {
 } from "./design_planner";
 import { EquipmentItem } from "./equipment_catalog";
 import { EquipmentService } from "./equipment_service";
+import { DesignVenuePhotoService } from "./design_venue_photo_service";
 
 const DESIGNS = "event_designs";
 const REVISIONS = "event_design_revisions";
@@ -611,6 +612,7 @@ export class DesignService {
       err.status = 403;
       throw err;
     }
+    await DesignVenuePhotoService.deleteVenuePhotosForDesign(designId);
     await db.collection(DESIGNS).doc(designId).delete();
   }
 

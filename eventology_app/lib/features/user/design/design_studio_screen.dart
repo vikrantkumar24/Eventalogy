@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -15,6 +16,7 @@ import '../../../services/analytics_service.dart';
 import '../../../services/design_api_service.dart';
 import '../planner/web_photo_picker_stub.dart'
     if (dart.library.html) '../planner/web_photo_picker_web.dart';
+import 'design_3d_browser.dart';
 import 'widgets/design_canvas.dart';
 import 'widgets/design_3d_viewer.dart';
 import 'widgets/design_share_dialog.dart';
@@ -44,6 +46,8 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
   final _notchWidthCtrl = TextEditingController(text: '6');
   final _notchDepthCtrl = TextEditingController(text: '8');
   final List<PickedSpacePhoto> _roomPhotos = [];
+  final Map<String, Future<Uint8List>> _photoFutures = {};
+  static const int _maxVenuePhotos = 8;
 
   bool _loading = true;
   bool _generating = false;
@@ -617,115 +621,107 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         .replaceFirst(RegExp(r'\.$'), '');
   }
 
+  Uint8List _bytesFromDataUrl(String dataUrl) {
+    final comma = dataUrl.indexOf(',');
+    if (comma < 0) return Uint8List(0);
+    try {
+      return base64Decode(dataUrl.substring(comma + 1));
+    } catch (_) {
+      return Uint8List(0);
+    }
+  }
+
+  Future<Uint8List> _photoFuture(String designId, String photoId) {
+    return _photoFutures.putIfAbsent(
+      photoId,
+      () => _api.downloadVenuePhoto(designId, photoId),
+    );
+  }
+
   Future<void> _pickRoomPhotos() async {
-    final picked = await pickSpacePhotos(limit: 4);
+    final hasPlan = (_current?.designId ?? '').isNotEmpty;
+    final savedCount = hasPlan ? (_current?.venuePhotos.length ?? 0) : 0;
+    final total = savedCount + _roomPhotos.length;
+    final remaining = _maxVenuePhotos - total;
+    if (remaining <= 0) {
+      _showMessage('A plan can hold up to $_maxVenuePhotos venue photos.');
+      return;
+    }
+    final picked = await pickSpacePhotos(limit: remaining);
     if (picked.isEmpty || !mounted) return;
+    if (hasPlan) {
+      await _uploadVenuePhotosToPlan(_current!.designId, picked);
+      return;
+    }
     setState(() {
       for (final p in picked) {
-        if (_roomPhotos.length < 4) _roomPhotos.add(p);
+        if (_roomPhotos.length < _maxVenuePhotos) _roomPhotos.add(p);
       }
     });
   }
 
-  Future<bool?> _confirmRoomDraft(Map<String, dynamic> draft) {
-    final dims = draft['dimensions'] is Map
-        ? Map<String, dynamic>.from(draft['dimensions'] as Map)
-        : <String, dynamic>{};
-    final shape = draft['shape']?.toString() == 'l_shape'
-        ? 'L-shaped room'
-        : 'Rectangle room';
-    final notch = draft['notch'] is Map
-        ? Map<String, dynamic>.from(draft['notch'] as Map)
-        : null;
-    final assumptions = draft['assumptions'] is List
-        ? (draft['assumptions'] as List).map((e) => e.toString()).toList()
-        : <String>[];
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Confirm room draft',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        content: SizedBox(
-          width: 380,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Length ${dims['lengthM']}m × width ${dims['widthM']}m'
-                  '${dims['openSky'] == true ? ' · open ground' : ' · height ${dims['ceilingHeightM']}m'}',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$shape · ${draft['areaM2']} m² usable area'
-                  '${notch != null ? ' · notch ${notch['widthM']}m × ${notch['depthM']}m' : ''}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12.5,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${draft['photoCount'] ?? 0} room photo(s) attached as planning references.',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12.5,
-                  ),
-                ),
-                for (final line in assumptions) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '• $line',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                const Text(
-                  'Your entered dimensions are the source of truth. Photos are not measurements. Edit the dimensions above if anything is wrong, or confirm to generate the 2D plan.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11.5,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Edit details'),
-          ),
-          ElevatedButton(
-            key: const Key('confirm_room_draft_btn'),
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.black,
-            ),
-            child: const Text('Confirm & generate'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _uploadVenuePhotosToPlan(
+    String designId,
+    List<PickedSpacePhoto> photos,
+  ) async {
+    var uploaded = 0;
+    var failed = 0;
+    for (final photo in photos) {
+      try {
+        final bytes = _bytesFromDataUrl(photo.dataUrl);
+        if (bytes.isEmpty) {
+          failed++;
+          continue;
+        }
+        await _api.uploadVenuePhoto(designId, bytes, photo.name);
+        uploaded++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (uploaded > 0) {
+      try {
+        final fresh = await _api.getDesign(designId);
+        if (!mounted) return;
+        setState(() {
+          _current = fresh;
+          _replaceInList(fresh);
+          _photoFutures.removeWhere(
+            (id, _) => !fresh.venuePhotos.any((p) => p.id == id),
+          );
+        });
+      } catch (_) {
+        // Photo upload succeeded; refresh can happen on next plan load.
+      }
+    }
+    if (!mounted) return;
+    if (failed > 0) {
+      _showMessage(
+        '$failed photo${failed == 1 ? '' : 's'} could not upload. Use JPEG, PNG or WebP photos up to 5 MB.',
+      );
+    } else if (uploaded > 0) {
+      _showMessage(
+        '$uploaded venue photo${uploaded == 1 ? '' : 's'} attached.',
+      );
+    }
+  }
+
+  Future<void> _removeVenuePhoto(String photoId) async {
+    final current = _current;
+    if (current == null || current.designId.isEmpty) return;
+    try {
+      await _api.deleteVenuePhoto(current.designId, photoId);
+      final fresh = await _api.getDesign(current.designId);
+      if (!mounted) return;
+      setState(() {
+        _current = fresh;
+        _replaceInList(fresh);
+        _photoFutures.remove(photoId);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage(e.toString().replaceFirst('DesignApiException: ', ''));
+    }
   }
 
   Future<void> _generate() async {
@@ -772,54 +768,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
       }
     }
 
-    final photoRefs = _roomPhotos.map((p) => p.dataUrl).toList();
-    if (photoRefs.length == 1) {
-      _showMessage(
-        'Add 2 to 4 room photos for a draft estimate, or remove the single photo.',
-      );
-      return;
-    }
-    if (photoRefs.length >= 2) {
-      try {
-        final draft = await _api.roomEstimateDraft(
-          lengthM: length,
-          widthM: width,
-          ceilingHeightM: ceiling,
-          openSky: _openSky,
-          shape: _roomShape,
-          notchWidthM: notchWidth,
-          notchDepthM: notchDepth,
-          photos: photoRefs.take(4).toList(),
-          notes: _titleCtrl.text.trim(),
-        );
-        if (!mounted) return;
-        AnalyticsService.instance.track(
-          'room_estimate_draft',
-          page: '/design-studio',
-          properties: {
-            'photos': photoRefs.length,
-            'shape': _roomShape,
-            'areaM2': draft['areaM2'] ?? 0,
-          },
-        );
-        final confirmed = await _confirmRoomDraft(draft);
-        if (confirmed != true) return;
-        AnalyticsService.instance.track(
-          'room_estimate_confirmed',
-          page: '/design-studio',
-          properties: {'photos': photoRefs.length, 'shape': _roomShape},
-        );
-      } catch (e) {
-        _showMessage(
-          e
-              .toString()
-              .replaceFirst('Exception: ', '')
-              .replaceFirst('DesignApiException: ', ''),
-        );
-        return;
-      }
-    }
-
+    final queuedPhotos = List<PickedSpacePhoto>.from(_roomPhotos);
     setState(() => _generating = true);
     try {
       final body = <String, dynamic>{
@@ -833,7 +782,6 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
             'shape': 'l_shape',
             'notch': {'widthM': notchWidth, 'depthM': notchDepth},
           },
-          if (photoRefs.isNotEmpty) 'photos': photoRefs.take(4).toList(),
         },
         if (_titleCtrl.text.trim().isNotEmpty)
           'eventTitle': _titleCtrl.text.trim(),
@@ -855,6 +803,10 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
         _currentEntryId = result.historyEntryId;
       });
       if (plan.designId.isNotEmpty) await _refreshHistory(plan.designId);
+      if (queuedPhotos.isNotEmpty && plan.designId.isNotEmpty) {
+        if (mounted) setState(() => _roomPhotos.clear());
+        await _uploadVenuePhotosToPlan(plan.designId, queuedPhotos);
+      }
       if (plan.designId.isNotEmpty) {
         AnalyticsService.instance.track(
           'plan_generated',
@@ -1609,6 +1561,10 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
 
   void _open3dStudio() {
     final designId = _current?.designId ?? '';
+    if (!kIsWeb) {
+      openStudio3dInApp(context, designId);
+      return;
+    }
     final url = designId.isNotEmpty
         ? '/studio/3d?designId=${Uri.encodeQueryComponent(designId)}'
         : '/studio/3d';
@@ -2136,6 +2092,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
   }
 
   Widget _buildSetupPanel() {
+    final savedPlan = (_current?.designId ?? '').isNotEmpty ? _current : null;
+    final savedPhotos = savedPlan?.venuePhotos ?? const <VenuePhotoModel>[];
+    final totalPhotos = savedPhotos.length + _roomPhotos.length;
     final eventValue = _events.any((e) => e.eventId == _selectedEventId)
         ? _selectedEventId
         : '';
@@ -2523,10 +2482,10 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Room photos (own room, optional 2-4)',
-                  style: TextStyle(
+                  'Venue photos (optional, up to $_maxVenuePhotos) ? ${savedPhotos.length + _roomPhotos.length}/$_maxVenuePhotos',
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -2535,7 +2494,9 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               ),
               TextButton.icon(
                 key: const Key('design_room_photos_btn'),
-                onPressed: _generating || _saving ? null : _pickRoomPhotos,
+                onPressed: _generating || _saving || totalPhotos >= _maxVenuePhotos
+                    ? null
+                    : _pickRoomPhotos,
                 icon: const Icon(
                   Icons.add_a_photo_outlined,
                   size: 16,
@@ -2548,44 +2509,169 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
               ),
             ],
           ),
-          const Text(
-            'Enter length, width and height first. 2-4 photos prepare a draft estimate; you confirm the dimensions before the plan is generated.',
-            style: TextStyle(
+          Text(
+            savedPlan != null
+                ? 'Add photos of your venue, room or hall. Uploads attach to this saved plan. Photos are planning references only ? not measurements.'
+                : 'Add photos of your venue, room or hall if you have them. They upload when you generate the plan. Photos are references only ? not measurements.',
+            style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 11,
               height: 1.35,
             ),
           ),
+          if (savedPlan != null && savedPhotos.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final photo in savedPhotos)
+                  SizedBox(
+                    width: 88,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
+                                width: 88,
+                                height: 64,
+                                child: FutureBuilder<Uint8List>(
+                                  future: _photoFuture(savedPlan.designId, photo.id),
+                                  builder: (context, snap) {
+                                    if (snap.hasData) {
+                                      return Image.memory(
+                                        snap.data!,
+                                        fit: BoxFit.cover,
+                                        gaplessPlayback: true,
+                                      );
+                                    }
+                                    if (snap.hasError) {
+                                      return const ColoredBox(
+                                        color: AppColors.surface,
+                                        child: Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 18,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      );
+                                    }
+                                    return const ColoredBox(
+                                      color: AppColors.surface,
+                                      child: Center(
+                                        child: SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: InkWell(
+                                onTap: _saving || _generating
+                                    ? null
+                                    : () => _removeVenuePhoto(photo.id),
+                                child: Container(
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          photo.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
           if (_roomPhotos.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (var i = 0; i < _roomPhotos.length; i++)
-                  InputChip(
-                    avatar: const Icon(
-                      Icons.image_outlined,
-                      size: 15,
-                      color: AppColors.primary,
+                  SizedBox(
+                    width: 88,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(
+                                _bytesFromDataUrl(_roomPhotos[i].dataUrl),
+                                width: 88,
+                                height: 64,
+                                fit: BoxFit.cover,
+                                gaplessPlayback: true,
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: InkWell(
+                                onTap: () => setState(
+                                  () => _roomPhotos.removeAt(i),
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _roomPhotos[i].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
                     ),
-                    label: Text(
-                      _roomPhotos[i].name.length > 22
-                          ? '${_roomPhotos[i].name.substring(0, 22)}...'
-                          : _roomPhotos[i].name,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 11,
-                      ),
-                    ),
-                    deleteIcon: const Icon(
-                      Icons.close,
-                      size: 14,
-                      color: AppColors.textSecondary,
-                    ),
-                    onDeleted: () => setState(() => _roomPhotos.removeAt(i)),
-                    backgroundColor: AppColors.surface,
-                    side: const BorderSide(color: AppColors.glassBorder),
                   ),
               ],
             ),

@@ -1,6 +1,38 @@
 // Models for the deterministic 2D Space Plan API (`/api/design`).
 // Units are metres; room origin is top-left (0,0), x right, y down.
 
+class VenuePhotoModel {
+  final String id;
+  final String name;
+  final String mimeType;
+  final int sizeBytes;
+  final int width;
+  final int height;
+  final String uploadedAt;
+
+  const VenuePhotoModel({
+    required this.id,
+    required this.name,
+    required this.mimeType,
+    required this.sizeBytes,
+    required this.width,
+    required this.height,
+    required this.uploadedAt,
+  });
+
+  factory VenuePhotoModel.fromJson(Map<String, dynamic> json) {
+    return VenuePhotoModel(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'Venue photo').toString(),
+      mimeType: (json['mimeType'] ?? 'image/jpeg').toString(),
+      sizeBytes: DesignPlanModel._i(json['sizeBytes']),
+      width: DesignPlanModel._i(json['width']),
+      height: DesignPlanModel._i(json['height']),
+      uploadedAt: (json['uploadedAt'] ?? '').toString(),
+    );
+  }
+}
+
 class DesignPlanModel {
   final String designId;
   final String? workflowId;
@@ -23,6 +55,7 @@ class DesignPlanModel {
   final double? notchWidthM;
   final double? notchDepthM;
   final int roomPhotoCount;
+  final List<VenuePhotoModel> venuePhotos;
   final List<DesignObjectModel> objects;
   final List<DesignExitModel> exits;
   final List<DesignAisleModel> aisles;
@@ -60,6 +93,7 @@ class DesignPlanModel {
     this.notchWidthM,
     this.notchDepthM,
     this.roomPhotoCount = 0,
+    this.venuePhotos = const [],
     required this.objects,
     required this.exits,
     required this.aisles,
@@ -134,6 +168,15 @@ class DesignPlanModel {
           ? _d((room['notch'] as Map)['depthM'], 0)
           : null,
       roomPhotoCount: _i(room['photoCount']),
+      venuePhotos: room['venuePhotos'] is List
+          ? (room['venuePhotos'] as List)
+                .whereType<Map>()
+                .map(
+                  (e) =>
+                      VenuePhotoModel.fromJson(Map<String, dynamic>.from(e)),
+                )
+                .toList()
+          : const [],
       objects: (json['objects'] is List)
           ? (json['objects'] as List)
                 .whereType<Map>()
@@ -182,7 +225,10 @@ class DesignPlanModel {
     );
   }
 
-  DesignPlanModel copyWith({List<DesignObjectModel>? objects}) {
+  DesignPlanModel copyWith({
+    List<DesignObjectModel>? objects,
+    List<VenuePhotoModel>? venuePhotos,
+  }) {
     return DesignPlanModel(
       designId: designId,
       workflowId: workflowId,
@@ -205,6 +251,7 @@ class DesignPlanModel {
       notchWidthM: notchWidthM,
       notchDepthM: notchDepthM,
       roomPhotoCount: roomPhotoCount,
+      venuePhotos: venuePhotos ?? this.venuePhotos,
       objects: objects ?? this.objects,
       exits: exits,
       aisles: aisles,

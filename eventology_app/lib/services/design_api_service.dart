@@ -55,6 +55,111 @@ class DesignApiService {
 
   static const _timeout = Duration(seconds: 60);
 
+  String get _apiRoot {
+    const suffix = '/api/design';
+    if (_baseUrl.endsWith(suffix)) {
+      return _baseUrl.substring(0, _baseUrl.length - suffix.length);
+    }
+    return _baseUrl;
+  }
+
+  static String _venuePhotoMime(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  static List<VenuePhotoModel> _parseVenuePhotos(dynamic data) {
+    final raw = data is Map && data['venuePhotos'] is List
+        ? data['venuePhotos'] as List
+        : const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => VenuePhotoModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  /// Creates a short-lived, single-use code for opening 3D Event Studio in
+  /// an in-app browser with the current signed-in user.
+  Future<String> createStudioHandoffCode() async {
+    final res = await _client
+        .post(
+          Uri.parse('$_apiRoot/api/auth/studio-handoff'),
+          headers: await _headers(),
+          body: jsonEncode({}),
+        )
+        .timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttp(res, 'Could not prepare 3D Studio sign-in.');
+    }
+    final data = jsonDecode(res.body);
+    final code = data is Map ? data['code']?.toString() : null;
+    if (code == null || code.isEmpty) {
+      throw const DesignApiException('Could not prepare 3D Studio sign-in.');
+    }
+    return code;
+  }
+
+  Future<List<VenuePhotoModel>> uploadVenuePhoto(
+    String designId,
+    Uint8List bytes,
+    String name,
+  ) async {
+    final token = await _token();
+    final uri = Uri.parse(
+      '$_baseUrl/${Uri.encodeComponent(designId)}/photos',
+    ).replace(queryParameters: {'name': name});
+    final res = await _client
+        .post(
+          uri,
+          headers: {
+            if (token != null) 'Authorization': 'Bearer $token',
+            'Content-Type': _venuePhotoMime(name),
+            'Accept': 'application/json',
+          },
+          body: bytes,
+        )
+        .timeout(const Duration(seconds: 90));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttp(res, 'Could not upload this venue photo.');
+    }
+    return _parseVenuePhotos(jsonDecode(res.body));
+  }
+
+  Future<List<VenuePhotoModel>> deleteVenuePhoto(
+    String designId,
+    String photoId,
+  ) async {
+    final res = await _client
+        .delete(
+          Uri.parse(
+            '$_baseUrl/${Uri.encodeComponent(designId)}/photos/${Uri.encodeComponent(photoId)}',
+          ),
+          headers: await _headers(json: false),
+        )
+        .timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttp(res, 'Could not remove this venue photo.');
+    }
+    return _parseVenuePhotos(jsonDecode(res.body));
+  }
+
+  Future<Uint8List> downloadVenuePhoto(String designId, String photoId) async {
+    final res = await _client
+        .get(
+          Uri.parse(
+            '$_baseUrl/${Uri.encodeComponent(designId)}/photos/${Uri.encodeComponent(photoId)}',
+          ),
+          headers: await _headers(json: false),
+        )
+        .timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _throwHttp(res, 'Could not load this venue photo.');
+    }
+    return res.bodyBytes;
+  }
+
   Future<String?> _token() async {
     try {
       return await FirebaseAuth.instance.currentUser?.getIdToken();

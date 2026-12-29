@@ -10,7 +10,7 @@ class PickedSpacePhoto {
 }
 
 /// Web-safe photo picker (image_picker uses a browser file input on web).
-Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 5}) async {
+Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 8}) async {
   try {
     final picker = ImagePicker();
     final files = await picker.pickMultiImage(
@@ -19,7 +19,7 @@ Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 5}) async {
     );
     if (files.isEmpty) return const [];
     final results = <PickedSpacePhoto>[];
-    for (final file in files.take(limit.clamp(1, 5))) {
+    for (final file in files.take(limit.clamp(1, 8))) {
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) continue;
       final mime = _mimeFromName(file.name);

@@ -10,7 +10,7 @@
  * requirements and edit operations. Saved plans remain preliminary and require review.
  */
 
-import { Router, Request, Response } from "express";
+import express, { Router, Request, Response } from "express";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { createRateLimiter } from "../middleware/rateLimit";
 import { DesignService } from "../services/design/design_service";
@@ -48,6 +48,10 @@ import {
 } from "../services/design/design_evaluation_service";
 import { DesignCollaborationService } from "../services/design/design_collaboration_service";
 import { buildRoomDraft } from "../services/design/room_estimate_service";
+import {
+  DesignVenuePhotoService,
+  MAX_VENUE_PHOTO_INPUT_BYTES,
+} from "../services/design/design_venue_photo_service";
 
 export const designRouter = Router();
 
@@ -90,6 +94,15 @@ const sharedCommentLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 60,
   message: "Too many shared plan comments. Try again later.",
+});
+const venuePhotoLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 90,
+  message: "Too many venue photo requests. Try again later.",
+});
+const rawVenuePhotoParser = express.raw({
+  type: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
+  limit: MAX_VENUE_PHOTO_INPUT_BYTES,
 });
 
 // Public read-only shared plan endpoints (token-gated; must be registered before auth middleware).
@@ -579,6 +592,69 @@ designRouter.post("/:id/restore", mutationLimiter, async (req: Request, res: Res
     sendError(res, err, "Could not restore design revision.");
   }
 });
+
+// Venue reference photos (owner/admin only; never used as measurements).
+designRouter.post(
+  "/:id/photos",
+  venuePhotoLimiter,
+  rawVenuePhotoParser,
+  async (req: Request, res: Response) => {
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ error: "Upload a JPEG, PNG or WebP image up to 5 MB." });
+        return;
+      }
+      const designId = String(req.params.id || "");
+      const name = typeof req.query.name === "string" ? req.query.name : "Venue photo";
+      const result = await DesignVenuePhotoService.addVenuePhoto(
+        designId,
+        (req as any).user,
+        req.body,
+        name
+      );
+      res.status(201).json({ success: true, ...result });
+    } catch (err) {
+      sendError(res, err, "Could not upload venue photo.");
+    }
+  }
+);
+
+designRouter.get(
+  "/:id/photos/:photoId",
+  venuePhotoLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const photo = await DesignVenuePhotoService.getVenuePhoto(
+        String(req.params.id || ""),
+        (req as any).user,
+        String(req.params.photoId || "")
+      );
+      res.setHeader("Content-Type", photo.mimeType);
+      res.setHeader("Content-Disposition", 'inline; filename="venue-photo.jpg"');
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.send(photo.buffer);
+    } catch (err) {
+      sendError(res, err, "Could not load venue photo.");
+    }
+  }
+);
+
+designRouter.delete(
+  "/:id/photos/:photoId",
+  venuePhotoLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const result = await DesignVenuePhotoService.removeVenuePhoto(
+        String(req.params.id || ""),
+        (req as any).user,
+        String(req.params.photoId || "")
+      );
+      res.json({ success: true, ...result });
+    } catch (err) {
+      sendError(res, err, "Could not remove venue photo.");
+    }
+  }
+);
 
 designRouter.get("/:id/export", exportLimiter, async (req: Request, res: Response) => {
   try {

@@ -134,6 +134,16 @@ export interface DesignValidation {
   warningCount: number;
 }
 
+export interface VenuePhotoRef {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  uploadedAt: string;
+}
+
 export interface DesignPlan {
   designId?: string;
   schemaVersion: "EVENT-DESIGN-2026-V1";
@@ -155,6 +165,7 @@ export interface DesignPlan {
     shape?: "rect" | "l_shape";
     notch?: DesignRoomNotch;
     photoCount?: number;
+    venuePhotos?: VenuePhotoRef[];
   };
   venueId?: string;
   venueName?: string;

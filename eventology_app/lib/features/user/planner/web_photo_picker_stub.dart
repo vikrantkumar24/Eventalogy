@@ -9,10 +9,10 @@ class PickedSpacePhoto {
   const PickedSpacePhoto({required this.name, required this.dataUrl});
 }
 
-/// Picks up to 5 room photos from the device gallery (works on Android, iOS
+/// Picks up to 8 venue photos from the device gallery (works on Android, iOS
 /// and web through image_picker). Images are resized/compressed before being
-/// encoded as data URLs so draft requests stay small.
-Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 5}) async {
+/// encoded as local preview data URLs.
+Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 8}) async {
   try {
     final picker = ImagePicker();
     final files = await picker.pickMultiImage(
@@ -21,7 +21,7 @@ Future<List<PickedSpacePhoto>> pickSpacePhotos({int limit = 5}) async {
     );
     if (files.isEmpty) return const [];
     final results = <PickedSpacePhoto>[];
-    for (final file in files.take(limit.clamp(1, 5))) {
+    for (final file in files.take(limit.clamp(1, 8))) {
       final bytes = await file.readAsBytes();
       if (bytes.isEmpty) continue;
       final mime = _mimeFromName(file.name);

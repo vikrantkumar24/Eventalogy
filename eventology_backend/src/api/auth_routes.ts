@@ -1,10 +1,17 @@
 import { Router, Request, Response } from "express";
+import { createHash, randomBytes } from "crypto";
 import { getAuth } from "firebase-admin/auth";
 import { db } from "../config/firebase";
 import { FieldValue } from "firebase-admin/firestore";
 import { verifyFirebaseToken } from "../middleware/auth";
 
 const router = Router();
+const STUDIO_HANDOFF_CODES = "auth_studio_handoff_codes";
+const STUDIO_HANDOFF_TTL_MS = 120_000;
+
+function handoffHash(code: string): string {
+  return createHash("sha256").update(code).digest("hex");
+}
 
 const MAX_TEXT = 500;
 
@@ -214,6 +221,70 @@ router.post("/vendor-role", verifyFirebaseToken, async (req: Request, res: Respo
   } catch (err: any) {
     console.error("[vendor-role] Error:", err);
     return res.status(500).json({ error: "Failed to update vendor permissions" });
+  }
+});
+
+/**
+ * POST /api/auth/studio-handoff
+ *
+ * Creates a short-lived, single-use code for opening the web 3D Studio in an
+ * in-app browser (Android WebView). Only the authenticated app user receives it.
+ */
+router.post("/studio-handoff", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const uid = (req as any).user?.uid;
+    if (!uid) return res.status(401).json({ error: "Sign in is required." });
+    const code = randomBytes(24).toString("hex");
+    const now = Date.now();
+    await db.collection(STUDIO_HANDOFF_CODES).doc(handoffHash(code)).set({
+      uid,
+      createdAt: now,
+      expiresAt: now + STUDIO_HANDOFF_TTL_MS,
+    });
+    return res.status(201).json({ code, expiresInSeconds: Math.floor(STUDIO_HANDOFF_TTL_MS / 1000) });
+  } catch (err) {
+    console.error("[studio-handoff] Error:", err);
+    return res.status(500).json({ error: "Could not prepare Studio sign-in." });
+  }
+});
+
+/**
+ * POST /api/auth/studio-handoff/exchange
+ *
+ * Redeems a one-time code for a Firebase custom token. The code is deleted
+ * inside a transaction so replay is impossible.
+ */
+router.post("/studio-handoff/exchange", async (req: Request, res: Response) => {
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!/^[a-f0-9]{48}$/.test(code)) {
+    return res.status(400).json({ error: "Invalid sign-in code." });
+  }
+  try {
+    const ref = db.collection(STUDIO_HANDOFF_CODES).doc(handoffHash(code));
+    const uid = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return "";
+      const data = snap.data() as any;
+      tx.delete(ref);
+      if (!data?.uid || typeof data?.expiresAt !== "number" || data.expiresAt < Date.now()) {
+        return "";
+      }
+      return String(data.uid);
+    });
+    if (!uid) {
+      return res.status(401).json({
+        error: "This sign-in link is invalid, expired or was already used. Go back to the app and try again.",
+      });
+    }
+    const userRecord = await getAuth().getUser(uid);
+    const customToken = await getAuth().createCustomToken(uid, userRecord.customClaims || {});
+    return res.json({ customToken, uid });
+  } catch (err: any) {
+    const status = typeof err?.status === "number" ? err.status : 500;
+    if (status >= 500) console.error("[studio-handoff/exchange] Error:", err);
+    return res.status(status).json({
+      error: status < 500 ? err.message : "Could not complete Studio sign-in.",
+    });
   }
 });
 
