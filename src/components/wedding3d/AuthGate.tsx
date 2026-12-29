@@ -1,14 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Gem, Lock, Mail, ShieldCheck } from "lucide-react";
-import { friendlyAuthError, signInWithEmail, signInWithGoogle } from "./firebaseAuth";
+import {
+  friendlyAuthError,
+  signInWithEmail,
+  signInWithGoogle,
+  signInWithHandoffCode,
+} from "./firebaseAuth";
 
 export default function AuthGate() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"email" | "google" | null>(null);
+  const [busy, setBusy] = useState<"email" | "google" | "handoff" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const query = new URLSearchParams(window.location.search);
+    const code = hash.get("handoff") || query.get("handoff");
+    if (!code) return;
+    hash.delete("handoff");
+    query.delete("handoff");
+    const nextHash = hash.toString();
+    const nextSearch = query.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${nextHash ? `#${nextHash}` : ""}`
+    );
+    setBusy("handoff");
+    setError(null);
+    signInWithHandoffCode(code).catch((err) => {
+      setError(friendlyAuthError(err));
+      setBusy(null);
+    });
+  }, []);
 
   const handleEmail = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -102,6 +130,12 @@ export default function AuthGate() {
               this page opens automatically.
             </p>
           </div>
+
+          {busy === "handoff" && (
+            <div className="mb-4 rounded-xl border border-[#5d4a27] bg-[#221a10] px-3.5 py-2.5 text-xs text-[#e6c27a]">
+              Signing you in from the app…
+            </div>
+          )}
 
           <form onSubmit={handleEmail} className="space-y-4">
             <div>

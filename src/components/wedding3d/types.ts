@@ -63,6 +63,16 @@ export interface DesignIssue {
   objectIds?: string[];
 }
 
+export interface VenuePhotoRef {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  uploadedAt: string;
+}
+
 export interface DesignBomLine {
   itemType: string;
   label: string;
@@ -85,6 +95,7 @@ export interface DesignRoom {
   source?: string;
   shape?: "rect" | "l_shape";
   notch?: { widthM: number; depthM: number };
+  venuePhotos?: VenuePhotoRef[];
 }
 
 export interface DesignPlan {

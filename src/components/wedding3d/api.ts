@@ -1,4 +1,4 @@
-import type { CatalogEquipmentItem, CreatePlanInput, DesignPlan, RevisionOp } from "./types";
+import type { CatalogEquipmentItem, CreatePlanInput, DesignPlan, RevisionOp, VenuePhotoRef } from "./types";
 
 export class StudioApiError extends Error {
   status: number;
@@ -107,6 +107,87 @@ export async function getEquipment(token: string): Promise<CatalogEquipmentItem[
   } catch {
     return [];
   }
+}
+
+function venuePhotoMime(file: File): string {
+  const type = (file.type || "").toLowerCase();
+  if (["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(type)) {
+    return type === "image/jpg" ? "image/jpeg" : type;
+  }
+  const name = (file.name || "").toLowerCase();
+  if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
+}
+
+export async function uploadVenuePhoto(
+  token: string,
+  designId: string,
+  file: File
+): Promise<{ photo: VenuePhotoRef; venuePhotos: VenuePhotoRef[] }> {
+  const response = await fetch(
+    `/api/studio/design/${encodeURIComponent(designId)}/photos?name=${encodeURIComponent(file.name || "Venue photo")}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": venuePhotoMime(file),
+        Accept: "application/json",
+      },
+      body: file,
+      cache: "no-store",
+    }
+  );
+  const text = await response.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    throw new StudioApiError(
+      data?.error || "Could not upload this venue photo. Try a JPEG, PNG or WebP under 5 MB.",
+      response.status,
+      data?.code
+    );
+  }
+  return {
+    photo: data.photo as VenuePhotoRef,
+    venuePhotos: Array.isArray(data.venuePhotos) ? data.venuePhotos : [],
+  };
+}
+
+export async function deleteVenuePhoto(
+  token: string,
+  designId: string,
+  photoId: string
+): Promise<VenuePhotoRef[]> {
+  const data = await studioRequest<{ venuePhotos?: VenuePhotoRef[] }>(
+    token,
+    `/${encodeURIComponent(designId)}/photos/${encodeURIComponent(photoId)}`,
+    { method: "DELETE" }
+  );
+  return Array.isArray(data?.venuePhotos) ? data.venuePhotos : [];
+}
+
+export async function fetchVenuePhotoBlob(
+  token: string,
+  designId: string,
+  photoId: string
+): Promise<Blob> {
+  const response = await fetch(
+    `/api/studio/design/${encodeURIComponent(designId)}/photos/${encodeURIComponent(photoId)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "image/*" },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    throw new StudioApiError("Could not load this venue photo.", response.status);
+  }
+  return response.blob();
 }
 
 export async function getPlanDetails(token: string, designId: string): Promise<any> {

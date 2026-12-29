@@ -1,7 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Briefcase, Building2, Cake, GraduationCap, Loader2, Music, Sparkles, Trees, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Briefcase,
+  Building2,
+  Cake,
+  GraduationCap,
+  ImagePlus,
+  Loader2,
+  Music,
+  Sparkles,
+  Trash2,
+  Trees,
+  X,
+} from "lucide-react";
 import {
   EVENT_PRESETS,
   EVENT_TYPE_OPTIONS,
@@ -24,7 +36,16 @@ interface NewPlanModalProps {
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onCreate: (input: CreatePlanInput) => void;
+  onCreate: (input: CreatePlanInput, venuePhotos: File[]) => void;
+}
+
+const MAX_VENUE_PHOTOS = 8;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+function isAllowedPhoto(file: File): boolean {
+  const type = (file.type || "").toLowerCase();
+  if (["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(type)) return true;
+  return /\.(jpe?g|png|webp)$/i.test(file.name || "");
 }
 
 const DEFAULT_INPUT: CreatePlanInput = {
@@ -42,15 +63,66 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
   const [form, setForm] = useState<CreatePlanInput>(DEFAULT_INPUT);
   const [presetId, setPresetId] = useState<string>("palace");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [photoItems, setPhotoItems] = useState<Array<{ file: File; url: string }>>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoItemsRef = useRef(photoItems);
+
+  useEffect(() => {
+    photoItemsRef.current = photoItems;
+  }, [photoItems]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of photoItemsRef.current) URL.revokeObjectURL(item.url);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    for (const item of photoItemsRef.current) URL.revokeObjectURL(item.url);
+    setPhotoItems([]);
+    setPhotoError(null);
     setForm(DEFAULT_INPUT);
     setPresetId("palace");
     setLocalError(null);
   }, [open]);
 
   if (!open) return null;
+
+  const addPhotoFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setPhotoError(null);
+    const remaining = Math.max(0, MAX_VENUE_PHOTOS - photoItemsRef.current.length);
+    const accepted: Array<{ file: File; url: string }> = [];
+    for (const file of Array.from(fileList)) {
+      if (accepted.length >= remaining) break;
+      if (!isAllowedPhoto(file)) {
+        setPhotoError("Only JPEG, PNG or WebP photos are allowed.");
+        continue;
+      }
+      if (file.size > MAX_PHOTO_BYTES) {
+        setPhotoError("Each photo must be 5 MB or smaller.");
+        continue;
+      }
+      accepted.push({ file, url: URL.createObjectURL(file) });
+    }
+    if (accepted.length === 0) return;
+    if (Array.from(fileList).length > remaining) {
+      setPhotoError(`You can add up to ${MAX_VENUE_PHOTOS} venue photos per plan.`);
+    }
+    setPhotoItems((prev) => [...prev, ...accepted].slice(0, MAX_VENUE_PHOTOS));
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  };
+
+  const removePhotoAt = (index: number) => {
+    setPhotoItems((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.url);
+      return prev.filter((_, i) => i !== index);
+    });
+    setPhotoError(null);
+  };
 
   const update = <K extends keyof CreatePlanInput>(key: K, value: CreatePlanInput[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -100,14 +172,17 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
       return setLocalError("Enter a ceiling height above 0m (up to 100m), or tick Open ground.");
     }
     setLocalError(null);
-    onCreate({
-      ...form,
-      title,
-      guestCount: guests,
-      widthM: width,
-      lengthM: length,
-      ceilingHeightM: form.openSky ? 4.6 : ceiling,
-    });
+    onCreate(
+      {
+        ...form,
+        title,
+        guestCount: guests,
+        widthM: width,
+        lengthM: length,
+        ceilingHeightM: form.openSky ? 4.6 : ceiling,
+      },
+      photoItems.map((item) => item.file)
+    );
   };
 
   return (
@@ -143,6 +218,61 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
             Weddings, corporate summits, birthdays, concerts and campus programmes: we generate a safe
             layout first. Then drag pieces around, edit in 3D, or ask the AI assistant for changes.
           </p>
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-[#342b20] bg-[#110e0b] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-[#e8dcc8]">
+                Venue photos <span className="font-normal text-[#8f8069]">(optional · {photoItems.length}/{MAX_VENUE_PHOTOS})</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#8f8069]">
+                Photos of your venue, room or hall. Upload first if you have them — references only, never measurements.
+              </p>
+            </div>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              className="hidden"
+              onChange={(event) => addPhotoFiles(event.target.files)}
+            />
+            <button
+              type="button"
+              disabled={busy || photoItems.length >= MAX_VENUE_PHOTOS}
+              onClick={() => photoInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#4d3d22] bg-[#221a10] px-3 py-1.5 text-[11px] font-semibold text-[#e6c37c] transition hover:border-[#c9a24f] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              {photoItems.length >= MAX_VENUE_PHOTOS ? "Limit reached" : "Add photos"}
+            </button>
+          </div>
+          {photoError && <p className="mt-2 text-[11px] text-[#ffb4bc]">{photoError}</p>}
+          {photoItems.length > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {photoItems.map((item, index) => (
+                <div key={`${item.file.name}-${index}`} className="overflow-hidden rounded-xl border border-[#342b20] bg-[#1a1510]">
+                  <div className="h-16 bg-[#0f0c09]">
+                    <img src={item.url} alt={item.file.name} className="h-full w-full object-cover" />
+                  </div>
+                  <div className="flex items-center justify-between gap-1 px-2 py-1">
+                    <span className="truncate text-[10px] text-[#b9a98f]" title={item.file.name}>
+                      {item.file.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removePhotoAt(index)}
+                      className="shrink-0 rounded-md p-1 text-[#9a7669] transition hover:bg-[#2a1b16] hover:text-[#ffb4a6]"
+                      aria-label={`Remove ${item.file.name}`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex flex-wrap gap-1.5">

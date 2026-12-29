@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   setPersistence,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -44,6 +45,27 @@ export async function signInWithEmail(email: string, password: string): Promise<
     // Default persistence still works if the browser blocks IndexedDB.
   }
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return credential.user;
+}
+
+export async function signInWithHandoffCode(code: string): Promise<User> {
+  const res = await fetch("/api/auth/studio-handoff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ code }),
+    cache: "no-store",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || typeof data?.customToken !== "string") {
+    throw new Error(data?.error || "Could not sign in from the app. Try again.");
+  }
+  const auth = getStudioAuth();
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // ignore persistence restriction
+  }
+  const credential = await signInWithCustomToken(auth, data.customToken);
   return credential.user;
 }
 

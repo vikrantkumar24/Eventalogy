@@ -43,8 +43,12 @@ async function proxy(
   };
 
   if (!["GET", "HEAD"].includes(req.method)) {
-    const rawBody = await req.text();
-    if (rawBody.length > 2_000_000) {
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > 6_000_000) {
+      return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
+    }
+    const rawBody = await req.arrayBuffer();
+    if (rawBody.byteLength > 6_000_000) {
       return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
     }
     headers.set("Content-Type", req.headers.get("content-type") || "application/json");

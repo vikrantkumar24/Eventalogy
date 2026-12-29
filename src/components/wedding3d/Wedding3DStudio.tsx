@@ -19,6 +19,7 @@ import {
   Footprints,
   Gem,
   GraduationCap,
+  Images,
   Layers,
   Library,
   Loader2,
@@ -46,6 +47,7 @@ import DrawingsModal from "./DrawingsModal";
 import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
+import VenuePhotosModal from "./VenuePhotosModal";
 import {
   assistantDesignEdit,
   generateDesign,
@@ -56,6 +58,7 @@ import {
   listDesigns,
   reviseDesign,
   StudioApiError,
+  uploadVenuePhoto,
 } from "./api";
 import { interpretChatCommand } from "./assistant";
 import {
@@ -89,6 +92,7 @@ import type {
   LibraryItem,
   RevisionOp,
   ThemeId,
+  VenuePhotoRef,
 } from "./types";
 import {
   findFreeSpots,
@@ -335,6 +339,7 @@ export default function Wedding3DStudio() {
   const [soundVisible, setSoundVisible] = useState(false);
   const [soundPlaying, setSoundPlaying] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
+  const [photosOpen, setPhotosOpen] = useState(false);
   const [welcomeEventType, setWelcomeEventType] = useState<EventTypeId>("wedding");
 
   // Refs mirror latest values for engine callbacks and async handlers.
@@ -799,7 +804,7 @@ export default function Wedding3DStudio() {
   );
 
   const handleCreatePlan = useCallback(
-    async (input: CreatePlanInput) => {
+    async (input: CreatePlanInput, venuePhotos: File[] = []) => {
       const currentUser = userRef.current;
       if (!currentUser || creatingPlan) return;
       if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
@@ -808,19 +813,49 @@ export default function Wedding3DStudio() {
       try {
         const token = await getIdTokenSafe(currentUser);
         const created = await generateDesign(token, input);
-        setDesigns((prev) => [created, ...prev.filter((d) => d.designId !== created.designId)]);
+        let finalPlan = created;
+        let uploadedPhotos = 0;
+        let failedPhotos = 0;
+        if (venuePhotos.length > 0 && created.designId) {
+          let latestPhotos: VenuePhotoRef[] = created.room?.venuePhotos || [];
+          for (const file of venuePhotos) {
+            try {
+              const uploaded = await uploadVenuePhoto(token, created.designId, file);
+              latestPhotos = uploaded.venuePhotos;
+              uploadedPhotos++;
+            } catch {
+              failedPhotos++;
+            }
+          }
+          if (uploadedPhotos > 0) {
+            finalPlan = {
+              ...created,
+              room: { ...created.room, venuePhotos: latestPhotos },
+            };
+          }
+        }
+        setDesigns((prev) => [finalPlan, ...prev.filter((d) => d.designId !== finalPlan.designId)]);
         selectedIdRef.current = null;
         setSelectedId(null);
-        planRef.current = created;
-        setPlan(created);
+        planRef.current = finalPlan;
+        setPlan(finalPlan);
         setNewPlanOpen(false);
         setTheme("reception");
         setRightTab("chat");
         setMobilePanel(null);
-        if (created.designId) {
-          window.history.replaceState(null, "", `/studio/3d?designId=${encodeURIComponent(created.designId)}`);
+        if (finalPlan.designId) {
+          window.history.replaceState(null, "", `/studio/3d?designId=${encodeURIComponent(finalPlan.designId)}`);
         }
-        showToast(`3D venue ready · ${created.objects.length} pieces placed safely`, "success");
+        const photoNote =
+          uploadedPhotos > 0
+            ? ` · ${uploadedPhotos} venue photo${uploadedPhotos === 1 ? "" : "s"} attached`
+            : failedPhotos > 0
+              ? ` · ${failedPhotos} photo${failedPhotos === 1 ? "" : "s"} could not upload`
+              : "";
+        showToast(
+          `3D venue ready · ${finalPlan.objects.length} pieces placed safely${photoNote}`,
+          failedPhotos > 0 ? "info" : "success"
+        );
       } catch (error) {
         setCreateError(errorMessage(error));
       } finally {
@@ -829,6 +864,21 @@ export default function Wedding3DStudio() {
     },
     [creatingPlan, showToast]
   );
+
+  const getStudioToken = useCallback(async () => {
+    const currentUser = userRef.current;
+    if (!currentUser) throw new Error("Sign in again to manage venue photos.");
+    return getIdTokenSafe(currentUser);
+  }, []);
+
+  const applyVenuePhotos = useCallback((venuePhotos: VenuePhotoRef[]) => {
+    const current = planRef.current;
+    if (!current) return;
+    const next = { ...current, room: { ...current.room, venuePhotos } };
+    planRef.current = next;
+    setPlan(next);
+    setDesigns((prev) => prev.map((d) => (d.designId === next.designId ? next : d)));
+  }, []);
 
   /* ------------------------------------------------------------------ */
   /* Selection edit actions                                              */
@@ -1480,6 +1530,17 @@ export default function Wedding3DStudio() {
               "No plan open"
             )}
           </span>
+          {plan && (
+            <button
+              type="button"
+              onClick={() => setPhotosOpen(true)}
+              title="Venue photos (references only — not measurements)"
+              className="hidden items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-3 py-2 text-xs font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white md:inline-flex"
+            >
+              <Images className="h-3.5 w-3.5 text-[#d6b25e]" />
+              Photos{(plan.room?.venuePhotos?.length || 0) > 0 ? ` (${plan.room.venuePhotos!.length})` : ""}
+            </button>
+          )}
           <a
             href={outputLink}
             target="_blank"
@@ -1609,6 +1670,15 @@ export default function Wedding3DStudio() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2 py-1.5 text-[11px] font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
                     >
                       <FileImage className="h-3.5 w-3.5 text-[#d6b25e]" /> Drawings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhotosOpen(true)}
+                      title="Venue photos (references only — not measurements)"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2 py-1.5 text-[11px] font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
+                    >
+                      <Images className="h-3.5 w-3.5 text-[#d6b25e]" /> Photos
+                      {(plan?.room?.venuePhotos?.length || 0) > 0 ? ` (${plan!.room.venuePhotos!.length})` : ""}
                     </button>
                   </div>
 
@@ -2197,6 +2267,13 @@ export default function Wedding3DStudio() {
 
       {/* 2D drawings generated from the same plan geometry */}
       <DrawingsModal open={drawingsOpen} plan={plan} onClose={() => setDrawingsOpen(false)} />
+      <VenuePhotosModal
+        open={photosOpen}
+        plan={plan}
+        getToken={getStudioToken}
+        onClose={() => setPhotosOpen(false)}
+        onPhotosChanged={applyVenuePhotos}
+      />
 
       {/* New plan modal */}
       <NewPlanModal
@@ -2207,7 +2284,7 @@ export default function Wedding3DStudio() {
         onClose={() => {
           if (!creatingPlan) setNewPlanOpen(false);
         }}
-        onCreate={(input) => void handleCreatePlan(input)}
+        onCreate={(input, venuePhotos) => void handleCreatePlan(input, venuePhotos)}
       />
 
       {/* Toast */}
