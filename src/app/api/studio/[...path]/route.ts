@@ -4,7 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "https://eventology-backend-kffn.onrender.com"
+  process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com"
 ).replace(/\/+$/, "");
 
 const ALLOWED_ROOTS = new Set(["design"]);

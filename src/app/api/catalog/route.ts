@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "https://eventology-backend-kffn.onrender.com";
+  process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com";
 
 export async function GET(req: NextRequest) {
   const params = new URLSearchParams();

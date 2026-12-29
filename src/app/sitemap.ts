@@ -1,7 +1,7 @@
 ﻿import type { MetadataRoute } from "next";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "https://eventology-backend-kffn.onrender.com";
+  process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");

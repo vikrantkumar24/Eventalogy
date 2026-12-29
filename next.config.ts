@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' data: https://fonts.gstatic.com",
               "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://eventology-backend-kffn.onrender.com https://analytics.eventalogy.com https://www.google-analytics.com https://region1.google-analytics.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com",
+              "connect-src 'self' https://api.eventalogy.com https://analytics.eventalogy.com https://www.google-analytics.com https://region1.google-analytics.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com",
               "frame-src 'self' https://www.google.com https://maps.google.com https://*.firebaseapp.com https://accounts.google.com",
               "worker-src 'self' blob:",
               "object-src 'none'",

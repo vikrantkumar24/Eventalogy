@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "https://eventology-backend-kffn.onrender.com";
+  process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com";
 
 const SAFE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 

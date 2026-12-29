@@ -91,5 +91,5 @@ export function mapApiVendor(v: any, idx = 0): VendorItem {
 }
 
 export function getPublicApiBase(): string {
-  return process.env.NEXT_PUBLIC_API_URL || "https://eventology-backend-kffn.onrender.com";
+  return process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com";
 }

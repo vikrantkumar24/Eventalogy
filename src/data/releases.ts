@@ -37,10 +37,10 @@ export const GITHUB_LATEST_RELEASE_BASE =
   "https://github.com/DeepannkarGupta0/Eventalogy/releases/latest/download";
 
 export const MCP_ENDPOINTS = {
-  streamableHttp: "https://eventology-backend-kffn.onrender.com/mcp",
-  discoveryManifest: "https://eventology-backend-kffn.onrender.com/.well-known/mcp.json",
-  legacySse: "https://eventology-backend-kffn.onrender.com/mcp/sse",
-  connectorsKeysApi: "https://eventology-backend-kffn.onrender.com/api/connectors/keys",
+  streamableHttp: "https://api.eventalogy.com/mcp",
+  discoveryManifest: "https://api.eventalogy.com/.well-known/mcp.json",
+  legacySse: "https://api.eventalogy.com/mcp/sse",
+  connectorsKeysApi: "https://api.eventalogy.com/api/connectors/keys",
   studioConnectorsUrl: "/studio/index.html#/connectors",
   webStudioUrl: "/studio/index.html",
   tarballUrl: `${GITHUB_RELEASE_BASE}/eventology-mcp-1.0.0.tgz`,
@@ -138,7 +138,7 @@ export const CLIENT_CONFIG_PRESETS: ClientConfigPreset[] = [
               "eventology-mcp",
             ],
             env: {
-              EVENTOLOGY_API_URL: "https://eventology-backend-kffn.onrender.com",
+              EVENTOLOGY_API_URL: "https://api.eventalogy.com",
               EVENTOLOGY_API_KEY: "evt_mcp_YOUR_KEY",
             },
           },
@@ -186,7 +186,7 @@ export const CLIENT_CONFIG_PRESETS: ClientConfigPreset[] = [
               "eventology-mcp",
             ],
             env: {
-              EVENTOLOGY_API_URL: "https://eventology-backend-kffn.onrender.com",
+              EVENTOLOGY_API_URL: "https://api.eventalogy.com",
               EVENTOLOGY_API_KEY: "evt_mcp_YOUR_KEY",
             },
           },
