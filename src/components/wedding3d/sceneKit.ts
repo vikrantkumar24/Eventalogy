@@ -27,6 +27,24 @@ function makeTexture(width: number, height: number, draw: (ctx: CanvasRenderingC
   return tex;
 }
 
+function makeBumpTexture(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  repeatX = 1,
+  repeatY = 1
+): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(width, height);
+  draw(ctx, width, height);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 2;
+  return tex;
+}
+
 export function seeded(seed: number) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -404,6 +422,32 @@ export function eventScreenTexture(kind: "corporate" | "birthday"): THREE.Canvas
   );
 }
 
+export function campusBannerTexture(): THREE.CanvasTexture {
+  return cachedTexture("campus-banner", () =>
+    makeTexture(1024, 192, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#5f1f30");
+      g.addColorStop(0.5, "#8a2f45");
+      g.addColorStop(1, "#551b2a");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#e8c675";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(12, 12, w - 24, h - 24);
+      ctx.strokeStyle = "rgba(232,198,117,0.5)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+      ctx.fillStyle = "#f9edcf";
+      ctx.textAlign = "center";
+      ctx.font = "700 82px Georgia, serif";
+      ctx.fillText("CAMPUS EVENT", w / 2, 108);
+      ctx.fillStyle = "#e8c675";
+      ctx.font = "600 26px Arial, sans-serif";
+      ctx.fillText("WELCOME  \u00b7  STUDENTS  \u00b7  FACULTY  \u00b7  GUESTS", w / 2, 154);
+    })
+  );
+}
+
 export function exitSignTexture(): THREE.CanvasTexture {
   return cachedTexture("exit-sign", () =>
     makeTexture(256, 96, (ctx, w, h) => {
@@ -568,52 +612,58 @@ let cachedMaterials: SceneMaterials | null = null;
 export function getMaterials(): SceneMaterials {
   if (cachedMaterials) return cachedMaterials;
   const std = (opts: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(opts);
-  const gold = std({ color: 0xc9993f, metalness: 0.86, roughness: 0.28, envMapIntensity: 1.35 });
-  const blushFabric = std({ color: 0xe6b4bd, roughness: 0.92, map: fabricTexture(0xe8b6bf) });
-  const ivoryFabric = std({ color: 0xf4ead8, roughness: 0.94, map: fabricTexture(0xf5ecdd) });
+  const gold = std({ color: 0xc9993f, metalness: 0.9, roughness: 0.24, envMapIntensity: 1.5 });
+  const fabricBump = fabricBumpTexture();
+  const blushFabric = std({ color: 0xe6b4bd, roughness: 0.92, map: fabricTexture(0xe8b6bf), bumpMap: fabricBump, bumpScale: 0.022 });
+  const ivoryFabric = std({ color: 0xf4ead8, roughness: 0.94, map: fabricTexture(0xf5ecdd), bumpMap: fabricBump, bumpScale: 0.022 });
   cachedMaterials = {
     gold,
-    goldBright: std({ color: 0xf1d184, metalness: 0.78, roughness: 0.22, envMapIntensity: 1.45 }),
-    goldSoft: std({ color: 0xd7b56c, metalness: 0.55, roughness: 0.4 }),
+    goldBright: std({ color: 0xf1d184, metalness: 0.84, roughness: 0.18, envMapIntensity: 1.6 }),
+    goldSoft: std({ color: 0xd7b56c, metalness: 0.64, roughness: 0.34, envMapIntensity: 1.2 }),
     ivory: std({ color: 0xf3e8d4, roughness: 0.82 }),
     ivoryFabric,
     blushFabric,
-    roseFabric: std({ color: 0xc86a7c, roughness: 0.9, map: fabricTexture(0xcb7284) }),
-    maroonFabric: std({ color: 0x6e2437, roughness: 0.9, map: fabricTexture(0x752b3e) }),
-    haldiYellow: std({ color: 0xf4c63d, roughness: 0.92, map: fabricTexture(0xf4c63d) }),
-    haldiOrange: std({ color: 0xee8a28, roughness: 0.92, map: fabricTexture(0xee8a28) }),
+    roseFabric: std({ color: 0xc86a7c, roughness: 0.9, map: fabricTexture(0xcb7284), bumpMap: fabricBump, bumpScale: 0.022 }),
+    maroonFabric: std({ color: 0x6e2437, roughness: 0.9, map: fabricTexture(0x752b3e), bumpMap: fabricBump, bumpScale: 0.022 }),
+    haldiYellow: std({ color: 0xf4c63d, roughness: 0.92, map: fabricTexture(0xf4c63d), bumpMap: fabricBump, bumpScale: 0.02 }),
+    haldiOrange: std({ color: 0xee8a28, roughness: 0.92, map: fabricTexture(0xee8a28), bumpMap: fabricBump, bumpScale: 0.02 }),
     foliage: std({ color: 0x3f6b45, roughness: 0.92 }),
     foliageLight: std({ color: 0x6d9b5f, roughness: 0.9 }),
-    wood: std({ map: woodTexture(3, 2), color: 0xffffff, roughness: 0.52, metalness: 0.05 }),
+    wood: std({ map: woodTexture(3, 2), bumpMap: woodTexture(3, 2), bumpScale: 0.018, color: 0xffffff, roughness: 0.52, metalness: 0.05 }),
     darkWood: std({ color: 0x3c2519, roughness: 0.55 }),
     marble: new THREE.MeshPhysicalMaterial({
       map: marbleTexture(6, 5),
+      bumpMap: marbleTexture(6, 5),
+      bumpScale: 0.012,
       color: 0xffffff,
-      roughness: 0.26,
+      roughness: 0.24,
       metalness: 0.02,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.18,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.15,
     }),
-    stone: std({ map: stoneTileTexture(), color: 0xffffff, roughness: 0.82 }),
+    stone: std({ map: stoneTileTexture(), bumpMap: stoneTileTexture(), bumpScale: 0.05, color: 0xffffff, roughness: 0.82 }),
     black: std({ color: 0x17151a, roughness: 0.55, metalness: 0.25 }),
-    metal: std({ color: 0x9a9da4, metalness: 0.82, roughness: 0.32 }),
-    silver: std({ color: 0xd8d9dc, metalness: 0.88, roughness: 0.22 }),
+    metal: std({ color: 0x9a9da4, metalness: 0.86, roughness: 0.28, envMapIntensity: 1.25 }),
+    silver: std({ color: 0xd8d9dc, metalness: 0.9, roughness: 0.18, envMapIntensity: 1.4 }),
     glass: new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.28,
-      roughness: 0.05,
+      opacity: 0.24,
+      roughness: 0.04,
       metalness: 0,
       clearcoat: 1,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.35,
       depthWrite: false,
     }),
     glassDark: std({ color: 0x223322, roughness: 0.15, metalness: 0.3 }),
-    candle: std({ color: 0xfff1d0, emissive: 0xffb45e, emissiveIntensity: 1.8, roughness: 0.6 }),
-    screenGlow: std({ color: 0x201a12, emissive: 0xffc16b, emissiveIntensity: 1.35, roughness: 0.4 }),
+    candle: std({ color: 0xfff1d0, emissive: 0xffb45e, emissiveIntensity: 2.1, roughness: 0.6 }),
+    screenGlow: std({ color: 0x201a12, emissive: 0xffc16b, emissiveIntensity: 1.5, roughness: 0.4 }),
     matteWhite: std({ color: 0xf7f2e8, roughness: 0.7 }),
-    ceramic: std({ color: 0xfbf6ee, roughness: 0.32, metalness: 0.05 }),
-    plaster: std({ color: 0xeadfcd, roughness: 0.9 }),
-    plasterDark: std({ color: 0xd8c6ab, roughness: 0.9 }),
+    ceramic: std({ color: 0xfbf6ee, roughness: 0.26, metalness: 0.04, envMapIntensity: 1.2 }),
+    plaster: std({ color: 0xeadfcd, roughness: 0.9, bumpMap: plasterBumpTexture(), bumpScale: 0.018 }),
+    plasterDark: std({ color: 0xd8c6ab, roughness: 0.9, bumpMap: plasterBumpTexture(), bumpScale: 0.018 }),
     flowerIvory: std({ color: 0xfff4e2, roughness: 0.72 }),
     flowerBlush: std({ color: 0xf3b6c1, roughness: 0.72 }),
     flowerRose: std({ color: 0xdd7c8e, roughness: 0.72 }),
@@ -621,8 +671,8 @@ export function getMaterials(): SceneMaterials {
     marigold: std({ color: 0xf0911d, roughness: 0.7, emissive: 0x5a2c00, emissiveIntensity: 0.3 }),
     marigoldYellow: std({ color: 0xf6c445, roughness: 0.7, emissive: 0x5a4200, emissiveIntensity: 0.25 }),
     leafDeep: std({ color: 0x35573a, roughness: 0.9 }),
-    redCarpet: std({ map: carpetTexture(), color: 0xffffff, roughness: 0.96 }),
-    grass: std({ map: grassTexture(), color: 0xffffff, roughness: 0.96 }),
+    redCarpet: std({ map: carpetTexture(), bumpMap: carpetTexture(), bumpScale: 0.05, color: 0xffffff, roughness: 0.96 }),
+    grass: std({ map: grassTexture(), bumpMap: grassTexture(), bumpScale: 0.09, color: 0xffffff, roughness: 0.96 }),
     hedge: std({ color: 0x3e6b43, roughness: 0.95 }),
     trunk: std({ color: 0x5a4030, roughness: 0.9 }),
     ledScreen: std({
@@ -635,10 +685,13 @@ export function getMaterials(): SceneMaterials {
     }),
     danceFloor: new THREE.MeshPhysicalMaterial({
       map: danceFloorTexture(),
+      bumpMap: danceFloorTexture(),
+      bumpScale: 0.018,
       roughness: 0.12,
       metalness: 0.08,
       clearcoat: 1,
       clearcoatRoughness: 0.06,
+      envMapIntensity: 1.25,
     }),
     lineGlowWarm: new THREE.MeshBasicMaterial({ color: 0xffc978, transparent: true, opacity: 0.9 }),
     lineGlowPink: new THREE.MeshBasicMaterial({ color: 0xff8fb1, transparent: true, opacity: 0.85 }),
@@ -678,6 +731,52 @@ function fabricTexture(baseHex: number): THREE.CanvasTexture {
       },
       5,
       5
+    )
+  );
+}
+
+function fabricBumpTexture(): THREE.CanvasTexture {
+  return cachedTexture("fabric-bump", () =>
+    makeBumpTexture(
+      128,
+      128,
+      (ctx, w, h) => {
+        ctx.fillStyle = "#808080";
+        ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 4) {
+          ctx.fillStyle = x % 8 === 0 ? "rgba(255,255,255,0.38)" : "rgba(0,0,0,0.28)";
+          ctx.fillRect(x, 0, 2, h);
+        }
+        for (let y = 0; y < h; y += 4) {
+          ctx.fillStyle = y % 8 === 0 ? "rgba(255,255,255,0.24)" : "rgba(0,0,0,0.2)";
+          ctx.fillRect(0, y, w, 2);
+        }
+      },
+      10,
+      10
+    )
+  );
+}
+
+function plasterBumpTexture(): THREE.CanvasTexture {
+  return cachedTexture("plaster-bump", () =>
+    makeBumpTexture(
+      128,
+      128,
+      (ctx, w, h) => {
+        ctx.fillStyle = "#808080";
+        ctx.fillRect(0, 0, w, h);
+        const rnd = seeded(404);
+        for (let i = 0; i < 900; i++) {
+          const v = Math.floor(112 + rnd() * 36);
+          ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+          ctx.beginPath();
+          ctx.arc(rnd() * w, rnd() * h, 1 + rnd() * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+      2,
+      2
     )
   );
 }
@@ -992,6 +1091,10 @@ export function disposeUnownedGroup(root: THREE.Object3D): void {
     if (obj.isMesh || obj.isLine || obj.isPoints) {
       if (obj.userData?.ownedGeometry && obj.geometry) {
         obj.geometry.dispose();
+      }
+      if (obj.userData?.ownedMaterial && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) mat?.dispose?.();
       }
       if (obj.isInstancedMesh && obj.dispose) obj.dispose();
     }

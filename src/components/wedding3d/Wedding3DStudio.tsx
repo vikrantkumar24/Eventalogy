@@ -40,6 +40,7 @@ import {
   Trash2,
   Trees,
   Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import AuthGate from "./AuthGate";
@@ -84,7 +85,7 @@ import {
 } from "./library";
 import { EVENT_PRESETS, EVENT_TYPE_OPTIONS, type EventTypeId } from "./presets";
 import { DEFAULT_PALETTE_ID, getPalette, type DesignPaletteId } from "./palettes";
-import { AmbientSoundPreview } from "./soundPreview";
+import { AmbientSoundPreview, soundProfileFor } from "./soundPreview";
 import type {
   ChatMessage,
   CreatePlanInput,
@@ -339,6 +340,8 @@ export default function Wedding3DStudio() {
   const [flowVisible, setFlowVisible] = useState(false);
   const [soundVisible, setSoundVisible] = useState(false);
   const [soundPlaying, setSoundPlaying] = useState(false);
+  const [soundVolume, setSoundVolume] = useState(80);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [welcomeEventType, setWelcomeEventType] = useState<EventTypeId>("wedding");
@@ -384,6 +387,7 @@ export default function Wedding3DStudio() {
     [plan, selectedId]
   );
   const speakers = useMemo(() => (plan ? findSpeakers(plan) : []), [plan]);
+  const soundProfile = useMemo(() => soundProfileFor(plan?.eventType), [plan?.eventType]);
   const soundCoverage = useMemo(
     () => (plan && soundVisible ? computeSoundCoverage(plan) : null),
     [plan, soundVisible]
@@ -430,7 +434,12 @@ export default function Wedding3DStudio() {
     }
     try {
       const preview = new AmbientSoundPreview();
-      await preview.start();
+      await preview.start({
+        eventType: planRef.current?.eventType,
+        theme: themeRef.current,
+        volume: soundVolume / 100,
+        muted: soundMuted,
+      });
       soundPreviewRef.current = preview;
       setSoundPlaying(true);
       const spatial = engineRef.current?.getAudioSpatial();
@@ -443,7 +452,7 @@ export default function Wedding3DStudio() {
       stopSoundPreview();
       showToast(errorMessage(error) || "Sound preview is not available in this browser.", "error");
     }
-  }, [showToast, soundPlaying, stopSoundPreview]);
+  }, [showToast, soundMuted, soundPlaying, soundVolume, stopSoundPreview]);
 
   /* ------------------------------------------------------------------ */
   /* Auth                                                                */
@@ -1769,7 +1778,7 @@ export default function Wedding3DStudio() {
                             <>
                               <p className="mt-1.5 text-[#a99b85]">
                                 No speakers in this plan yet. Add a left + right pair near the stage to see
-                                coverage and try the ambient sound preview.
+                                coverage and try the event-aware ambient preview.
                               </p>
                               <button
                                 type="button"
@@ -1799,6 +1808,9 @@ export default function Wedding3DStudio() {
                                 <span>Quiet</span>
                                 <span>Strong</span>
                               </div>
+                              <p className="mt-1.5 text-[10px] leading-snug text-[#8fb3d1]" title={soundProfile.description}>
+                                Preview: <b className="font-semibold text-[#cfe9ff]">{soundProfile.label}</b>
+                              </p>
                               <div className="mt-2 flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -1825,9 +1837,50 @@ export default function Wedding3DStudio() {
                                   <Plus className="h-3 w-3" /> Pair
                                 </button>
                               </div>
+                              {soundPlaying && (
+                                <div className="mt-1.5 flex items-center gap-1.5 rounded-xl border border-[#2c3c4c] bg-[#111c26] px-2 py-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = !soundMuted;
+                                      setSoundMuted(next);
+                                      soundPreviewRef.current?.setMuted(next);
+                                    }}
+                                    aria-label={soundMuted ? "Unmute sound preview" : "Mute sound preview"}
+                                    title={soundMuted ? "Unmute sound preview" : "Mute sound preview"}
+                                    className="text-[#bfe2ff] transition hover:text-white"
+                                  >
+                                    {soundMuted ? (
+                                      <VolumeX className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <Volume2 className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    value={soundMuted ? 0 : soundVolume}
+                                    aria-label="Sound preview volume"
+                                    onChange={(event) => {
+                                      const next = Number(event.target.value);
+                                      if (soundMuted && next > 0) {
+                                        setSoundMuted(false);
+                                        soundPreviewRef.current?.setMuted(false);
+                                      }
+                                      setSoundVolume(next);
+                                      soundPreviewRef.current?.setVolume(next / 100);
+                                    }}
+                                    className="h-1 flex-1 cursor-pointer accent-[#7dd3fc]"
+                                  />
+                                  <span className="w-8 text-right text-[9px] tabular-nums text-[#8fa9c4]">
+                                    {soundMuted ? "Muted" : `${soundVolume}%`}
+                                  </span>
+                                </div>
+                              )}
                               <p className="mt-1.5 text-[9px] leading-snug text-[#746856]">
-                                Relative planning preview only, not a calibrated acoustic report. Ambient audio
-                                is synthesised in your browser.
+                                Relative planning preview — not a calibrated acoustic simulation. Event-aware
+                                procedural audio is synthesised in your browser.
                               </p>
                             </>
                           )}

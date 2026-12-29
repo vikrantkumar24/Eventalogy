@@ -110,6 +110,21 @@ const THEMES: Record<ThemeId, ThemeLighting> = {
   },
 };
 
+let floodBeamMaterial: THREE.MeshBasicMaterial | null = null;
+function floodBeam(): THREE.MeshBasicMaterial {
+  if (!floodBeamMaterial) {
+    floodBeamMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfff1d0,
+      transparent: true,
+      opacity: 0.045,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+  return floodBeamMaterial;
+}
+
 let signFaceMaterial: THREE.MeshStandardMaterial | null = null;
 function exitSignMaterial(): THREE.MeshStandardMaterial {
   if (!signFaceMaterial) {
@@ -699,6 +714,19 @@ function buildFestivalGround(root: THREE.Group, plan: DesignPlan, theme: ThemeId
     lamp.position.set(px - sx * 0.26, 7.25, pz - sz * 0.26);
     lamp.lookAt(0, 2, 0);
     root.add(lamp);
+    // Soft floodlight wash across the field
+    const lampPos = new THREE.Vector3(px - sx * 0.26, 7.25, pz - sz * 0.26);
+    const target = new THREE.Vector3(-sx * W * 0.12, 0.8, -sz * L * 0.12);
+    const dir = target.clone().sub(lampPos);
+    const length = dir.length() * 0.72;
+    dir.normalize();
+    const beam = owned(new THREE.Mesh(new THREE.ConeGeometry(Math.max(2.4, length * 0.28), length, 18, 1, true), floodBeam()));
+    beam.position.copy(lampPos).addScaledVector(dir, length / 2);
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+    beam.castShadow = false;
+    beam.receiveShadow = false;
+    beam.renderOrder = 3;
+    root.add(beam);
     if (idx <= 3) chandelierPoints.push({ x: px - sx * 1.2, y: 6.8, z: pz - sz * 1.2 });
   }
 
@@ -894,7 +922,8 @@ function addLights(
   plan: DesignPlan,
   theme: ThemeId,
   consts: ThemeLighting,
-  chandelierPoints: Array<{ x: number; y: number; z: number }>
+  chandelierPoints: Array<{ x: number; y: number; z: number }>,
+  lowPower = false
 ): void {
   const W = plan.room.widthM;
   const L = plan.room.lengthM;
@@ -911,7 +940,8 @@ function addLights(
   lights.add(sun);
   lights.add(sun.target);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowSize = lowPower ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   const shadowSpan = span * 0.72;
   sun.shadow.camera.left = -shadowSpan;
   sun.shadow.camera.right = shadowSpan;
@@ -949,9 +979,16 @@ function addLights(
     const target = new THREE.Object3D();
     target.position.set(stageX, stageTopY, stageZ - stage.depth * 0.08);
     lights.add(target);
+    const isConcert = plan.eventType === "concert_festival";
+    const isCampus = plan.eventType === "campus_event";
+    const spotColors: [number, number] = isConcert
+      ? [0x7dd3fc, 0xff6bb5]
+      : isCampus
+        ? [0xffe0a8, 0xe8c675]
+        : [0xffd08a, 0xff9eb8];
     const spotPositions: Array<[number, number, number, number, number, number]> = [
-      [stageX - stage.width * 0.85, (plan.room.ceilingHeightM ?? 4.5) + 0.8, stageZ + stage.depth * 1.6, 0xffd08a, consts.spotA, 0.46],
-      [stageX + stage.width * 0.85, (plan.room.ceilingHeightM ?? 4.5) + 0.8, stageZ + stage.depth * 1.6, 0xff9eb8, consts.spotB, 0.5],
+      [stageX - stage.width * 0.85, (plan.room.ceilingHeightM ?? 4.5) + 0.8, stageZ + stage.depth * 1.6, spotColors[0], consts.spotA, 0.46],
+      [stageX + stage.width * 0.85, (plan.room.ceilingHeightM ?? 4.5) + 0.8, stageZ + stage.depth * 1.6, spotColors[1], consts.spotB, 0.5],
     ];
     for (const [px, py, pz, color, intensity, angle] of spotPositions) {
       const spot = new THREE.SpotLight(color, intensity, 30, angle, 0.7, 1.3);
@@ -966,7 +1003,12 @@ function addLights(
 /* Public builder                                                      */
 /* ------------------------------------------------------------------ */
 
-export function buildVenue(plan: DesignPlan, theme: ThemeId, m: SceneMaterials): VenueBuildResult {
+export function buildVenue(
+  plan: DesignPlan,
+  theme: ThemeId,
+  m: SceneMaterials,
+  quality: { lowPower?: boolean } = {}
+): VenueBuildResult {
   const root = new THREE.Group();
   const lights = new THREE.Group();
   const consts = THEMES[theme];
@@ -1019,7 +1061,7 @@ export function buildVenue(plan: DesignPlan, theme: ThemeId, m: SceneMaterials):
     }
   }
 
-  addLights(lights, plan, theme, consts, chandelierPoints);
+  addLights(lights, plan, theme, consts, chandelierPoints, quality.lowPower === true);
 
   const background = plan.room.openSky ? new THREE.Color(consts.skyFog) : new THREE.Color(consts.bgIndoor);
   const fog = plan.room.openSky

@@ -8,6 +8,7 @@ import {
   addMesh,
   addSphere,
   boxGeo,
+  campusBannerTexture,
   cylGeo,
   eventScreenTexture,
   getMaterials,
@@ -37,6 +38,67 @@ export function makeBuilderEnv(
   eventType = "wedding"
 ): BuilderEnv {
   return { materials: getMaterials(), roomHeight, openSky, theme, eventType };
+}
+
+interface SweepBeamOptions {
+  up?: boolean;
+  baseX?: number;
+  baseZ?: number;
+  phase?: number;
+  speed?: number;
+  swingX?: number;
+  swingZ?: number;
+  opacity?: number;
+  segments?: number;
+}
+
+/** Additive cone beam with a pivot tagged for the engine's gentle sweep animation. */
+function addSweepBeam(
+  parent: THREE.Group,
+  color: number,
+  radius: number,
+  length: number,
+  x: number,
+  y: number,
+  z: number,
+  opts: SweepBeamOptions = {}
+): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: opts.opacity ?? 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const cone = owned(new THREE.Mesh(new THREE.ConeGeometry(radius, length, opts.segments ?? 16, 1, true), mat));
+  cone.userData.ownedMaterial = true;
+  if (opts.up) {
+    cone.rotation.x = Math.PI;
+    cone.position.set(0, length / 2, 0);
+  } else {
+    cone.position.set(0, -length / 2, 0);
+  }
+  cone.castShadow = false;
+  cone.receiveShadow = false;
+  cone.renderOrder = 4;
+  pivot.add(cone);
+  const baseX = opts.baseX ?? 0;
+  const baseZ = opts.baseZ ?? 0;
+  pivot.rotation.x = baseX;
+  pivot.rotation.z = baseZ;
+  pivot.userData.beamAnim = {
+    baseX,
+    baseZ,
+    phase: opts.phase ?? 0,
+    speed: opts.speed ?? 0.75,
+    swingX: opts.swingX ?? 0,
+    swingZ: opts.swingZ ?? 0,
+  };
+  parent.add(pivot);
+  return pivot;
 }
 
 /* ------------------------------------------------------------------ */
@@ -813,20 +875,25 @@ function buildParLight(o: DesignObject, env: BuilderEnv): THREE.Group {
   addCyl(head, 0.125, 0.125, 0.03, m.candle, 0, 0, 0.135, { seg: 20, rx: Math.PI / 2, castShadow: false });
   addBox(head, 0.34, 0.03, 0.03, m.metal, 0, 0.15, 0, { castShadow: false });
   group.add(head);
-  // soft visible beam
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffc27a,
-    transparent: true,
-    opacity: 0.085,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const beam = owned(new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.8, 18, 1, true), beamMat));
-  beam.position.set(0, headY + 0.25, 1.25);
-  beam.rotation.set(Math.PI - 0.55, 0, 0);
-  beam.renderOrder = 4;
-  group.add(beam);
+  // soft upward beam that sways slightly in the live 3D view
+  addSweepBeam(
+    group,
+    0xffc27a,
+    0.58,
+    Math.min(2.4, Math.max(1.6, h * 1.6)),
+    0,
+    headY,
+    0.1,
+    {
+      up: true,
+      baseX: 0.42,
+      swingX: 0.06,
+      swingZ: 0.07,
+      speed: 0.65,
+      phase: 0.35,
+      opacity: 0.075,
+    }
+  );
   return group;
 }
 
@@ -861,14 +928,35 @@ function buildLightingTruss(o: DesignObject, env: BuilderEnv): THREE.Group {
     addCyl(group, 0.024, 0.024, w + 0.1, m.metal, sx * half, h - 0.12, 0, { rx: Math.PI / 2, seg: 8, castShadow: false });
   }
   // stage lights clamped near the top
-  for (const [lx, ly, lz, ry] of [
+  const trussColors = [0xffd9a0, 0xff9fbe, 0xbcd4ff];
+  const fixtures: Array<[number, number, number, number]> = [
     [0, h - 0.32, half, 0],
     [-half, h - 0.3, 0, Math.PI / 2],
     [half, h - 0.3, 0, -Math.PI / 2],
-  ] as Array<[number, number, number, number]>) {
+  ];
+  fixtures.forEach(([lx, ly, lz, ry], index) => {
     addCyl(group, 0.12, 0.1, 0.2, m.black, lx, ly, lz, { rx: Math.PI / 2, ry, seg: 16, castShadow: false });
     addCyl(group, 0.1, 0.1, 0.025, m.candle, lx, ly - 0.02, lz + (ry === 0 ? 0.12 : 0), { rx: Math.PI / 2, ry, seg: 16, castShadow: false });
-  }
+    const beamLen = Math.min(3.2, Math.max(1.8, h * 0.82));
+    addSweepBeam(
+      group,
+      trussColors[index % trussColors.length],
+      0.62,
+      beamLen,
+      lx,
+      ly - 0.05,
+      lz + (ry === 0 ? 0.12 : 0),
+      {
+        baseX: -0.22,
+        baseZ: lx === 0 ? 0 : Math.sign(lx) * 0.12,
+        swingX: 0.08,
+        swingZ: 0.16,
+        speed: 0.5 + index * 0.07,
+        phase: index * 1.6,
+        opacity: 0.07,
+      }
+    );
+  });
   addBox(group, w + 0.2, 0.06, w + 0.2, m.black, 0, 0.03, 0, { castShadow: false });
   return group;
 }
@@ -1422,6 +1510,19 @@ function corporatePanel(): THREE.MeshStandardMaterial {
   return corporatePanelMaterial;
 }
 
+let campusBannerMaterial: THREE.MeshStandardMaterial | null = null;
+function campusBanner(): THREE.MeshStandardMaterial {
+  if (!campusBannerMaterial) {
+    campusBannerMaterial = new THREE.MeshStandardMaterial({
+      map: campusBannerTexture(),
+      roughness: 0.82,
+      emissive: 0x2a0c14,
+      emissiveIntensity: 0.35,
+    });
+  }
+  return campusBannerMaterial;
+}
+
 function buildStageBase(
   group: THREE.Group,
   w: number,
@@ -1519,6 +1620,24 @@ function buildEventStage(o: DesignObject, env: BuilderEnv): THREE.Group {
     for (const lx of [-screenW * 0.32, 0, screenW * 0.32]) {
       addCyl(group, 0.11, 0.09, 0.22, m.black, lx, trussY - 0.16, -d / 2 + 0.46, { seg: 14, castShadow: false });
       addCyl(group, 0.085, 0.085, 0.03, m.candle, lx, trussY - 0.29, -d / 2 + 0.46, { seg: 14, castShadow: false });
+      addSweepBeam(
+        group,
+        isBirthday ? 0xffb0c8 : 0xffd6a0,
+        0.55,
+        Math.min(3.0, availableH * 0.65),
+        lx,
+        trussY - 0.32,
+        -d / 2 + 0.5,
+        {
+          baseX: -0.18,
+          baseZ: lx === 0 ? 0 : Math.sign(lx) * 0.1,
+          swingX: 0.05,
+          swingZ: 0.12,
+          speed: 0.45,
+          phase: lx * 0.35,
+          opacity: 0.055,
+        }
+      );
     }
     // Two modern lounge chairs on the stage + floral urns at the corners
     for (const sx of [-1, 1]) {
@@ -1607,14 +1726,6 @@ function buildConcertStage(o: DesignObject, env: BuilderEnv): THREE.Group {
   addBox(group, screenW + 0.34, 0.07, 0.14, m.metal, 0, baseY - 0.14, -d / 2 + 0.3, { castShadow: false });
 
   // Side line-array hangs + sub stacks
-  const arrayMat = new THREE.MeshBasicMaterial({
-    color: 0x87a8ff,
-    transparent: true,
-    opacity: 0.075,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
   for (const sx of [-1, 1]) {
     const px = sx * Math.min(w * 0.47, 6.8);
     addBox(group, 0.95, 0.62, 0.75, m.black, px, h + 0.31, -d / 2 + 0.95, { castShadow: true });
@@ -1636,17 +1747,31 @@ function buildConcertStage(o: DesignObject, env: BuilderEnv): THREE.Group {
   }
   const fixtureCount = Math.max(5, Math.min(9, Math.floor(w / 1.6)));
   const beamLen = Math.min(5.5, availableH * 0.85);
+  const beamColors = [0xff5ea8, 0x66d9ff, 0xffc56b, 0xb48cff];
   for (let i = 0; i < fixtureCount; i++) {
     const t = fixtureCount > 1 ? i / (fixtureCount - 1) : 0.5;
     const fx = (-0.5 + t) * trussSpan * 0.88;
     addCyl(group, 0.13, 0.11, 0.26, m.black, fx, trussY - 0.2, -d / 2 + 0.78, { seg: 12, castShadow: false });
     addSphere(group, 0.085, m.screenGlow, fx, trussY - 0.36, -d / 2 + 0.78, { ws: 10, hs: 8, castShadow: false });
-    const beam = owned(new THREE.Mesh(new THREE.ConeGeometry(0.8, beamLen, 16, 1, true), arrayMat));
-    beam.position.set(fx + (t - 0.5) * 1.2, trussY - 0.35 - beamLen / 2, -d / 2 + 0.78 + beamLen * 0.12);
-    beam.rotation.z = (t - 0.5) * 0.55;
-    beam.rotation.x = 0.25;
-    beam.renderOrder = 4;
-    group.add(beam);
+    addSweepBeam(
+      group,
+      beamColors[i % beamColors.length],
+      0.78,
+      beamLen,
+      fx,
+      trussY - 0.34,
+      -d / 2 + 0.78,
+      {
+        baseX: -0.3 + (t - 0.5) * 0.18,
+        baseZ: (t - 0.5) * 0.5,
+        swingX: 0.16,
+        swingZ: 0.26,
+        speed: 0.65 + (i % 3) * 0.12,
+        phase: i * 1.55,
+        opacity: 0.085,
+        segments: 18,
+      }
+    );
   }
   return group;
 }
@@ -1673,6 +1798,14 @@ function buildCampusStage(o: DesignObject, env: BuilderEnv): THREE.Group {
   screen.renderOrder = 1;
   addBox(group, screenW + 0.36, 0.07, 0.12, m.goldBright, 0, baseY + screenH + 0.14, -d / 2 + 0.32);
   addBox(group, screenW + 0.36, 0.07, 0.12, m.goldBright, 0, baseY - 0.14, -d / 2 + 0.32);
+  // Campus welcome banner above the backdrop screen
+  const bannerW = Math.min(w * 0.5, 6.2, availableH * 0.95);
+  const bannerH = bannerW * 0.1875;
+  const bannerY = Math.min(
+    h + availableH + 0.05 - bannerH / 2,
+    baseY + screenH + 0.14 + bannerH / 2
+  );
+  addMesh(group, planeGeo(bannerW, bannerH), campusBanner(), 0, bannerY, -d / 2 + 0.36, { castShadow: false });
   const panelW = Math.max(0.8, (w * 0.86 - screenW) / 2 - 0.25);
   for (const sx of [-1, 1]) {
     const px = sx * (screenW / 2 + 0.3 + panelW / 2);

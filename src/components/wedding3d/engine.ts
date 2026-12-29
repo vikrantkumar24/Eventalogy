@@ -186,10 +186,29 @@ export class Wedding3DEngine {
   private walkColliders: Array<{ x: number; y: number; width: number; depth: number }> = [];
   private lastRenderTime = 0;
 
+  // Quality guardrails + animated concert lighting
+  private lowPower = false;
+  private reducedMotion = false;
+  private maxPixelRatio = 1.75;
+  private useComposer = true;
+  private perfTuned = false;
+  private perfFrames = 0;
+  private perfTime = 0;
+  private animatedBeams: THREE.Object3D[] = [];
+
   constructor(container: HTMLElement, callbacks: EngineCallbacks, theme: ThemeId) {
     this.container = container;
     this.callbacks = callbacks;
     this.theme = theme;
+    const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const cores =
+      typeof navigator !== "undefined" && typeof navigator.hardwareConcurrency === "number"
+        ? navigator.hardwareConcurrency
+        : 8;
+    this.lowPower = coarse || cores <= 4;
+    this.reducedMotion =
+      typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.maxPixelRatio = this.lowPower ? 1.2 : 1.75;
     applyScenePalette(this.paletteId);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -197,12 +216,12 @@ export class Wedding3DEngine {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = this.lowPower ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     const canvas = this.renderer.domElement;
     canvas.style.position = "absolute";
     canvas.style.inset = "0";
@@ -281,8 +300,10 @@ export class Wedding3DEngine {
     this.overlayGroup.add(this.ghostMesh, this.ghostEdges);
     unitBox.dispose();
 
-    // Post-processing (bloom gives chandeliers, candles and fairy lights a glow)
+    // Post-processing (bloom gives chandeliers, candles and fairy lights a glow).
+    // Skipped on low-power/mobile devices to keep interactions smooth.
     try {
+      if (this.lowPower) throw new Error("Skip bloom on low-power devices");
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.14, 0.5, 0.9);
@@ -591,7 +612,7 @@ export class Wedding3DEngine {
       });
       this.lightsGroup = null;
     }
-    const result = buildVenue(this.plan, this.theme, this.materials);
+    const result = buildVenue(this.plan, this.theme, this.materials, { lowPower: this.lowPower });
     this.venueRoot = result.root;
     this.lightsGroup = result.lights;
     this.scene.add(result.root);
@@ -614,6 +635,7 @@ export class Wedding3DEngine {
       disposeUnownedGroup(child);
     }
     this.groupsById.clear();
+    this.animatedBeams = [];
     const W = this.plan.room.widthM;
     const L = this.plan.room.lengthM;
     const env = makeBuilderEnv(
@@ -626,6 +648,9 @@ export class Wedding3DEngine {
       const group = buildObjectGroup(obj, env);
       if (obj.rotation) group.rotation.y = -THREE.MathUtils.degToRad(obj.rotation);
       group.position.set(obj.x - W / 2, 0, obj.y - L / 2);
+      group.traverse((child) => {
+        if (child.userData?.beamAnim) this.animatedBeams.push(child);
+      });
       this.objectsGroup.add(group);
       this.groupsById.set(obj.id, group);
     }
@@ -1398,6 +1423,7 @@ export class Wedding3DEngine {
     const now = performance.now() / 1000;
     const dt = Math.max(0.001, Math.min(0.05, now - this.lastRenderTime));
     this.lastRenderTime = now;
+    if (this.animatedBeams.length > 0 && !this.reducedMotion) this.updateBeams(now);
     if (this.walkMode) {
       this.updateWalk(dt);
       this.updateFlowAnimation(dt);
@@ -1407,7 +1433,8 @@ export class Wedding3DEngine {
       this.updateFlowAnimation(dt);
     }
     this.updateSelectionBox();
-    if (this.composer) {
+    this.monitorPerformance(dt);
+    if (this.composer && this.useComposer) {
       try {
         this.composer.render();
       } catch {
@@ -1420,11 +1447,38 @@ export class Wedding3DEngine {
     }
   };
 
+  /** Gently sweeps tagged stage/truss beam pivots (live 3D view only, never in drawings). */
+  private updateBeams(now: number): void {
+    for (const pivot of this.animatedBeams) {
+      const a = pivot.userData.beamAnim as
+        | { baseX: number; baseZ: number; phase: number; speed: number; swingX: number; swingZ: number }
+        | undefined;
+      if (!a) continue;
+      pivot.rotation.x = a.baseX + Math.sin(now * a.speed + a.phase) * a.swingX;
+      pivot.rotation.z = a.baseZ + Math.cos(now * a.speed * 0.83 + a.phase * 1.4) * a.swingZ;
+    }
+  }
+
+  /** If the first few seconds run slowly, drop bloom and pixel ratio once. */
+  private monitorPerformance(dt: number): void {
+    if (this.perfTuned || this.lowPower) return;
+    this.perfTime += dt;
+    this.perfFrames += 1;
+    if (this.perfTime < 2.8) return;
+    const fps = this.perfFrames / this.perfTime;
+    this.perfTuned = true;
+    if (fps < 24) {
+      this.useComposer = false;
+      this.maxPixelRatio = 1;
+      this.resize();
+    }
+  }
+
   private resize(): void {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
