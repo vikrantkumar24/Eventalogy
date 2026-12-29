@@ -1,7 +1,7 @@
 # 3D Event Studio — Phase 4 Plan (draft)
 
 Date: 28 Dec 2026
-Status: **Milestone 1 (Concert + Campus) implemented and live 29 Dec 2026; Milestones 2–5 planned**
+Status: **Milestones 1–2 (Concert + Campus; Venue photos + Android in-app browser) implemented and live 29 Dec 2026; Milestones 3–5 planned**
 Scope: Web-only `/studio/3d` plus supporting backend design APIs. No Android APK/AAB builds.
 
 ## 1. Goal
@@ -214,7 +214,7 @@ Recommended: build in 5 independently deployable milestones.
    - Backend event types + `standing` mode + run-of-show + assistant pieces.
    - 6 presets, 5–6 pieces, concert/campus stages + festival venue, UI copy/icons.
    - Flutter labels only.
-2. **Milestone 2 — Venue photos + app access**
+2. **Milestone 2 — Venue photos + app access (DONE — live 29 Dec 2026)**
    - Venue photo upload/append/remove in Flutter app + web Studio + 3D photo reference panel.
    - Storage upload/migration + validation/security.
    - Android in-app browser WebView for `/studio/3d` + login handoff.
