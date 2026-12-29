@@ -14,14 +14,14 @@
 > **India ka Appna Event Platform — every detail, engineered.**
 
 ### Short Bio (25 words — Instagram / X / Play Store short)
-> Eventalogy International brings AI event planning, 3D venue & stage layouts, verified partners, and structured escrow workflows together in one workspace at eventalogy.com.
+> Eventalogy International brings AI event planning, 3D venue & stage layouts, listed partners, and structured escrow workflows together in one workspace at eventalogy.com.
 
 ### Medium Bio (LinkedIn / App Store / Directory listing)
-> Eventalogy International is an end-to-end event planning and production platform built for India. Clients plan venues, budgets, and 3D stage & seating layouts inside the Eventalogy Studio, while verified venues and vendors manage RFQs, availability, bookings, and milestone settlements through the dedicated Eventalogy Partner portal.
+> Eventalogy International is an end-to-end event planning and production platform built for India. Clients plan venues, budgets, and 3D stage & seating layouts inside the Eventalogy Studio, while listed venues and vendors manage RFQs, availability, bookings, and milestone settlements through the dedicated Eventalogy Partner portal.
 
 ### Press Boilerplate (End of press releases)
 > **About Eventalogy International Pvt Ltd**  
-> Eventalogy International Pvt Ltd (CIN: `U56210CT2026PTC021046`) builds software infrastructure for modern events across India — combining AI-assisted planning, 3D spatial layouts, verified venue and vendor discovery, and structured booking workflows at [https://eventalogy.com](https://eventalogy.com).
+> Eventalogy International Pvt Ltd (CIN: `U56210CT2026PTC021046`) builds software infrastructure for modern events across India — combining AI-assisted planning, 3D spatial layouts, venue and vendor discovery, and structured booking workflows at [https://eventalogy.com](https://eventalogy.com).
 
 ---
 
@@ -35,8 +35,8 @@
   - Planning & 3D workspace: **Eventalogy Studio**
 
 ## 3. Co-Branding & Partner Badge Rules
-- Verified venues and vendors listed on Eventalogy may display **`verified-partner-pill-*.png`** or **`verified-partner-seal-gold-1024x1024.png`** on their websites, quotes, and social pages.
-- Do not modify badge wording, stretch proportions, or imply ownership/endorsement beyond verified listing status.
+- Do not use "verified partner" badges or imply third-party verification until an official verification program is published.
+- Only use partner badges and co-branding assets approved in writing by Eventalogy International.
 
 ## 4. Official Links & Handles Checklist
 - Website: `https://eventalogy.com`

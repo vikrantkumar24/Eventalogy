@@ -54,7 +54,7 @@
 | Champagne | `#FFF0A8` | Subtle accent highlights |
 | Text Primary | `#F9FAFB` | Headlines & primary copy |
 | Text Secondary | `#9CA3AF` | Metadata, hints, captions |
-| Success | `#10B981` | Verified / paid / confirmed states |
+| Success | `#10B981` | Paid / confirmed states |
 | Warning | `#F59E0B` | Pending / review states |
 | Error | `#FF4C4C` | Destructive / validation errors |
 | Info | `#60A5FA` | Informational notices |

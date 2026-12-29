@@ -13,7 +13,7 @@ For printers, fabricators, embroidery vendors, and signage teams producing physi
 | Mid Gold | Borders / secondary rules | `#B8860B` | `184, 134, 11` | `26, 44, 100, 8` |
 | Deep Gold | High-contrast buttons & text | `#996515` | `153, 101, 21` | `32, 56, 100, 20` |
 | Bright Gold (Studio) | Digital CTA highlights | `#FFD700` | `255, 215, 0` | `0, 16, 100, 0` |
-| Emerald | Verified Partner seal / success | `#10B981` | `16, 185, 129` | `78, 0, 62, 0` |
+| Emerald | Partner seal / success | `#10B981` | `16, 185, 129` | `78, 0, 62, 0` |
 
 > **Printer Tip:** For luxury business cards and event invites, request **matte black soft-touch lamination + raised gold foil stamping** on the folded "E" mark instead of plain CMYK ink. Always run a physical proof before bulk printing.
 

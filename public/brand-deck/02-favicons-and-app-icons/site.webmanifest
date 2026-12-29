@@ -1,7 +1,7 @@
 {
   "name": "Eventalogy International",
   "short_name": "Eventalogy",
-  "description": "India ka Appna Event Platform — plan venues, 3D layouts, and verified event partners.",
+  "description": "India ka Appna Event Platform — plan venues, 3D layouts, and event partners.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#070709",
