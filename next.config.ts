@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
     ],
   },
+  async rewrites() {
+    return [
+      { source: "/studio", destination: "/studio/index.html" },
+      { source: "/studio/", destination: "/studio/index.html" },
+      { source: "/brand-deck", destination: "/brand-deck/index.html" },
+      { source: "/brand-deck/", destination: "/brand-deck/index.html" },
+    ];
+  },
   async headers() {
     return [
       {
