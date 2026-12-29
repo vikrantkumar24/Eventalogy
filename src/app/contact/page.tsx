@@ -107,24 +107,6 @@ export default function ContactPage() {
                   contact@eventalogy.com
                 </a>
               </div>
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 shrink-0 text-brand-goldDark" />
-                <a
-                  href="mailto:support@eventalogy.com"
-                  className="font-semibold text-textPrimary hover:text-brand-goldDark"
-                >
-                  support@eventalogy.com
-                </a>
-              </div>
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 shrink-0 text-brand-goldDark" />
-                <a
-                  href="mailto:partners@eventalogy.com"
-                  className="font-semibold text-textPrimary hover:text-brand-goldDark"
-                >
-                  partners@eventalogy.com
-                </a>
-              </div>
             </div>
           </div>
 

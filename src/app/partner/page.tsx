@@ -35,14 +35,14 @@ export default function PartnerPage() {
           cta: "Ask a question",
         },
         {
-          tag: "Venues, vendors & sponsors",
-          title: "partners@eventalogy.com",
-          body: "For venue and vendor onboarding, listing questions, partnerships and event sponsorships.",
-          href: "mailto:partners@eventalogy.com",
-          cta: "Email the partner team",
+          tag: "Become a partner",
+          title: "contact@eventalogy.com",
+          body: "For venue and vendor onboarding, listing questions and partnership enquiries.",
+          href: "mailto:contact@eventalogy.com?subject=Partnership%20enquiry",
+          cta: "Email us about partnering",
         },
       ]}
-      note="Reach us at partners@eventalogy.com for venue and vendor listings, partnerships and sponsorships. Listings show the details shared by the venue or partner — no placeholder capacity or pricing. Confirm current availability, pricing and documents directly before paying."
+      note="Reach us at contact@eventalogy.com for venue and vendor listings and partnership enquiries. Listings show the details shared by the venue or partner — no placeholder capacity or pricing. Confirm current availability, pricing and documents directly before paying."
     />
   );
 }

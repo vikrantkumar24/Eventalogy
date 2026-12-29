@@ -4,7 +4,7 @@ import SitemapPageShell from "@/components/SitemapPageShell";
 export const metadata: Metadata = {
   title: "Support & Helpdesk",
   description:
-    "Get help from the Eventalogy team via WhatsApp or email for event plans, bookings, payments, technical issues and data privacy requests.",
+    "Get help from the Eventalogy team via WhatsApp or email for event plans, bookings, payments and data privacy requests.",
   alternates: { canonical: "/support" },
 };
 
@@ -23,20 +23,6 @@ export default function SupportPage() {
           body: "For help with an event plan, a booking, or listing your business. Include your booking or event reference if you have one.",
           href: "https://wa.me/918000093812?text=Hi%20Eventalogy!%20I%20need%20help.",
           cta: "Open WhatsApp",
-        },
-        {
-          tag: "Helpdesk & support",
-          title: "support@eventalogy.com",
-          body: "For help with an event plan, a booking, payments or your account. Include your booking or event reference if you have one.",
-          href: "mailto:support@eventalogy.com",
-          cta: "Email support",
-        },
-        {
-          tag: "Technical issues",
-          title: "tech@eventalogy.com",
-          body: "For website bugs, login problems, API or developer-tool issues and bug reports.",
-          href: "mailto:tech@eventalogy.com",
-          cta: "Email tech team",
         },
         {
           tag: "Data & privacy",
