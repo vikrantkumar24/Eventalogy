@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import AuthGate from "./AuthGate";
 import DrawingsModal from "./DrawingsModal";
+import ExportMenu from "./ExportMenu";
 import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
@@ -62,6 +63,14 @@ import {
   uploadVenuePhoto,
 } from "./api";
 import { interpretChatCommand } from "./assistant";
+import {
+  download3dViewDataUrl,
+  downloadBackendExport,
+  downloadFloorPlanSvg,
+  downloadStyledGlbBuffer,
+  formatFileSize,
+  type BackendExportFormat,
+} from "./exports";
 import {
   Wedding3DEngine,
   type CameraPreset,
@@ -344,6 +353,9 @@ export default function Wedding3DStudio() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [includeScreenshotOverlays, setIncludeScreenshotOverlays] = useState(false);
   const [welcomeEventType, setWelcomeEventType] = useState<EventTypeId>("wedding");
 
   // Refs mirror latest values for engine callbacks and async handlers.
@@ -352,6 +364,7 @@ export default function Wedding3DStudio() {
   const planRef = useRef<DesignPlan | null>(plan);
   const selectedIdRef = useRef<string | null>(selectedId);
   const savingRef = useRef(false);
+  const exportBusyRef = useRef(false);
   const chatBusyRef = useRef(false);
   const userRef = useRef<User | null>(user);
   const libraryRef = useRef<LibraryItem[]>([]);
@@ -877,7 +890,7 @@ export default function Wedding3DStudio() {
 
   const getStudioToken = useCallback(async () => {
     const currentUser = userRef.current;
-    if (!currentUser) throw new Error("Sign in again to manage venue photos.");
+    if (!currentUser) throw new Error("Sign in again to continue.");
     return getIdTokenSafe(currentUser);
   }, []);
 
@@ -904,6 +917,93 @@ export default function Wedding3DStudio() {
     },
     [applyRevision]
   );
+
+  /* ------------------------------------------------------------------ */
+  /* Exports: backend drawings, JSON, GLB, 3D view and styled GLB        */
+  /* ------------------------------------------------------------------ */
+
+  const runExportTask = useCallback(
+    async (
+      action: string,
+      task: () => Promise<{ filename: string; message?: string }>
+    ): Promise<boolean> => {
+      if (exportBusyRef.current) return false;
+      if (savingRef.current) {
+        setExportError("A change is still saving. Try that export again in a second.");
+        return false;
+      }
+      exportBusyRef.current = true;
+      setExportBusy(action);
+      setExportError(null);
+      try {
+        const result = await task();
+        showToast(result.message || `Downloaded ${result.filename}`, "success");
+        return true;
+      } catch (error) {
+        const message = errorMessage(error);
+        setExportError(message);
+        showToast(`Export failed - ${message}`, "error");
+        return false;
+      } finally {
+        exportBusyRef.current = false;
+        setExportBusy(null);
+      }
+    },
+    [showToast]
+  );
+
+  const handleExportFloorPlanSvg = useCallback(async () => {
+    const current = planRef.current;
+    if (!current) return false;
+    return runExportTask("svg", async () => ({ filename: downloadFloorPlanSvg(current) }));
+  }, [runExportTask]);
+
+  const handleExportBackend = useCallback(
+    async (format: BackendExportFormat) => {
+      const current = planRef.current;
+      if (!current) {
+        setExportError("Open a plan first.");
+        return false;
+      }
+      return runExportTask(format, async () => {
+        const token = await getStudioToken();
+        return { filename: await downloadBackendExport(token, current, format) };
+      });
+    },
+    [getStudioToken, runExportTask]
+  );
+
+  const handleExport3dView = useCallback(async () => {
+    const current = planRef.current;
+    if (!current) return false;
+    return runExportTask("3d-view", async () => {
+      const engine = engineRef.current;
+      if (!engine) throw new Error("The 3D view is not ready yet.");
+      const dataUrl = engine.captureScreenshot({ includeOverlays: includeScreenshotOverlays });
+      if (!dataUrl) {
+        throw new Error("Could not capture the 3D view. Wait for the scene to finish loading and try again.");
+      }
+      return { filename: download3dViewDataUrl(current, dataUrl) };
+    });
+  }, [includeScreenshotOverlays, runExportTask]);
+
+  const handleExportStyledGlb = useCallback(async () => {
+    const current = planRef.current;
+    if (!current) return false;
+    return runExportTask("styled-glb", async () => {
+      const engine = engineRef.current;
+      if (!engine) throw new Error("The 3D view is not ready yet.");
+      const buffer = await engine.exportStyledGlb();
+      if (!buffer) {
+        throw new Error("Styled GLB could not be generated in this browser. Use the GLB planning model instead.");
+      }
+      const { filename, bytes } = downloadStyledGlbBuffer(current, buffer);
+      return {
+        filename,
+        message: `Downloaded ${filename} (${formatFileSize(bytes)})`,
+      };
+    });
+  }, [runExportTask]);
 
   /* ------------------------------------------------------------------ */
   /* Selection edit actions                                              */
@@ -1585,6 +1685,18 @@ export default function Wedding3DStudio() {
               Photos{(plan.room?.venuePhotos?.length || 0) > 0 ? ` (${plan.room.venuePhotos!.length})` : ""}
             </button>
           )}
+          <ExportMenu
+            plan={plan}
+            disabled={!!exportBusy || saving || creatingPlan || switchingPlan}
+            busyAction={exportBusy}
+            error={exportError}
+            includeOverlays={includeScreenshotOverlays}
+            onIncludeOverlaysChange={setIncludeScreenshotOverlays}
+            onExportFloorPlanSvg={handleExportFloorPlanSvg}
+            onExportBackend={handleExportBackend}
+            onExportStyledGlb={handleExportStyledGlb}
+            onExport3dView={handleExport3dView}
+          />
           <a
             href={outputLink}
             target="_blank"
@@ -2356,7 +2468,18 @@ export default function Wedding3DStudio() {
       </div>
 
       {/* 2D drawings generated from the same plan geometry */}
-      <DrawingsModal open={drawingsOpen} plan={plan} onClose={() => setDrawingsOpen(false)} />
+      <DrawingsModal
+        open={drawingsOpen}
+        plan={plan}
+        onClose={() => setDrawingsOpen(false)}
+        exportBusy={exportBusy}
+        exportError={exportError}
+        includeOverlays={includeScreenshotOverlays}
+        onIncludeOverlaysChange={setIncludeScreenshotOverlays}
+        onExportBackend={handleExportBackend}
+        onExportStyledGlb={handleExportStyledGlb}
+        onExport3dView={handleExport3dView}
+      />
       <VenuePhotosModal
         open={photosOpen}
         plan={plan}

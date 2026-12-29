@@ -1,8 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, FileImage, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Box,
+  Braces,
+  Camera,
+  Download,
+  FileCode2,
+  FileImage,
+  FileText,
+  Loader2,
+  X,
+} from "lucide-react";
 import { buildDrawingSet, downloadSvgFile } from "./drawings";
+import { BACKEND_EXPORTS, type BackendExportFormat } from "./exports";
 import type { DesignPlan } from "./types";
 
 type DrawingTab = "top" | "front" | "side";
@@ -17,10 +29,24 @@ export default function DrawingsModal({
   open,
   plan,
   onClose,
+  exportBusy = null,
+  exportError = null,
+  includeOverlays = false,
+  onIncludeOverlaysChange,
+  onExportBackend,
+  onExportStyledGlb,
+  onExport3dView,
 }: {
   open: boolean;
   plan: DesignPlan | null;
   onClose: () => void;
+  exportBusy?: string | null;
+  exportError?: string | null;
+  includeOverlays?: boolean;
+  onIncludeOverlaysChange?: (value: boolean) => void;
+  onExportBackend?: (format: BackendExportFormat) => Promise<boolean>;
+  onExportStyledGlb?: () => Promise<boolean>;
+  onExport3dView?: () => Promise<boolean>;
 }) {
   const [tab, setTab] = useState<DrawingTab>("top");
   const drawings = useMemo(() => (plan && open ? buildDrawingSet(plan) : null), [plan, open]);
@@ -39,6 +65,19 @@ export default function DrawingsModal({
   const baseName = `event-plan-${(plan.eventTitle || "wedding").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "wedding"}-v${plan.version}-r${plan.revision}`;
   const current = drawings[tab];
   const activeTab = TABS.find((t) => t.id === tab) || TABS[0];
+  const backendBusy = exportBusy !== null && exportBusy !== "svg";
+  const backendDisabled = backendBusy || !plan.designId;
+  const drawingExports = BACKEND_EXPORTS.filter((item) => ["png", "pdf", "dxf"].includes(item.format));
+  const modelExports = BACKEND_EXPORTS.filter((item) => ["glb", "json"].includes(item.format));
+  const formatIcon = (format: BackendExportFormat, className = "h-3.5 w-3.5") => {
+    if (format === "png") return <FileImage className={className} />;
+    if (format === "pdf") return <FileText className={className} />;
+    if (format === "dxf") return <FileCode2 className={className} />;
+    if (format === "glb") return <Box className={className} />;
+    return <Braces className={className} />;
+  };
+  const exportButtonClass =
+    "inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#1a1510] px-2.5 py-1.5 text-[11px] font-semibold text-[#d6c8b2] transition hover:border-[#c9a24f] hover:text-white disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
     <div
@@ -97,6 +136,108 @@ export default function DrawingsModal({
           >
             <Download className="h-3.5 w-3.5" /> Download {activeTab.label} SVG
           </button>
+        </div>
+
+        {/* Export plan pack (backend PNG/PDF/DXF/GLB/JSON + 3D view + styled GLB) */}
+        <div className="flex shrink-0 flex-col gap-2 border-b border-[#2d251b] bg-[#110e0a] px-4 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#c7a85f]">
+              <Download className="h-3 text-[#d6b25e]" /> Export plan pack
+            </span>
+            {drawingExports.map((item) => (
+              <button
+                key={item.format}
+                type="button"
+                aria-label={`Download ${item.label}`}
+                title={item.note}
+                disabled={backendDisabled || !onExportBackend}
+                onClick={() => void onExportBackend?.(item.format)}
+                className={exportButtonClass}
+              >
+                {exportBusy === item.format ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  formatIcon(item.format)
+                )}
+                {item.label}
+              </button>
+            ))}
+            {modelExports.map((item) => (
+              <button
+                key={item.format}
+                type="button"
+                aria-label={`Download ${item.label}`}
+                title={item.note}
+                disabled={backendDisabled || !onExportBackend}
+                onClick={() => void onExportBackend?.(item.format)}
+                className={exportButtonClass}
+              >
+                {exportBusy === item.format ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  formatIcon(item.format)
+                )}
+                {item.label}
+              </button>
+            ))}
+            {onExportStyledGlb && (
+              <button
+                type="button"
+                aria-label="Download Styled planning model (GLB)"
+                title="Current palette and scene materials, built in your browser (larger file)"
+                disabled={backendDisabled}
+                onClick={() => void onExportStyledGlb()}
+                className={exportButtonClass}
+              >
+                {exportBusy === "styled-glb" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Box className="h-3.5 w-3.5" />
+                )}
+                Styled model (GLB)
+              </button>
+            )}
+            {onExport3dView && (
+              <button
+                type="button"
+                aria-label="Download 3D view (PNG)"
+                title="Captures the current 3D camera view without UI chrome"
+                disabled={backendDisabled}
+                onClick={() => void onExport3dView()}
+                className={exportButtonClass}
+              >
+                {exportBusy === "3d-view" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
+                3D view (PNG)
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            {onIncludeOverlaysChange && (
+              <label className="flex cursor-pointer items-center gap-2 text-[10px] text-[#a99b85]">
+                <input
+                  type="checkbox"
+                  checked={includeOverlays}
+                  onChange={(event) => onIncludeOverlaysChange(event.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#d6b25e]"
+                />
+                Include overlays in 3D capture (selection and UI always hidden)
+              </label>
+            )}
+            <span className="text-[9.5px] leading-snug text-[#7d705f]">
+              PNG / PDF / DXF are preliminary drawings. Backend GLB is a simple coloured model; styled
+              planning model (GLB) keeps the current palette and materials.
+            </span>
+          </div>
+          {exportError && (
+            <div className="flex items-start gap-1.5 rounded-xl border border-[#6b2d34] bg-[#2a1317] px-2.5 py-2 text-[10px] leading-snug text-[#ffb9c0]">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{exportError}</span>
+            </div>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto bg-[#0d0b09] p-3 sm:p-4">

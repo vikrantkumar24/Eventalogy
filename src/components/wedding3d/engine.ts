@@ -5,6 +5,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { buildObjectGroup, makeBuilderEnv } from "./objectBuilders";
 import { applyScenePalette, boxGeo, disposeUnownedGroup, getMaterials } from "./sceneKit";
 import { DEFAULT_PALETTE_ID, isPaletteId } from "./palettes";
@@ -221,7 +222,8 @@ export class Wedding3DEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = this.lowPower ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    // three r188 removed PCFSoftShadowMap; PCFShadowMap is the supported soft-ish shadow type.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const canvas = this.renderer.domElement;
     canvas.style.position = "absolute";
     canvas.style.inset = "0";
@@ -1098,6 +1100,118 @@ export class Wedding3DEngine {
     const span = Math.max(W, L);
     const proximity = Math.max(0, Math.min(1, 1 - dist / (span * 0.65)));
     return { pan, proximity };
+  }
+
+  /* ----------------------------- Exports ----------------------------- */
+
+  /**
+   * Captures the current 3D canvas (current camera, no UI chrome) as a PNG data URL.
+   * Selection/ghost helpers are always hidden; overlay heatmaps only show when requested.
+   */
+  captureScreenshot(options: { includeOverlays?: boolean } = {}): string | null {
+    if (this.disposed) return null;
+    const canvas = this.renderer.domElement;
+    if (!canvas) return null;
+    const includeOverlays = options.includeOverlays === true;
+    const prev = {
+      selection: this.selectionBox.visible,
+      ghost: this.ghostMesh.visible,
+      ghostEdges: this.ghostEdges.visible,
+      zones: this.zonesGroup.visible,
+      flow: this.flowGroup.visible,
+      sound: this.soundGroup.visible,
+    };
+    this.selectionBox.visible = false;
+    this.ghostMesh.visible = false;
+    this.ghostEdges.visible = false;
+    if (!includeOverlays) {
+      this.zonesGroup.visible = false;
+      this.flowGroup.visible = false;
+      this.soundGroup.visible = false;
+    }
+    let dataUrl: string | null = null;
+    try {
+      // Render immediately before reading pixels so the WebGL buffer is still valid.
+      if (this.composer && this.useComposer) {
+        try {
+          this.composer.render();
+        } catch {
+          this.composer = null;
+          this.bloomPass = null;
+          this.renderer.render(this.scene, this.camera);
+        }
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+      dataUrl = canvas.toDataURL("image/png");
+    } catch {
+      dataUrl = null;
+    } finally {
+      this.selectionBox.visible = prev.selection;
+      this.ghostMesh.visible = prev.ghost;
+      this.ghostEdges.visible = prev.ghostEdges;
+      this.zonesGroup.visible = prev.zones;
+      this.flowGroup.visible = prev.flow;
+      this.soundGroup.visible = prev.sound;
+    }
+    return dataUrl;
+  }
+
+  /**
+   * Browser-side styled GLB export from the current Three.js scene (materials/geometry).
+   * Excludes overlays, lights, helpers, sky domes, outer ground and additive beams.
+   */
+  async exportStyledGlb(): Promise<ArrayBuffer | null> {
+    if (this.disposed || !this.plan) return null;
+    const exportRoot = new THREE.Group();
+    exportRoot.name = "EventalogyStyledPlan";
+    const cloneForExport = (source: THREE.Object3D | null): THREE.Object3D | null => {
+      if (!source) return null;
+      const clone = source.clone(true);
+      const remove: THREE.Object3D[] = [];
+      clone.traverse((obj: any) => {
+        if (obj.isLight || obj.isCamera || obj.isLine || obj.isPoints || obj.isSprite) {
+          remove.push(obj);
+          return;
+        }
+        if (!obj.isMesh) return;
+        const mat = obj.material as THREE.Material | THREE.Material[] | undefined;
+        const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+        if (
+          mats.some(
+            (m: any) => m?.transparent && (m.blending === THREE.AdditiveBlending || m.blending === THREE.CustomBlending)
+          )
+        ) {
+          remove.push(obj);
+          return;
+        }
+        const geo = obj.geometry as THREE.BufferGeometry | undefined;
+        if (geo) {
+          if (!geo.boundingSphere) geo.computeBoundingSphere();
+          if ((geo.boundingSphere?.radius ?? 0) > 80) {
+            remove.push(obj); // large sky dome / outer ground planes
+          }
+        }
+      });
+      for (const obj of remove) obj.parent?.remove(obj);
+      return clone;
+    };
+    const venueClone = cloneForExport(this.venueRoot);
+    const objectsClone = cloneForExport(this.objectsGroup);
+    if (venueClone) exportRoot.add(venueClone);
+    if (objectsClone) exportRoot.add(objectsClone);
+    if (exportRoot.children.length === 0) return null;
+    try {
+      const exporter = new GLTFExporter();
+      const result = await exporter.parseAsync(exportRoot, {
+        binary: true,
+        onlyVisible: true,
+        maxTextureSize: 1024,
+      });
+      return result instanceof ArrayBuffer ? result : null;
+    } catch {
+      return null;
+    }
   }
 
   /* ----------------------------- Insight overlays ----------------------------- */
