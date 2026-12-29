@@ -1,6 +1,11 @@
 import type { EquipmentItem } from "./equipment_catalog";
 
-export type CanonicalEventType = "wedding" | "corporate_conference" | "birthday";
+export type CanonicalEventType =
+  | "wedding"
+  | "corporate_conference"
+  | "birthday"
+  | "concert_festival"
+  | "campus_event";
 
 export type DesignObjectLayer =
   | "stage"

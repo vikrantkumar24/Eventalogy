@@ -35,7 +35,11 @@ const EVENT_LABELS: Record<CanonicalEventType, string> = {
   wedding: "Wedding",
   corporate_conference: "Corporate Conference",
   birthday: "Birthday / Private Party",
+  concert_festival: "Concert / Festival",
+  campus_event: "Campus Programme",
 };
+
+const SUPPORTED_EVENT_TYPES = "wedding, corporate_conference, birthday, concert_festival, campus_event";
 
 const DEFAULT_CEILING_M = 3.5;
 const CELL_GAP_M = 1.2;
@@ -46,7 +50,7 @@ const MIN_AISLE_WIDTH_M = 1.0;
 
 export function normalizeEventType(raw: unknown): CanonicalEventType {
   if (typeof raw !== "string" || !raw.trim()) {
-    throw new DesignInputError("eventType is required. Supported: wedding, corporate_conference, birthday.");
+    throw new DesignInputError(`eventType is required. Supported: ${SUPPORTED_EVENT_TYPES}.`);
   }
   const v = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (["wedding", "shaadi", "marriage", "reception"].includes(v)) return "wedding";
@@ -58,8 +62,39 @@ export function normalizeEventType(raw: unknown): CanonicalEventType {
   if (["birthday", "birthday_party", "private_party", "party", "anniversary"].includes(v)) {
     return "birthday";
   }
+  if (
+    [
+      "concert_festival",
+      "concert",
+      "festival",
+      "live_music",
+      "music_night",
+      "music_festival",
+      "gig",
+      "concert_event",
+    ].includes(v)
+  ) {
+    return "concert_festival";
+  }
+  if (
+    [
+      "campus_event",
+      "campus",
+      "campus_programme",
+      "campus_program",
+      "college_fest",
+      "college",
+      "university",
+      "school",
+      "convocation",
+      "tech_fest",
+      "cultural_fest",
+    ].includes(v)
+  ) {
+    return "campus_event";
+  }
   throw new DesignInputError(
-    `Unsupported eventType "${raw}". Currently supported: wedding, corporate_conference, birthday.`
+    `Unsupported eventType "${raw}". Currently supported: ${SUPPORTED_EVENT_TYPES}.`
   );
 }
 
@@ -69,13 +104,19 @@ export type NormalizedLayoutMode =
   | "cabaret"
   | "classroom"
   | "cocktail"
-  | "exhibition";
+  | "exhibition"
+  | "standing";
 
 export function normalizeLayoutMode(
   raw: unknown,
   eventType: CanonicalEventType
 ): NormalizedLayoutMode {
-  const fallback: NormalizedLayoutMode = eventType === "corporate_conference" ? "theatre" : "banquet";
+  const fallback: NormalizedLayoutMode =
+    eventType === "corporate_conference" || eventType === "campus_event"
+      ? "theatre"
+      : eventType === "concert_festival"
+        ? "standing"
+        : "banquet";
   if (raw === undefined || raw === null || raw === "") return fallback;
   if (typeof raw !== "string") throw new DesignInputError("layoutMode must be a string.");
   const v = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -83,10 +124,13 @@ export function normalizeLayoutMode(
   if (["theatre", "theater", "auditorium", "rows"].includes(v)) return "theatre";
   if (["cabaret", "cabaret_rounds"].includes(v)) return "cabaret";
   if (["classroom", "class", "training", "training_tables"].includes(v)) return "classroom";
-  if (["cocktail", "standing", "reception", "cocktail_standing"].includes(v)) return "cocktail";
+  if (["cocktail", "reception", "cocktail_standing"].includes(v)) return "cocktail";
   if (["exhibition", "expo", "booths"].includes(v)) return "exhibition";
+  if (["standing", "standing_floor", "general_admission", "ga", "standing_area", "concert_standing"].includes(v)) {
+    return "standing";
+  }
   throw new DesignInputError(
-    `Unsupported layoutMode "${raw}". Supported: banquet, theatre, cabaret, classroom, cocktail, exhibition.`
+    `Unsupported layoutMode "${raw}". Supported: banquet, theatre, cabaret, classroom, cocktail, exhibition, standing.`
   );
 }
 
@@ -885,6 +929,32 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
         remaining -= inRow;
       }
       seatedCapacity = placeCount * seatsPerTable;
+    } else if (layoutMode === "standing") {
+      // Standing / general admission floor: open floor zone with preliminary density estimate.
+      const standingDensityM2PerVisitor = 0.5;
+      const standingCapacity = Math.floor((seatZone.width * seatZone.depth) / standingDensityM2PerVisitor);
+      objects.push({
+        id: "standing-area",
+        type: "standing_area",
+        label: "Standing floor (general admission)",
+        layer: "circulation",
+        shape: "rect",
+        x: round(seatZone.x + seatZone.width / 2),
+        y: round(seatZone.y + seatZone.depth / 2),
+        width: round(seatZone.width),
+        depth: round(seatZone.depth),
+        heightM: 0.05,
+        source: "solver",
+        metadata: {
+          seats: Math.max(0, standingCapacity),
+          standingDensityM2PerVisitor,
+          billable: false,
+        },
+      });
+      seatedCapacity = Math.max(0, standingCapacity);
+      assumptions.push(
+        `Standing floor capacity is estimated at ${standingDensityM2PerVisitor} m2 per person (${seatedCapacity} visitors) on a ${round(seatZone.width)}m x ${round(seatZone.depth)}m floor; verify occupancy, exits and local fire norms.`
+      );
     } else if (layoutMode === "exhibition") {
       // Exhibition: grid of booths in the upper seating zone + a clear standing/circulation area below.
       const boothItem = findEquipment(library, "exhibition_booth");
@@ -1068,8 +1138,9 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   }
 
   if (seatedCapacity < guestCount) {
+    const capacityLabel = layoutMode === "standing" ? "standing guests" : "seated guests";
     warnings.push(
-      `Room fits ${seatedCapacity} seated guests in ${layoutMode} mode, below the requested ${guestCount}.`
+      `Room fits ${seatedCapacity} ${capacityLabel} in ${layoutMode} mode, below the requested ${guestCount}.`
     );
   }
 

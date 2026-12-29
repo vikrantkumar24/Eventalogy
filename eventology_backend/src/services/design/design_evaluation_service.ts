@@ -62,6 +62,16 @@ export const GOLDEN_SCENARIOS: GoldenScenario[] = [
     label: "Open-ground birthday - 90 guests",
     request: { eventType: "birthday", guestCount: 90, room: { lengthM: 26, widthM: 22, openSky: true } },
   },
+  {
+    id: "concert-standing-open",
+    label: "Open-air concert standing - 400 guests",
+    request: { eventType: "concert", guestCount: 400, layoutMode: "standing", room: { lengthM: 42, widthM: 28, openSky: true } },
+  },
+  {
+    id: "campus-convocation",
+    label: "Campus convocation theatre - 200 guests",
+    request: { eventType: "campus", guestCount: 200, layoutMode: "theatre", room: { lengthM: 24, widthM: 18 } },
+  },
 ];
 
 export interface ScenarioEvaluation {

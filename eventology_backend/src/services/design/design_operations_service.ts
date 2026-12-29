@@ -52,8 +52,8 @@ export function buildDesignLogisticsDraft(plan: DesignPlan): DesignLogisticsDraf
     eventStartTime: "19:00",
     curfewTime: "22:00",
     hasDinner: eventType === "wedding" || eventType === "birthday",
-    hasKeynote: eventType === "corporate_conference",
-    hasAwards: eventType === "corporate_conference",
+    hasKeynote: eventType === "corporate_conference" || eventType === "campus_event",
+    hasAwards: eventType === "corporate_conference" || eventType === "campus_event",
     hasLiveMusic: true,
   });
   return {

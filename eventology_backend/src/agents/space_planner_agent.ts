@@ -58,15 +58,40 @@ function normalizeSpaceEventType(raw: unknown): string | undefined {
       "summit",
       "seminar",
       "launch",
-      "concert",
     ].includes(v)
   ) {
     return "corporate_conference";
+  }
+  if (
+    ["concert_festival", "concert", "festival", "live_music", "music_night", "music_festival", "gig"].includes(v)
+  ) {
+    return "concert_festival";
+  }
+  if (
+    [
+      "campus_event",
+      "campus",
+      "campus_programme",
+      "campus_program",
+      "college_fest",
+      "college",
+      "university",
+      "school",
+      "convocation",
+      "tech_fest",
+      "cultural_fest",
+    ].includes(v)
+  ) {
+    return "campus_event";
   }
   if (["birthday", "birthday_party", "private_party", "party", "anniversary"].includes(v)) {
     return "birthday";
   }
   if (v.includes("wedding")) return "wedding";
+  if (v.includes("concert") || v.includes("festival")) return "concert_festival";
+  if (v.includes("campus") || v.includes("college") || v.includes("university") || v.includes("convocation")) {
+    return "campus_event";
+  }
   if (v.includes("conference") || v.includes("corporate") || v.includes("summit")) {
     return "corporate_conference";
   }
@@ -188,7 +213,7 @@ export async function spacePlannerAgentNode(state: StateType): Promise<Partial<S
     if (!eventType || !guestCount || !lengthM || !widthM) {
       return finish("skipped", {
         reason:
-          "Space plan draft skipped: a supported event type (wedding, corporate_conference, birthday), guest count, and room length/width are required.",
+          "Space plan draft skipped: a supported event type (wedding, corporate_conference, birthday, concert_festival, campus_event), guest count, and room length/width are required.",
       });
     }
 

@@ -557,6 +557,8 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
             'wedding',
             'corporate_conference',
             'birthday',
+            'concert_festival',
+            'campus_event',
           ].contains(event.eventType)) {
         _eventType = event.eventType!;
       }
@@ -602,6 +604,7 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
           'classroom': 'Classroom',
           'cocktail': 'Cocktail standing',
           'exhibition': 'Exhibition / expo',
+          'standing': 'Standing floor',
         }[mode] ??
         mode;
   }
@@ -2254,12 +2257,24 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                 value: 'birthday',
                 child: Text('Birthday / private party'),
               ),
+              DropdownMenuItem(
+                value: 'concert_festival',
+                child: Text('Concert / festival'),
+              ),
+              DropdownMenuItem(
+                value: 'campus_event',
+                child: Text('Campus programme'),
+              ),
             ],
             onChanged: (v) => setState(() {
               _eventType = v ?? 'wedding';
               if (_layoutMode != 'auto') {
-                _layoutMode = _eventType == 'corporate_conference'
+                _layoutMode =
+                    (_eventType == 'corporate_conference' ||
+                        _eventType == 'campus_event')
                     ? 'theatre'
+                    : _eventType == 'concert_festival'
+                    ? 'standing'
                     : 'banquet';
               }
             }),
@@ -2315,6 +2330,10 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                     DropdownMenuItem(
                       value: 'exhibition',
                       child: Text('Exhibition / expo'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'standing',
+                      child: Text('Standing floor'),
                     ),
                   ],
                   onChanged: (v) => setState(() => _layoutMode = v ?? 'auto'),
@@ -4522,6 +4541,8 @@ class _DesignStudioScreenState extends State<DesignStudioScreen> {
                       ? 'guests accommodated at highboy tables'
                       : plan.layoutMode == 'exhibition'
                       ? 'visitors accommodated (booths + standing area)'
+                      : plan.layoutMode == 'standing'
+                      ? 'guests accommodated on standing floor'
                       : 'seated guests in placed layout',
                   style: const TextStyle(
                     color: AppColors.textSecondary,

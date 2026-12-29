@@ -223,6 +223,24 @@ export function buildRunOfShow(plan: DesignPlan, stagePlot?: StagePlot): RunOfSh
     add("closing", "Closing remarks", 205, 15, stagePresent ? "Downstage" : "Floor", "Closing cue", "Conference host", [...linkedStage, ...linkedFoh]);
     add("exit", "Guest exit", 220, 15, "Entrance", "Exit announcement", "Front of house");
     add("load-out", "Load-out", 235, 45, "Load-in path / stage", "Load-out complete", "Production manager", linkedStage);
+  } else if (eventType === "concert_festival") {
+    add("soundcheck", "Soundcheck and line check", -90, 60, "Stage / FOH", "Line check complete", "FOH / production", [...linkedStage, ...linkedFoh]);
+    add("doors", "Doors open / guest entry", 0, 30, "Entrance / standing floor", "House music; crowd flow active", "Front of house", linkedFoh);
+    add("opener", "Opening act", 30, 45, "Stage", "Opener starts", "Stage manager", [...linkedStage, ...linkedFoh]);
+    add("changeover", "Changeover", 75, 20, "Stage / FOH", "Headline changeover", "Production manager", [...linkedStage, ...linkedFoh]);
+    add("headline", "Headline performance", 95, 75, "Stage / standing floor", "Headliner starts", "Stage manager", [...linkedStage, ...linkedFoh]);
+    add("encore", "Encore and close", 170, 15, "Stage", "Final song / close", "Stage manager", linkedStage);
+    add("exit", "Crowd exit", 185, 20, "Entrance / exits", "Controlled egress announcement", "Front of house");
+    add("load-out", "Load-out and venue handover", 205, 60, "Load-in path / stage", "Load-out complete; venue check", "Production manager", linkedStage);
+  } else if (eventType === "campus_event") {
+    add("registration", "Registration and welcome", 30, 25, "Entrance / registration desk", "Registration open", "Campus coordinator", linkedFoh);
+    add("inaugural", "Inaugural / opening session", 55, 35, "Stage", "Opening cue", "Host / AV", [...linkedStage, ...linkedFoh]);
+    add("session", "Main programme / sessions", 90, 60, "Stage / floor", "Session change", "Stage manager", linkedStage);
+    add("break", "Refreshment / networking break", 150, 20, "Catering / floor", "Break announcement", "Campus coordinator", linkedFoh);
+    add("cultural", "Cultural / student showcase", 170, 45, "Stage", "Showcase start", "Stage manager", [...linkedStage, ...linkedFoh]);
+    add("closing", "Closing remarks and prize / vote of thanks", 215, 15, "Stage", "Closing cue", "Host", [...linkedStage, ...linkedFoh]);
+    add("exit", "Guest exit", 230, 15, "Entrance / exits", "Exit announcement", "Front of house");
+    add("load-out", "Load-out", 245, 30, "Load-in path / stage", "Load-out complete", "Production manager", linkedStage);
   } else {
     add("welcome", "Welcome and mingling", 30, 20, "Entrance / floor", "Background music", "Host / FOH", linkedFoh);
     add("food", "Food and refreshments", 50, 45, "Catering / floor", "Service starts", "Catering lead");
