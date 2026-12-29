@@ -10,3 +10,8 @@
 - Never hard-delete catalog records; mark `status: "inactive"` with `deactivationReason` / `duplicateOf` so changes stay reversible.
 - Quality semantics: `verified` = live source page + name match; `profileComplete` + `qualityStatus` = full actionable profile. Keep partial records below complete ones and never label partial as verified.
 - After modifying catalog data or taxonomy, update `DATABASE_GUIDE.md` changelog and regenerate `DATABASE_STATE.md`.
+
+## Company browser rule — always use the Chrome profile logged in as info.eventalogyint@gmail.com
+- For every Eventalogy company task (Google Drive, Gemini, Gmail, Analytics, MilesWeb, Vercel, GitHub, or any company account), use only the real Chrome browser/tab logged in as **Eventalogy International — info.eventalogyint@gmail.com** (`tools.browse`, Chrome on this computer, account `u/2`).
+- **Never use the built-in OpenCode browser** (`tools.browser`) for Eventalogy company accounts or company-related tasks.
+- Before acting, verify the Chrome tab shows **Google Account: Eventalogy International (info.eventalogyint@gmail.com)**. If Chrome is not connected, reconnect the browser tool instead of switching to the built-in browser.
