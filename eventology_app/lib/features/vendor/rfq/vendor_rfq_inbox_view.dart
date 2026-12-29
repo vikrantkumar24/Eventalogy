@@ -95,6 +95,15 @@ class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
 
     try {
       final vendorId = _resolveVendorId();
+      if (vendorId.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage = 'failed';
+          });
+        }
+        return;
+      }
       final packages = await _apiService.getPackagesForVendor(vendorId);
       if (mounted) {
         setState(() {
@@ -114,6 +123,7 @@ class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
 
   Future<void> _handleAcknowledge(RfqPackageModel package) async {
     final vendorId = _resolveVendorId();
+    if (vendorId.isEmpty) return;
     setState(() => _processingPackageId = package.id);
 
     try {

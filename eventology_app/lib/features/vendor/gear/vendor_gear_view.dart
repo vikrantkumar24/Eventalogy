@@ -158,7 +158,7 @@ class _VendorGearViewState extends State<VendorGearView> {
           },
         ),
         title: const Text(
-          'Gear & equipment',
+          'Gear',
           style: TextStyle(
             color: AppColors.textPrimary,
             fontSize: 15.5,

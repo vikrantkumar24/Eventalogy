@@ -23,6 +23,22 @@ async function isAdminOrVendorOwner(user: any, vendorId: string): Promise<boolea
   return vendSnap.exists && vendSnap.data()?.userId === user.uid;
 }
 
+async function isAuthorizedForRfqPackage(
+  user: any,
+  pkg: { workflowId: string; vendorId?: string; matchedVendorIds?: string[] }
+): Promise<boolean> {
+  if (await isAdminOrWorkflowOwner(user, pkg.workflowId)) return true;
+  if (pkg.vendorId && (await isAdminOrVendorOwner(user, pkg.vendorId))) return true;
+  if (Array.isArray(pkg.matchedVendorIds)) {
+    for (const candidateId of pkg.matchedVendorIds) {
+      if (candidateId && (await isAdminOrVendorOwner(user, candidateId))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * POST /api/rfq/:workflowId/dispatch
  * Body: { bomLineItems, eventName, eventDate?, venueName?, guestCount?,
@@ -140,6 +156,9 @@ vendorRfqRouter.get("/batch/:rfqBatchId", verifyFirebaseToken, async (req: Reque
     if (!batch) {
       return res.status(404).json({ error: `RFQ batch '${rfqBatchId}' not found.` });
     }
+    if (!(await isAdminOrWorkflowOwner((req as any).user, batch.workflowId))) {
+      return res.status(403).json({ error: "Forbidden: Not authorized to view this RFQ batch." });
+    }
     return res.status(200).json({ success: true, batch });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || "Internal server error" });
@@ -153,6 +172,9 @@ vendorRfqRouter.get("/batch/:rfqBatchId", verifyFirebaseToken, async (req: Reque
 vendorRfqRouter.get("/:workflowId/packages", verifyFirebaseToken, async (req: Request, res: Response) => {
   try {
     const workflowId = String(req.params.workflowId);
+    if (!(await isAdminOrWorkflowOwner((req as any).user, workflowId))) {
+      return res.status(403).json({ error: "Forbidden: Not authorized to view RFQ packages for this workflow." });
+    }
     const packages = await VendorRfqService.getPackagesByWorkflow(workflowId);
     return res.status(200).json({ success: true, workflowId, packages });
   } catch (err: any) {
@@ -193,6 +215,9 @@ vendorRfqRouter.get("/package/:packageId", verifyFirebaseToken, async (req: Requ
     const pkg = await VendorRfqService.getRfqPackage(packageId);
     if (!pkg) {
       return res.status(404).json({ error: `RFQ package '${packageId}' not found.` });
+    }
+    if (!(await isAuthorizedForRfqPackage((req as any).user, pkg))) {
+      return res.status(403).json({ error: "Forbidden: Not authorized to view this RFQ package." });
     }
     return res.status(200).json({ success: true, package: pkg });
   } catch (err: any) {

@@ -1,6 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 
+import '../../core/config/api_config.dart';
+import '../../core/config/app_variant.dart';
 import '../../core/theme/app_colors.dart';
 import '../../services/auth_state_notifier.dart';
 import '../../services/firebase_auth_service.dart';
@@ -26,12 +30,12 @@ class _SignupScreenState extends State<SignupScreen> {
   final _phoneController = TextEditingController();
   final _gstController = TextEditingController();
 
-  bool _isVendor = false;
+  final bool _isVendor = AppVariant.isPartner;
   bool _isLoading = false;
   bool _categoriesLoading = true;
 
   List<Map<String, dynamic>> _categories = [];
-  List<String> _selectedCategories = [];
+  final List<String> _selectedCategories = [];
 
   @override
   void initState() {
@@ -40,6 +44,41 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _fetchCategories() async {
+    try {
+      // Load public categories via backend so unauthenticated partner signup
+      // works without opening direct Firestore reads.
+      final res = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/api/public/categories'))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        final rawList = decoded is Map<String, dynamic>
+            ? decoded['categories']
+            : null;
+        if (rawList is List) {
+          final parsed = rawList
+              .whereType<Map>()
+              .map(
+                (item) => {
+                  'id': item['id']?.toString() ?? '',
+                  'name': item['name']?.toString() ?? '',
+                },
+              )
+              .where((item) => item['id']!.isNotEmpty && item['name']!.isNotEmpty)
+              .toList();
+          if (mounted && parsed.isNotEmpty) {
+            setState(() {
+              _categories = parsed;
+              _categoriesLoading = false;
+            });
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching public categories: $e');
+    }
+
     try {
       final snap = await FirestoreConfig.instance
           .collection(Collections.categories)
@@ -52,8 +91,7 @@ class _SignupScreenState extends State<SignupScreen> {
         });
       }
     } catch (e) {
-      debugPrint('Error fetching categories: $e');
-      // Fallback categories if Firestore fails (e.g., due to auth rules before login)
+      debugPrint('Error fetching categories from Firestore: $e');
       // Categories load from the live catalog; no placeholder list is shown.
     } finally {
       if (mounted) {
@@ -121,7 +159,9 @@ class _SignupScreenState extends State<SignupScreen> {
         } catch (_) {
           if (mounted) {
             _showError(
-              'Your account was created, but your partner profile could not be saved. Sign in and finish your partner profile from Account.',
+              AppVariant.isPartner
+                  ? 'Your account was created, but your partner profile could not be saved. Please contact support to complete partner activation.'
+                  : 'Your account was created, but your partner profile could not be saved. Sign in and finish your partner profile from Account.',
             );
           }
           return;
@@ -205,7 +245,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Join Eventalogy',
+                    AppVariant.isPartner
+                        ? 'Partner Registration'
+                        : 'Join Eventalogy',
                     style: Theme.of(context).textTheme.displaySmall?.copyWith(
                       color: AppColors.textPrimary,
                       fontWeight: FontWeight.bold,
@@ -213,75 +255,27 @@ class _SignupScreenState extends State<SignupScreen> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Create an account to continue',
-                    style: TextStyle(color: AppColors.textSecondary),
+                  Text(
+                    AppVariant.isPartner
+                        ? 'Register your venue or production business'
+                        : 'Create a customer account to plan your events',
+                    style: const TextStyle(color: AppColors.textSecondary),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 32),
 
-                  // User vs Vendor Toggle
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppColors.textPrimary.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.glassBorder),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isVendor = false),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              decoration: BoxDecoration(
-                                color: !_isVendor
-                                    ? AppColors.primary
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                'User',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: !_isVendor
-                                      ? Colors.black
-                                      : AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
+                  if (!AppVariant.isPartner)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        'Vendors & venues should register from the Eventalogy Partner app.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
                         ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _isVendor = true),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              decoration: BoxDecoration(
-                                color: _isVendor
-                                    ? AppColors.primary
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                'Partner / Vendor',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: _isVendor
-                                      ? Colors.black
-                                      : AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 40),
 
                   // Basic Info
                   _buildGlassTextField(
@@ -351,9 +345,11 @@ class _SignupScreenState extends State<SignupScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            "Categories couldn't be loaded right now. Check your connection and try again, or sign up as a customer and apply later.",
-                            style: TextStyle(
+                          Text(
+                            AppVariant.isPartner
+                                ? "Categories couldn't be loaded right now. Check your connection and try again."
+                                : "Categories couldn't be loaded right now. Check your connection and try again, or sign up as a customer and apply later.",
+                            style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 13,
                               height: 1.45,
@@ -481,12 +477,15 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Multi-Provider Firebase Auth (Google, Phone OTP, Apple, GitHub, Microsoft)
-                  AuthProviderButtons(
-                    isBusy: _isLoading,
-                    onBusyChanged: (val) => setState(() => _isLoading = val),
-                  ),
-                  const SizedBox(height: 24),
+                  if (!AppVariant.isPartner) ...[
+                    // Multi-Provider Firebase Auth (Google, Phone OTP, Apple, GitHub, Microsoft)
+                    AuthProviderButtons(
+                      isBusy: _isLoading,
+                      onBusyChanged: (val) => setState(() => _isLoading = val),
+                    ),
+                    const SizedBox(height: 24),
+                  ] else
+                    const SizedBox(height: 12),
 
                   TextButton(
                     onPressed: () => context.go('/login'),

@@ -62,7 +62,7 @@ class _VendorAvailabilityViewState extends State<VendorAvailabilityView> {
   final List<int> _bufferOptions = [0, 30, 60, 90, 120, 180];
 
   final Map<String, String> _capacityLabels = {
-    'events_count': 'Simultaneous Events (Max Concurrent Bookings)',
+    'events_count': 'Simultaneous Events',
     'units_inventory': 'Equipment / Inventory Units',
     'staff_personnel': 'Staff / Crew Personnel Count',
     'attendees': 'Guest / Attendee Capacity',
@@ -73,7 +73,11 @@ class _VendorAvailabilityViewState extends State<VendorAvailabilityView> {
     super.initState();
     _apiService = widget.testApiService ?? AvailabilityApiService();
     _initDefaults();
-    _loadData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadData();
+      }
+    });
   }
 
   void _initDefaults() {

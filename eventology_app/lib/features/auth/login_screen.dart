@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_variant.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/image_url.dart';
 import '../../services/firebase_auth_service.dart';
@@ -268,23 +269,29 @@ class _LoginScreenState extends State<LoginScreen> {
                                 size: 48,
                               ),
                               const SizedBox(height: 24),
-                              const Text(
-                                'EVENTALOGY',
+                              Text(
+                                AppVariant.isPartner
+                                    ? 'EVENTALOGY PARTNER'
+                                    : 'EVENTALOGY',
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 36,
+                                  fontSize: AppVariant.isPartner ? 28 : 36,
                                   fontWeight: FontWeight.w900,
                                   color: AppColors.textPrimary,
-                                  letterSpacing: 4.0,
+                                  letterSpacing: AppVariant.isPartner ? 2.5 : 4.0,
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              const Text(
-                                'Sign in to plan and manage your events',
-                                style: TextStyle(
+                              Text(
+                                AppVariant.isPartner
+                                    ? 'Vendor & Venue Partner Portal — Partner accounts only'
+                                    : 'Sign in to plan and manage your events',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.primary,
-                                  letterSpacing: 1.6,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
                               const SizedBox(height: 48),
@@ -392,9 +399,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                         TextButton(
                                           onPressed: () =>
                                               context.go('/signup'),
-                                          child: const Text(
-                                            'Create account',
-                                            style: TextStyle(
+                                          child: Text(
+                                            AppVariant.isPartner
+                                                ? 'Register as partner'
+                                                : 'Create account',
+                                            style: const TextStyle(
                                               color: AppColors.primary,
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
