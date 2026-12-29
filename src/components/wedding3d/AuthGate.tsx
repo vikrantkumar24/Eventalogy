@@ -52,7 +52,7 @@ export default function AuthGate() {
         <div className="hidden max-w-lg lg:block">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#493c28] bg-[#17130f] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dfbd72]">
             <Gem className="h-3.5 w-3.5" />
-            Eventalogy Web Studio · Weddings · Corporate · Birthdays
+            Eventalogy Web Studio ? Weddings ? Corporate ? Concerts ? Campus
           </div>
           <h1 className="font-display text-5xl font-extrabold leading-[1.05] tracking-[-0.03em] text-[#f7f0e2]">
             3D Event
@@ -62,7 +62,7 @@ export default function AuthGate() {
             </span>
           </h1>
           <p className="mt-5 max-w-md text-base leading-relaxed text-[#b7ab97]">
-            Walk through a realistic venue for weddings, corporate summits or birthdays, drag pieces
+            Walk through a realistic venue for weddings, corporate summits, birthdays, concerts or campus events, drag pieces
             into place, and shape the plan in 3D with your AI planning assistant beside you.
           </p>
           <ul className="mt-7 space-y-3 text-sm text-[#d9cfbd]">

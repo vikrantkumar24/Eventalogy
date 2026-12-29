@@ -43,6 +43,26 @@ interface StudioRightPanelProps {
 
 function chatSuggestionsFor(plan: DesignPlan | null): string[] {
   const type = plan?.eventType || "wedding";
+  if (type === "concert_festival") {
+    return [
+      "Add a line array speaker near the stage",
+      "Add crowd barricades in front of the stage",
+      "Add a lighting truss near the stage",
+      "Add a food stall near the entrance",
+      "Show guest flow",
+      "Review my plan",
+    ];
+  }
+  if (type === "campus_event") {
+    return [
+      "Add a registration desk near the entrance",
+      "Add a festival banner near the stage",
+      "Add a podium near the stage",
+      "Add a food stall near the seating",
+      "Open 2D drawings",
+      "Review my plan",
+    ];
+  }
   if (type === "corporate_conference") {
     return [
       "Add a podium near the stage",

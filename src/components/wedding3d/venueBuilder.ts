@@ -637,6 +637,80 @@ function buildBallroom(root: THREE.Group, plan: DesignPlan, theme: ThemeId, m: S
   void theme;
 }
 
+function buildFestivalGround(root: THREE.Group, plan: DesignPlan, theme: ThemeId, m: SceneMaterials, chandelierPoints: Array<{ x: number; y: number; z: number }>): void {
+  const W = plan.room.widthM;
+  const L = plan.room.lengthM;
+
+  const skyMat = new THREE.MeshBasicMaterial({ map: skyTexture(theme), side: THREE.BackSide, fog: false, depthWrite: false });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(170, 32, 18), skyMat);
+  sky.renderOrder = -10;
+  root.add(sky);
+
+  // Open field + turf floor
+  addBox(root, 190, 0.1, 190, m.grass, 0, -0.13, 0, { castShadow: false, receiveShadow: true });
+  addBox(root, W, 0.065, L, m.grass, 0, 0.033, 0, { castShadow: false, receiveShadow: true });
+
+  // Stone entry path from south entrance toward the FOH / stage
+  const pathW = Math.min(3.4, Math.max(2.2, W * 0.1));
+  addBox(root, pathW, 0.02, Math.max(3, L * 0.32), m.stone, 0, 0.075, L / 2 - Math.max(3, L * 0.32) / 2, {
+    castShadow: false,
+    receiveShadow: true,
+  });
+
+  // Low metal perimeter fence on east/west edges, leaving exit gaps open
+  for (const wall of ["east", "west"] as const) {
+    const openings = wallOpenings(plan.exits, wall, L).map((o) => [o.start - 0.25, o.end + 0.25]);
+    const segments: Array<[number, number]> = [];
+    let cursor = 0;
+    for (const [s, e] of openings.sort((a, b) => a[0] - b[0])) {
+      if (s > cursor) segments.push([cursor, s]);
+      cursor = Math.max(cursor, e);
+    }
+    if (cursor < L) segments.push([cursor, L]);
+    for (const [s, e] of segments) {
+      if (e - s < 0.4) continue;
+      const x = wall === "east" ? W / 2 + 0.45 : -W / 2 - 0.45;
+      const midZ = -L / 2 + (s + e) / 2;
+      const len = e - s;
+      addBox(root, 0.08, 0.11, len, m.metal, x, 1.02, midZ, { castShadow: false });
+      addBox(root, 0.06, 0.09, len, m.metal, x, 0.56, midZ, { castShadow: false });
+      addBox(root, 0.015, 0.78, len, m.black, x, 0.62, midZ, { castShadow: false });
+      const posts = Math.max(2, Math.round(len / 3.2) + 1);
+      for (let i = 0; i < posts; i++) {
+        const pz = -L / 2 + s + (i / (posts - 1)) * len;
+        addCyl(root, 0.045, 0.055, 1.12, m.metal, x, 0.56, pz, { seg: 8, castShadow: false });
+      }
+    }
+  }
+
+  // Floodlight towers at the four corners
+  const corners: Array<[number, number, number]> = [
+    [-1, -1, 1],
+    [1, -1, 2],
+    [-1, 1, 3],
+    [1, 1, 4],
+  ];
+  for (const [sx, sz, idx] of corners) {
+    const px = sx * (W / 2 + 1.25);
+    const pz = sz * (L / 2 + 1.25);
+    addCyl(root, 0.085, 0.12, 7.2, m.metal, px, 3.6, pz, { seg: 10, castShadow: false });
+    addBox(root, 0.95, 0.36, 0.5, m.black, px, 7.25, pz, { castShadow: false });
+    const lamp = new THREE.Mesh(planeGeo(0.78, 0.24), m.screenGlow);
+    lamp.position.set(px - sx * 0.26, 7.25, pz - sz * 0.26);
+    lamp.lookAt(0, 2, 0);
+    root.add(lamp);
+    if (idx <= 3) chandelierPoints.push({ x: px - sx * 1.2, y: 6.8, z: pz - sz * 1.2 });
+  }
+
+  // Low entry marker flags either side of the south path
+  for (const sx of [-1, 1]) {
+    const fx = sx * (pathW / 2 + 0.7);
+    const fz = L / 2 - 1.2;
+    addCyl(root, 0.035, 0.045, 3.2, m.metal, fx, 1.6, fz, { seg: 10, castShadow: false });
+    addBox(root, 0.7, 0.9, 0.035, sx > 0 ? m.maroonFabric : m.goldSoft, fx, 2.75, fz, { castShadow: false });
+  }
+}
+
 function buildGarden(root: THREE.Group, plan: DesignPlan, theme: ThemeId, m: SceneMaterials, chandelierPoints: Array<{ x: number; y: number; z: number }>): void {
   const W = plan.room.widthM;
   const L = plan.room.lengthM;
@@ -901,7 +975,11 @@ export function buildVenue(plan: DesignPlan, theme: ThemeId, m: SceneMaterials):
   const L = plan.room.lengthM;
 
   if (plan.room.openSky) {
-    buildGarden(root, plan, theme, m, chandelierPoints);
+    if (plan.eventType === "concert_festival" || plan.eventType === "campus_event") {
+      buildFestivalGround(root, plan, theme, m, chandelierPoints);
+    } else {
+      buildGarden(root, plan, theme, m, chandelierPoints);
+    }
   } else {
     buildBallroom(root, plan, theme, m, chandelierPoints);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Briefcase, Building2, Cake, Loader2, Sparkles, Trees, X } from "lucide-react";
+import { Briefcase, Building2, Cake, GraduationCap, Loader2, Music, Sparkles, Trees, X } from "lucide-react";
 import {
   EVENT_PRESETS,
   EVENT_TYPE_OPTIONS,
@@ -9,6 +9,14 @@ import {
   type EventTypeId,
 } from "./presets";
 import type { CreatePlanInput } from "./types";
+
+function eventTypeIcon(id: EventTypeId) {
+  if (id === "wedding") return Trees;
+  if (id === "corporate_conference") return Briefcase;
+  if (id === "birthday") return Cake;
+  if (id === "concert_festival") return Music;
+  return GraduationCap;
+}
 
 interface NewPlanModalProps {
   open: boolean;
@@ -50,10 +58,9 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
     setLocalError(null);
   };
 
-  const activeType: EventTypeId =
-    form.eventType === "corporate_conference" || form.eventType === "birthday"
-      ? form.eventType
-      : "wedding";
+  const activeType: EventTypeId = EVENT_TYPE_OPTIONS.some((o) => o.id === form.eventType)
+    ? (form.eventType as EventTypeId)
+    : "wedding";
   const presetsForType = EVENT_PRESETS.filter((p) => p.eventType === activeType);
 
   const applyPreset = (id: string) => {
@@ -80,7 +87,7 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    const title = form.title.trim() || "Wedding Celebration";
+    const title = form.title.trim() || "Event Plan";
     const guests = Math.round(Number(form.guestCount));
     const width = Number(form.widthM);
     const length = Number(form.lengthM);
@@ -133,16 +140,15 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
             Choose a starting point
           </h2>
           <p className="mt-1.5 text-sm text-[#a99c88]">
-            Weddings, corporate summits and birthdays: we generate a safe layout first. Then drag pieces
-            around, edit in 3D, or ask the AI assistant for changes.
+            Weddings, corporate summits, birthdays, concerts and campus programmes: we generate a safe
+            layout first. Then drag pieces around, edit in 3D, or ask the AI assistant for changes.
           </p>
         </div>
 
         <div className="mt-5 flex flex-wrap gap-1.5">
           {EVENT_TYPE_OPTIONS.map((option) => {
             const active = activeType === option.id;
-            const TypeIcon =
-              option.id === "wedding" ? Trees : option.id === "corporate_conference" ? Briefcase : Cake;
+            const TypeIcon = eventTypeIcon(option.id);
             return (
               <button
                 key={option.id}
@@ -165,14 +171,17 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
         <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
           {presetsForType.map((preset) => {
             const active = presetId === preset.id;
-            const Icon =
-              preset.id === "garden" || preset.id === "birthday_garden"
-                ? Trees
-                : preset.eventType === "corporate_conference"
-                  ? Briefcase
-                  : preset.eventType === "birthday"
-                    ? Cake
-                    : Building2;
+            const Icon = preset.input.openSky
+              ? Trees
+              : preset.eventType === "corporate_conference"
+                ? Briefcase
+                : preset.eventType === "birthday"
+                  ? Cake
+                  : preset.eventType === "concert_festival"
+                    ? Music
+                    : preset.eventType === "campus_event"
+                      ? GraduationCap
+                      : Building2;
             return (
               <button
                 key={preset.id}
@@ -293,7 +302,11 @@ export default function NewPlanModal({ open, canClose, busy, error, onClose, onC
                 ? "Wedding stage uses a mandap. Exits, aisles and safe spacing are generated automatically and checked on every edit."
                 : activeType === "corporate_conference"
                   ? "Corporate layouts use an LED stage with truss lighting. Exits, aisles and safe spacing are checked on every edit."
-                  : "Birthday layouts use a balloon stage with a cake pedestal. Exits, aisles and safe spacing are checked on every edit."}
+                  : activeType === "concert_festival"
+                    ? "Concert layouts use a wide LED stage with line arrays and standing floors. Exits, aisles and safe spacing are checked on every edit."
+                    : activeType === "campus_event"
+                      ? "Campus layouts use a formal stage with lectern or expo booths. Exits, aisles and safe spacing are checked on every edit."
+                      : "Birthday layouts use a balloon stage with a cake pedestal. Exits, aisles and safe spacing are checked on every edit."}
             </p>
             <div className="flex items-center justify-end gap-2">
               {canClose && (

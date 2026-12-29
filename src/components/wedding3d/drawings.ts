@@ -62,7 +62,7 @@ function sheetFrame(
   <text x="${width - 46}" y="77" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="${MUTED}">3D Event Studio · 2D drawing</text>
   <line x1="46" y1="92" x2="${width - 46}" y2="92" stroke="${INK}" stroke-width="1"/>
   <line x1="46" y1="${height - 88}" x2="${width - 46}" y2="${height - 88}" stroke="${INK}" stroke-width="1"/>
-  <text x="46" y="${height - 64}" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="${INK}">${esc(plan.eventTitle || "Wedding plan")} · ${esc(plan.eventTypeLabel || "Event")} · ${esc(plan.layoutMode)}</text>
+  <text x="46" y="${height - 64}" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="${INK}">${esc(plan.eventTitle || "Event plan")} · ${esc(plan.eventTypeLabel || "Event")} · ${esc(plan.layoutMode)}</text>
   <text x="46" y="${height - 47}" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="${MUTED}">${esc(meta.join(" · "))} · Room ${n(plan.room.widthM)} m × ${n(plan.room.lengthM)} m</text>
   <text x="46" y="${height - 31}" font-family="Arial, Helvetica, sans-serif" font-size="9" fill="#8b2f2f">Preliminary planning drawing only — verify dimensions, exits, clearances and structure on site before use.</text>`;
   const suffix = `</svg>`;

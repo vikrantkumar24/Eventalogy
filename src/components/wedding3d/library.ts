@@ -441,6 +441,81 @@ export const BUILTIN_LIBRARY: LibraryItem[] = [
     keywords: ["balloon arch", "balloons", "balloon", "birthday arch"],
     color: "#ff8fab",
   },
+  {
+    id: "line_array_speaker",
+    name: "Line Array Speaker",
+    category: "Production",
+    type: "line_array_speaker",
+    layer: "equipment",
+    shape: "rect",
+    width: 1.1,
+    depth: 0.9,
+    height: 4.2,
+    description: "Tall flown/tower line-array speaker stack for concerts and big stages.",
+    tags: ["speaker", "line array", "concert", "audio", "pa"],
+    keywords: ["line array", "line array speaker", "speaker", "pa speaker", "concert speaker"],
+    color: "#2d3138",
+  },
+  {
+    id: "barricade",
+    name: "Crowd Barricade",
+    category: "Production",
+    type: "barricade",
+    layer: "circulation",
+    shape: "rect",
+    width: 2.0,
+    depth: 0.35,
+    height: 1.15,
+    description: "Front-of-stage metal crowd barrier segment with reflective stripe.",
+    tags: ["barricade", "barrier", "concert", "crowd"],
+    keywords: ["barricade", "crowd barrier", "barrier", "fence", "front barrier"],
+    color: "#9aa3ad",
+  },
+  {
+    id: "food_stall",
+    name: "Food Stall",
+    category: "Catering",
+    type: "food_stall",
+    layer: "catering",
+    shape: "rect",
+    width: 2.4,
+    depth: 1.2,
+    height: 2.3,
+    description: "Compact food stall with canopy, counter and signage for festivals and campus events.",
+    tags: ["food", "stall", "festival", "campus", "catering"],
+    keywords: ["food stall", "stall", "food counter", "festival food", "campus stall"],
+    color: "#e07a5f",
+  },
+  {
+    id: "registration_desk",
+    name: "Registration Desk",
+    category: "Structure",
+    type: "registration_desk",
+    layer: "foh",
+    shape: "rect",
+    width: 2.2,
+    depth: 0.8,
+    height: 1.0,
+    description: "Welcome and registration counter with a simple campus banner panel.",
+    tags: ["registration", "desk", "check-in", "campus", "entry"],
+    keywords: ["registration desk", "registration", "check-in desk", "welcome desk", "entry desk"],
+    color: "#3d7ea6",
+  },
+  {
+    id: "festival_banner",
+    name: "Festival Banner",
+    category: "Decor",
+    type: "festival_banner",
+    layer: "decor",
+    shape: "rect",
+    width: 1.0,
+    depth: 0.4,
+    height: 2.8,
+    description: "Tall vertical event banner for campus fests and concerts.",
+    tags: ["banner", "flag", "festival", "campus", "sponsor"],
+    keywords: ["festival banner", "banner", "flag banner", "campus banner", "standee"],
+    color: "#d6b25e",
+  },
 ];
 
 /** Normalize an equipment category/name to a parametric 3D builder type. */
@@ -453,7 +528,11 @@ export function builderTypeForEquipment(category: string, name: string): string 
   if (hay.includes("chair_row") || hay.includes("chair row")) return "chair_row";
   if (hay.includes("foh")) return "foh_desk";
   if (hay.includes("stage") || hay.includes("deck") || hay.includes("riser")) return "stage_extension";
-  if (hay.includes("speaker") || hay.includes("subwoofer") || hay.includes("line array")) return "speaker_stack";
+  if (hay.includes("speaker") || hay.includes("subwoofer")) return hay.includes("line array") ? "line_array_speaker" : "speaker_stack";
+  if (hay.includes("barricade") || hay.includes("barrier")) return "barricade";
+  if (hay.includes("food stall") || hay.includes("stall")) return "food_stall";
+  if (hay.includes("registration") || hay.includes("check-in")) return "registration_desk";
+  if (hay.includes("banner")) return "festival_banner";
   if (hay.includes("truss")) return "lighting_truss";
   if (hay.includes("par") || hay.includes("uplight") || hay.includes("wash")) return "par_light";
   if (hay.includes("led") || hay.includes("screen")) return "led_wall";

@@ -1,6 +1,11 @@
 import type { CreatePlanInput } from "./types";
 
-export type EventTypeId = "wedding" | "corporate_conference" | "birthday";
+export type EventTypeId =
+  | "wedding"
+  | "corporate_conference"
+  | "birthday"
+  | "concert_festival"
+  | "campus_event";
 
 export interface EventPreset {
   id: string;
@@ -15,6 +20,8 @@ export const EVENT_TYPE_OPTIONS: Array<{ id: EventTypeId; label: string; hint: s
   { id: "wedding", label: "Wedding", hint: "Mandap, floral decor, haldi & mehendi" },
   { id: "corporate_conference", label: "Corporate", hint: "Summit stages, LED walls, theatre / classroom" },
   { id: "birthday", label: "Birthday", hint: "Balloon arch, cake pedestal, DJ & cocktails" },
+  { id: "concert_festival", label: "Concert", hint: "Open-air festivals, arena gigs, standing floor" },
+  { id: "campus_event", label: "Campus", hint: "College fests, convocations, campus expos" },
 ];
 
 export const EVENT_PRESETS: EventPreset[] = [
@@ -171,6 +178,108 @@ export const EVENT_PRESETS: EventPreset[] = [
       eventType: "birthday",
     },
   },
+  {
+    id: "concert_festival_open",
+    name: "Open-Air Music Festival",
+    blurb: "Wide festival stage, line arrays, barricades and a standing crowd floor.",
+    badge: "Concert · Open sky · 42 × 28 m · 500 standing",
+    eventType: "concert_festival",
+    input: {
+      title: "Open-Air Music Festival",
+      guestCount: 500,
+      widthM: 28,
+      lengthM: 42,
+      ceilingHeightM: 4.6,
+      openSky: true,
+      layoutMode: "standing",
+      eventType: "concert_festival",
+    },
+  },
+  {
+    id: "concert_arena",
+    name: "Arena Concert Night",
+    blurb: "Indoor arena show with LED wall, lighting truss and standing floor.",
+    badge: "Concert · Indoor · 32 × 24 m · 320 standing",
+    eventType: "concert_festival",
+    input: {
+      title: "Arena Concert Night",
+      guestCount: 320,
+      widthM: 32,
+      lengthM: 24,
+      ceilingHeightM: 9.0,
+      openSky: false,
+      layoutMode: "standing",
+      eventType: "concert_festival",
+    },
+  },
+  {
+    id: "concert_campus_gig",
+    name: "Campus Auditorium Gig",
+    blurb: "Auditorium rows facing a compact stage with speakers and podium.",
+    badge: "Concert · Indoor · 22 × 16 m · 180 seats · Theatre",
+    eventType: "concert_festival",
+    input: {
+      title: "Campus Auditorium Gig",
+      guestCount: 180,
+      widthM: 22,
+      lengthM: 16,
+      ceilingHeightM: 6.5,
+      openSky: false,
+      layoutMode: "theatre",
+      eventType: "concert_festival",
+    },
+  },
+  {
+    id: "campus_fest_grounds",
+    name: "Campus Fest Grounds",
+    blurb: "Open campus ground with stage, food stalls, banners and standing floor.",
+    badge: "Campus · Open sky · 36 × 24 m · 300 standing",
+    eventType: "campus_event",
+    input: {
+      title: "Campus Fest Grounds",
+      guestCount: 300,
+      widthM: 24,
+      lengthM: 36,
+      ceilingHeightM: 4.6,
+      openSky: true,
+      layoutMode: "standing",
+      eventType: "campus_event",
+    },
+  },
+  {
+    id: "campus_convocation",
+    name: "Convocation Hall",
+    blurb: "Formal hall with stage, podium, registration desk and theatre seating.",
+    badge: "Campus · Indoor · 24 × 18 m · 220 seats · Theatre",
+    eventType: "campus_event",
+    input: {
+      title: "Convocation Hall",
+      guestCount: 220,
+      widthM: 24,
+      lengthM: 18,
+      ceilingHeightM: 6.0,
+      openSky: false,
+      layoutMode: "theatre",
+      eventType: "campus_event",
+    },
+  },
+  {
+    id: "campus_tech_expo",
+    name: "Campus Tech Expo",
+    blurb: "Exhibition booths, registration desk and an open visitor circulation area.",
+    badge: "Campus · Indoor · 26 × 22 m · 180 visitors · Expo",
+    eventType: "campus_event",
+    input: {
+      title: "Campus Tech Expo",
+      guestCount: 180,
+      widthM: 26,
+      lengthM: 22,
+      ceilingHeightM: 5.5,
+      openSky: false,
+      layoutMode: "exhibition",
+      eventType: "campus_event",
+    },
+  },
 ];
 
 /** Backwards-compatible alias for the wedding-only presets. */
@@ -182,4 +291,5 @@ export const LAYOUT_OPTIONS = [
   { value: "cocktail", label: "Cocktail — standing highboys" },
   { value: "theatre", label: "Theatre — chair rows facing the stage" },
   { value: "classroom", label: "Classroom — long tables with 2 seats" },
+  { value: "standing", label: "Standing — general admission floor" },
 ];

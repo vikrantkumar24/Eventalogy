@@ -18,12 +18,14 @@ import {
   FileImage,
   Footprints,
   Gem,
+  GraduationCap,
   Layers,
   Library,
   Loader2,
   LogOut,
   MessageSquare,
   Moon,
+  Music,
   Play,
   Plus,
   RefreshCw,
@@ -121,7 +123,11 @@ function greetingForPlan(plan: DesignPlan): string {
       ? "“add a podium near the stage”, “make the stage feel more premium”"
       : plan.eventType === "birthday"
         ? "“decorate the stage with a balloon arch”, “add a cake table near the stage”"
-        : "“add a mehendi swing on the left side”, “make the stage feel more premium”";
+        : plan.eventType === "concert_festival"
+          ? "“add a line array speaker near the stage”, “add crowd barricades in front of the stage”"
+          : plan.eventType === "campus_event"
+            ? "“add a registration desk near the entrance”, “add a festival banner near the stage”"
+            : "“add a mehendi swing on the left side”, “make the stage feel more premium”";
   return `Opened "${plan.eventTitle || "your event plan"}" (v${plan.version}, rev ${plan.revision}) with ${plan.objects.length} pieces for ${plan.guestCount} guests.
 
 I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. Ask naturally, like ${examples}, or “review my plan”.`;
@@ -2048,7 +2054,7 @@ export default function Wedding3DStudio() {
                   Design your event in 3D
                 </h1>
                 <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#ac9f8b]">
-                  Choose a wedding, corporate summit or birthday layout, then drag pieces around in 3D or ask the AI assistant for changes. Everything saves to your Eventalogy plans.
+                  Choose a wedding, corporate, birthday, concert or campus layout, then drag pieces around in 3D or ask the AI assistant for changes. Everything saves to your Eventalogy plans.
                 </p>
 
                 {!creatingPlan && (
@@ -2056,7 +2062,15 @@ export default function Wedding3DStudio() {
                     {EVENT_TYPE_OPTIONS.map((option) => {
                       const typeActive = welcomeEventType === option.id;
                       const TypeIcon =
-                        option.id === "wedding" ? Trees : option.id === "corporate_conference" ? Briefcase : Cake;
+                        option.id === "wedding"
+                          ? Trees
+                          : option.id === "corporate_conference"
+                            ? Briefcase
+                            : option.id === "birthday"
+                              ? Cake
+                              : option.id === "concert_festival"
+                                ? Music
+                                : GraduationCap;
                       return (
                         <button
                           key={option.id}
@@ -2085,14 +2099,17 @@ export default function Wedding3DStudio() {
                 ) : (
                   <div className="mt-6 grid gap-2.5 text-left sm:grid-cols-3">
                     {EVENT_PRESETS.filter((p) => p.eventType === welcomeEventType).map((preset) => {
-                      const Icon =
-                        preset.id === "garden" || preset.id === "birthday_garden"
-                          ? Trees
-                          : preset.eventType === "corporate_conference"
-                            ? Briefcase
-                            : preset.eventType === "birthday"
-                              ? Cake
-                              : Building2;
+                      const Icon = preset.input.openSky
+                        ? Trees
+                        : preset.eventType === "corporate_conference"
+                          ? Briefcase
+                          : preset.eventType === "birthday"
+                            ? Cake
+                            : preset.eventType === "concert_festival"
+                              ? Music
+                              : preset.eventType === "campus_event"
+                                ? GraduationCap
+                                : Building2;
                       return (
                         <button
                           key={preset.id}

@@ -1584,6 +1584,119 @@ function buildEventStage(o: DesignObject, env: BuilderEnv): THREE.Group {
   return group;
 }
 
+function buildConcertStage(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = o.width;
+  const d = o.depth;
+  const h = Math.max(0.35, Math.min(2.2, o.heightM ?? 0.7));
+  const topLimit = env.openSky
+    ? Math.min(10.0, 6.8 + h * 0.35)
+    : Math.max(h + 3.2, Math.min(env.roomHeight - 0.15, h + 5.2));
+  const availableH = Math.max(2.2, topLimit - h - 0.3);
+  buildStageBase(group, w, d, h, m.black, m.black, env);
+
+  // Wide LED backdrop
+  const screenW = Math.min(w * 0.72, 12.0);
+  const screenH = Math.min(availableH * 0.82, screenW * 0.46);
+  const baseY = h + 0.35 + Math.max(0, (availableH - 0.3 - screenH) * 0.2);
+  addBox(group, screenW + 0.24, screenH + 0.24, 0.18, m.black, 0, baseY + screenH / 2, -d / 2 + 0.2, { castShadow: true });
+  const screen = addMesh(group, planeGeo(screenW, screenH), m.ledScreen, 0, baseY + screenH / 2, -d / 2 + 0.305, { castShadow: false });
+  screen.renderOrder = 1;
+  addBox(group, screenW + 0.34, 0.07, 0.14, m.metal, 0, baseY + screenH + 0.14, -d / 2 + 0.3, { castShadow: false });
+  addBox(group, screenW + 0.34, 0.07, 0.14, m.metal, 0, baseY - 0.14, -d / 2 + 0.3, { castShadow: false });
+
+  // Side line-array hangs + sub stacks
+  const arrayMat = new THREE.MeshBasicMaterial({
+    color: 0x87a8ff,
+    transparent: true,
+    opacity: 0.075,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const sx of [-1, 1]) {
+    const px = sx * Math.min(w * 0.47, 6.8);
+    addBox(group, 0.95, 0.62, 0.75, m.black, px, h + 0.31, -d / 2 + 0.95, { castShadow: true });
+    addBox(group, 0.1, availableH * 0.82, 0.1, m.metal, px, h + availableH * 0.42, -d / 2 + 0.62, { castShadow: false });
+    for (let i = 0; i < 4; i++) {
+      addBox(group, 0.86, 0.24, 0.48, m.black, px, h + availableH * 0.48 + i * 0.27, -d / 2 + 0.95, { castShadow: false });
+      addBox(group, 0.7, 0.03, 0.02, m.metal, px, h + availableH * 0.48 + i * 0.27, -d / 2 + 1.2, { castShadow: false });
+    }
+  }
+
+  // Overhead truss + moving-head beam lights
+  const trussY = Math.min(topLimit - 0.15, h + availableH + 0.12);
+  const trussSpan = Math.min(w * 0.94, 13.0);
+  addBox(group, trussSpan, 0.12, 0.12, m.metal, 0, trussY, -d / 2 + 0.78, { castShadow: false });
+  addBox(group, trussSpan, 0.12, 0.12, m.metal, 0, trussY, d / 2 - 0.5, { castShadow: false });
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.12, availableH * 0.88, 0.12, m.metal, sx * (trussSpan / 2), h + availableH * 0.44, -d / 2 + 0.78, { castShadow: false });
+    addBox(group, 0.12, availableH * 0.88, 0.12, m.metal, sx * (trussSpan / 2), h + availableH * 0.44, d / 2 - 0.5, { castShadow: false });
+  }
+  const fixtureCount = Math.max(5, Math.min(9, Math.floor(w / 1.6)));
+  const beamLen = Math.min(5.5, availableH * 0.85);
+  for (let i = 0; i < fixtureCount; i++) {
+    const t = fixtureCount > 1 ? i / (fixtureCount - 1) : 0.5;
+    const fx = (-0.5 + t) * trussSpan * 0.88;
+    addCyl(group, 0.13, 0.11, 0.26, m.black, fx, trussY - 0.2, -d / 2 + 0.78, { seg: 12, castShadow: false });
+    addSphere(group, 0.085, m.screenGlow, fx, trussY - 0.36, -d / 2 + 0.78, { ws: 10, hs: 8, castShadow: false });
+    const beam = owned(new THREE.Mesh(new THREE.ConeGeometry(0.8, beamLen, 16, 1, true), arrayMat));
+    beam.position.set(fx + (t - 0.5) * 1.2, trussY - 0.35 - beamLen / 2, -d / 2 + 0.78 + beamLen * 0.12);
+    beam.rotation.z = (t - 0.5) * 0.55;
+    beam.rotation.x = 0.25;
+    beam.renderOrder = 4;
+    group.add(beam);
+  }
+  return group;
+}
+
+function buildCampusStage(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = o.width;
+  const d = o.depth;
+  const h = Math.max(0.3, Math.min(1.6, o.heightM ?? 0.6));
+  const topLimit = env.openSky
+    ? Math.min(7.2, 5.4 + h * 0.35)
+    : Math.max(h + 2.6, Math.min(env.roomHeight - 0.15, h + 4.4));
+  const availableH = Math.max(1.8, topLimit - h - 0.3);
+  buildStageBase(group, w, d, h, m.ivory, m.maroonFabric, env);
+
+  // Backdrop screen + white/maroon side drapes
+  const screenW = Math.min(w * 0.58, 7.2);
+  const screenH = Math.min(availableH * 0.62, 3.0);
+  const baseY = h + 0.45 + Math.max(0, (availableH - 0.3 - screenH) * 0.25);
+  addBox(group, screenW + 0.22, screenH + 0.22, 0.16, m.maroonFabric, 0, baseY + screenH / 2, -d / 2 + 0.22, { castShadow: true });
+  addBox(group, screenW + 0.1, screenH + 0.1, 0.18, m.black, 0, baseY + screenH / 2, -d / 2 + 0.23, { castShadow: false });
+  const screen = addMesh(group, planeGeo(screenW, screenH), m.ledScreen, 0, baseY + screenH / 2, -d / 2 + 0.33, { castShadow: false });
+  screen.renderOrder = 1;
+  addBox(group, screenW + 0.36, 0.07, 0.12, m.goldBright, 0, baseY + screenH + 0.14, -d / 2 + 0.32);
+  addBox(group, screenW + 0.36, 0.07, 0.12, m.goldBright, 0, baseY - 0.14, -d / 2 + 0.32);
+  const panelW = Math.max(0.8, (w * 0.86 - screenW) / 2 - 0.25);
+  for (const sx of [-1, 1]) {
+    const px = sx * (screenW / 2 + 0.3 + panelW / 2);
+    addBox(group, panelW, availableH, 0.12, corporatePanel(), px, h + availableH / 2 + 0.12, -d / 2 + 0.26, { castShadow: true });
+    addBox(group, 0.06, availableH, 0.16, m.gold, px - panelW / 2, h + availableH / 2 + 0.12, -d / 2 + 0.32);
+    addBox(group, 0.06, availableH, 0.16, m.gold, px + panelW / 2, h + availableH / 2 + 0.12, -d / 2 + 0.32);
+  }
+  // Ceremonial lectern and mic at centre stage
+  const lecternZ = d * 0.12;
+  addBox(group, 0.86, 0.08, 0.62, m.gold, 0, h + 0.04, lecternZ, { castShadow: false });
+  addBox(group, 0.62, 0.8, 0.45, m.darkWood, 0, h + 0.48, lecternZ, { castShadow: true });
+  addBox(group, 0.76, 0.055, 0.62, m.goldBright, 0, h + 0.92, lecternZ, { rx: -0.22, castShadow: true });
+  addCyl(group, 0.015, 0.015, 0.28, m.black, 0.18, h + 1.08, lecternZ, { seg: 8, castShadow: false });
+  addCyl(group, 0.035, 0.035, 0.1, m.black, 0.18, h + 1.24, lecternZ, { seg: 10, rz: 1.2, castShadow: false });
+  // Campus flags on both sides
+  for (const sx of [-1, 1]) {
+    const fx = sx * Math.min(w * 0.41, 4.4);
+    const fz = d * 0.24;
+    addCyl(group, 0.03, 0.035, 2.4, m.metal, fx, h + 1.2, fz, { seg: 10, castShadow: false });
+    addBox(group, 0.62, 0.72, 0.03, sx > 0 ? m.maroonFabric : m.goldSoft, fx + sx * 0.34, h + 2.02, fz, { castShadow: false });
+  }
+  return group;
+}
+
 function buildBaraatGate(o: DesignObject, env: BuilderEnv): THREE.Group {
   const group = new THREE.Group();
   const m = env.materials;
@@ -2022,6 +2135,135 @@ function buildExhibitionBooth(o: DesignObject, env: BuilderEnv): THREE.Group {
   return group;
 }
 
+function buildLineArraySpeaker(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const h = Math.max(2.4, Math.min(5.2, o.heightM ?? 4.2));
+  const baseW = Math.max(0.7, Math.min(o.width, 1.25));
+  addBox(group, baseW * 0.95, 0.55, baseW * 0.8, m.black, 0, 0.28, 0, { castShadow: true });
+  addBox(group, baseW * 0.78, 0.8, baseW * 0.62, m.black, 0, 0.96, 0, { castShadow: true });
+  addBox(group, 0.08, h - 1.2, 0.08, m.metal, 0, 1.2 + (h - 1.2) / 2, 0, { castShadow: false });
+  for (let i = 0; i < 5; i++) {
+    const yy = h - 0.32 - i * 0.27;
+    addBox(group, baseW * 0.95, 0.22, baseW * 0.54, m.black, 0, yy, 0.12 + i * 0.04, {
+      rx: 0.07 + i * 0.03,
+      castShadow: false,
+    });
+    addBox(group, baseW * 0.8, 0.03, 0.02, m.metal, 0, yy, 0.43 + i * 0.04, { castShadow: false });
+    addCyl(group, 0.055, 0.055, 0.006, m.gold, baseW * 0.28, yy, 0.44 + i * 0.04, {
+      rx: Math.PI / 2,
+      seg: 10,
+      castShadow: false,
+    });
+  }
+  return group;
+}
+
+function buildBarricade(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(1.0, o.width);
+  const d = Math.min(0.6, Math.max(0.18, o.depth));
+  const h = Math.max(0.9, Math.min(1.4, o.heightM ?? 1.15));
+  for (const sx of [-1, 1]) {
+    const px = sx * (w / 2 - 0.08);
+    addBox(group, 0.06, h * 0.95, 0.06, m.metal, px, h * 0.475, 0, { castShadow: false });
+    addBox(group, 0.16, 0.05, d * 1.7, m.metal, px, 0.025, 0, { castShadow: true });
+  }
+  addBox(group, w, 0.065, 0.065, m.metal, 0, h, 0, { castShadow: false });
+  addBox(group, w, 0.065, 0.065, m.metal, 0, h * 0.58, 0, { castShadow: false });
+  addBox(group, w, 0.065, 0.065, m.metal, 0, 0.22, 0, { castShadow: false });
+  addBox(group, w * 0.94, h * 0.56, 0.035, m.black, 0, h * 0.54, -0.03, { castShadow: false });
+  addBox(group, w * 0.94, 0.07, 0.04, m.goldSoft, 0, h * 0.82, 0.03, { castShadow: false });
+  for (let i = 0; i < Math.max(3, Math.round(w / 0.5)); i++) {
+    const bx = -w * 0.42 + (i / Math.max(1, Math.max(3, Math.round(w / 0.5)) - 1)) * w * 0.84;
+    addBox(group, 0.045, h * 0.5, 0.045, m.metal, bx, h * 0.54, 0.015, { castShadow: false });
+  }
+  return group;
+}
+
+function buildFoodStall(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(1.6, o.width);
+  const d = Math.max(0.9, o.depth);
+  const h = env.openSky ? Math.min(3.2, Math.max(2.0, o.heightM ?? 2.3)) : Math.max(1.9, Math.min(env.roomHeight - 0.15, o.heightM ?? 2.3));
+  // counter + front panel
+  addBox(group, w * 0.86, h * 0.44, d * 0.5, m.darkWood, 0, h * 0.22, d * 0.15, { castShadow: true });
+  addBox(group, w * 0.88, h * 0.46, 0.06, m.haldiOrange, 0, h * 0.23, d * 0.4, { castShadow: false });
+  addBox(group, w * 0.9, 0.06, d * 0.56, m.marble, 0, h * 0.45, d * 0.15, { castShadow: true });
+  // posts
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCyl(group, 0.035, 0.035, h * 0.9, m.metal, sx * w * 0.39, (h * 0.9) / 2, d * 0.15 + sz * d * 0.32, { seg: 10, castShadow: false });
+    }
+  }
+  // striped canopy
+  const stripes = Math.max(4, Math.round(w / 0.35));
+  for (let i = 0; i < stripes; i++) {
+    const sw = (w * 0.94) / stripes;
+    const cx = -w * 0.47 + sw * (i + 0.5);
+    addBox(group, sw * 0.96, 0.07, d * 0.9, i % 2 === 0 ? m.maroonFabric : m.ivoryFabric, cx, h * 0.94, d * 0.15, {
+      rz: 0.08 * (cx < 0 ? 1 : -1),
+      castShadow: true,
+    });
+  }
+  addBox(group, w * 0.95, 0.08, 0.09, m.goldBright, 0, h * 0.9, d * 0.58, { castShadow: false });
+  // menu board + counter warmers
+  addBox(group, w * 0.36, h * 0.25, 0.05, m.black, 0, h * 0.68, -d * 0.05, { castShadow: false });
+  addBox(group, w * 0.31, h * 0.19, 0.02, m.screenGlow, 0, h * 0.68, -d * 0.02, { castShadow: false });
+  for (let i = 0; i < 3; i++) {
+    addCyl(group, 0.13, 0.15, 0.17, m.metal, -w * 0.24 + i * w * 0.24, h * 0.53, d * 0.12, { seg: 16, castShadow: false });
+  }
+  return group;
+}
+
+function buildRegistrationDesk(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(1.4, o.width);
+  const d = Math.max(0.6, o.depth);
+  const h = Math.max(0.9, Math.min(1.35, o.heightM ?? 1.0));
+  // counter body
+  addBox(group, w * 0.9, h * 0.84, d * 0.72, m.darkWood, 0, h * 0.42, 0, { castShadow: true });
+  addBox(group, w * 0.92, h * 0.86, 0.05, corporatePanel(), 0, h * 0.43, d * 0.37, { castShadow: false });
+  addBox(group, w * 0.94, 0.06, d * 0.8, m.marble, 0, h * 0.86, 0, { castShadow: true });
+  addBox(group, w * 0.96, 0.045, d * 0.84, m.goldBright, 0, h * 0.93, 0, { castShadow: false });
+  // laptop + visitor screen
+  addBox(group, 0.42, 0.015, 0.28, m.metal, -w * 0.14, h * 0.9, 0, { rx: -0.25, castShadow: false });
+  addBox(group, 0.38, 0.24, 0.015, m.black, -w * 0.14, h * 1.02, -d * 0.1, { rx: 0.25, castShadow: false });
+  addBox(group, 0.34, 0.2, 0.01, m.screenGlow, -w * 0.14, h * 1.02, -d * 0.09, { rx: 0.25, castShadow: false });
+  // sign panel + gold poles behind desk
+  for (const sx of [-1, 1]) {
+    addCyl(group, 0.025, 0.025, h * 1.85, m.gold, sx * w * 0.32, h * 0.92, -d * 0.32, { seg: 10, castShadow: false });
+  }
+  addBox(group, w * 0.74, h * 0.42, 0.05, m.maroonFabric, 0, h * 1.62, -d * 0.32, { castShadow: false });
+  addBox(group, w * 0.68, h * 0.08, 0.02, m.goldBright, 0, h * 1.68, -d * 0.28, { castShadow: false });
+  return group;
+}
+
+function buildFestivalBanner(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const h = Math.max(1.7, Math.min(4.2, o.heightM ?? 2.8));
+  const bw = Math.max(0.55, Math.min(1.3, o.width)) * 0.78;
+  addBox(group, 0.55, 0.08, 0.42, m.black, 0, 0.04, 0, { castShadow: false });
+  addCyl(group, 0.035, 0.045, h, m.metal, 0, h / 2, 0, { seg: 12, castShadow: false });
+  addBox(group, 0.06, 0.06, 0.24, m.goldBright, 0, h - 0.03, 0, { castShadow: false });
+  const panelH = h * 0.62;
+  const panelY = h * 0.62;
+  addBox(group, bw, panelH, 0.035, m.maroonFabric, bw * 0.5 + 0.04, panelY, 0, { castShadow: true });
+  addBox(group, bw + 0.05, 0.055, 0.055, m.goldBright, bw * 0.5 + 0.04, panelY + panelH / 2 + 0.03, 0, { castShadow: false });
+  addBox(group, bw + 0.05, 0.055, 0.055, m.goldBright, bw * 0.5 + 0.04, panelY - panelH / 2 - 0.03, 0, { castShadow: false });
+  addCyl(group, 0.18, 0.18, 0.02, m.goldSoft, bw * 0.5 + 0.04, panelY + panelH * 0.18, 0.03, {
+    rx: Math.PI / 2,
+    seg: 20,
+    castShadow: false,
+  });
+  addBox(group, bw * 0.62, 0.045, 0.02, m.ivoryFabric, bw * 0.5 + 0.04, panelY - panelH * 0.2, 0.032, { castShadow: false });
+  return group;
+}
+
 /* ------------------------------------------------------------------ */
 /* Dispatcher                                                          */
 /* ------------------------------------------------------------------ */
@@ -2032,7 +2274,25 @@ export function buildObjectGroup(o: DesignObject, env: BuilderEnv): THREE.Group 
   let group: THREE.Group;
 
   if (type === "stage" || (o.layer === "stage" && hay.includes("stage") && !hay.includes("extension"))) {
-    group = env.eventType === "wedding" ? buildStage(o, env) : buildEventStage(o, env);
+    if (env.eventType === "wedding") {
+      group = buildStage(o, env);
+    } else if (env.eventType === "concert_festival") {
+      group = buildConcertStage(o, env);
+    } else if (env.eventType === "campus_event") {
+      group = buildCampusStage(o, env);
+    } else {
+      group = buildEventStage(o, env);
+    }
+  } else if (type.includes("line_array_speaker") || hay.includes("line array")) {
+    group = buildLineArraySpeaker(o, env);
+  } else if (type.includes("barricade") || hay.includes("barricade") || hay.includes("crowd barrier")) {
+    group = buildBarricade(o, env);
+  } else if (type.includes("food_stall") || hay.includes("food stall")) {
+    group = buildFoodStall(o, env);
+  } else if (type.includes("registration_desk") || hay.includes("registration desk")) {
+    group = buildRegistrationDesk(o, env);
+  } else if (type.includes("festival_banner") || hay.includes("festival banner")) {
+    group = buildFestivalBanner(o, env);
   } else if (type.includes("baraat") || hay.includes("baraat gate")) {
     group = buildBaraatGate(o, env);
   } else if (type.includes("mehendi") || hay.includes("mehendi swing") || type.includes("swing")) {
