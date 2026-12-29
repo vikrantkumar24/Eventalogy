@@ -117,7 +117,7 @@ PIECE_ALIASES["registration counter"] = "registration_desk";
 PIECE_ALIASES["banner"] = "festival_banner";
 PIECE_ALIASES["flag banner"] = "festival_banner";
 
-function extractResponseText(response: any): string {
+export function extractResponseText(response: any): string {
   let text = "";
   if (typeof response?.content === "string") text = response.content;
   else if (Array.isArray(response?.content)) {
@@ -271,7 +271,7 @@ function buildAddObject(piece: PieceDefinition, raw: any, fallbackLabel?: string
   };
 }
 
-interface SanitizedOp {
+export interface SanitizedOp {
   op?: any;
   kind?: "add" | "move" | "update" | "remove" | "lock" | "duplicate";
   addPiece?: PieceDefinition;
@@ -279,7 +279,7 @@ interface SanitizedOp {
   error?: string;
 }
 
-function sanitizeRawOperation(raw: any, plan: DesignPlan, selection?: string): SanitizedOp {
+export function sanitizeRawOperation(raw: any, plan: DesignPlan, selection?: string): SanitizedOp {
   if (!raw || typeof raw !== "object") return { error: "Operation must be an object." };
   const op = String(raw.op || "").toLowerCase();
   if (op === "add") {
@@ -362,7 +362,7 @@ function tryApplyOne(plan: DesignPlan, op: DesignRevisionOperation): { plan: Des
 }
 
 /** Applies LLM operations with repair/skip safety checks and returns the safe operation list. */
-function buildSafeOperationList(
+export function buildSafeOperationList(
   plan: DesignPlan,
   sanitized: SanitizedOp[],
   selection?: string

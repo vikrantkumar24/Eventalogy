@@ -162,6 +162,17 @@ export interface VenuePhotoRef {
   uploadedAt: string;
 }
 
+/** Optional AI vision brief created from the plan's venue/reference photos. */
+export interface DesignAiBrief {
+  summary: string;
+  venueNotes: string[];
+  mode: "vision" | "unavailable";
+  sourcePhotoCount: number;
+  createdAt: string;
+  appliedPieces: string[];
+  skippedPieces: string[];
+}
+
 export interface DesignPlan {
   designId?: string;
   schemaVersion: "EVENT-DESIGN-2026-V1";
@@ -187,6 +198,8 @@ export interface DesignPlan {
     photoCount?: number;
     venuePhotos?: VenuePhotoRef[];
   };
+  /** AI venue/reference brief (optional; photos remain planning references only). */
+  aiBrief?: DesignAiBrief;
   venueId?: string;
   venueName?: string;
   units: "m";

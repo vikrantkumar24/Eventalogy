@@ -275,6 +275,34 @@ export class DesignVenuePhotoService {
     };
   }
 
+  /** Reads up to `limit` venue/reference photos (compressed) for a vision brief. Owner/admin only. */
+  static async getVenuePhotosForAi(
+    designId: string,
+    user: { uid?: string; role?: string },
+    limit = 4
+  ): Promise<Array<{ buffer: Buffer; mimeType: string; name: string }>> {
+    const designSnap = await db.collection(DESIGNS).doc(designId).get();
+    if (!designSnap.exists) {
+      throw new DesignInputError("Plan was not found.", "DESIGN_NOT_FOUND", 404);
+    }
+    const designData = designSnap.data() as any;
+    assertCanAccessDesign(designData, user);
+    const refs = readVenuePhotos(designData).slice(0, Math.max(0, Math.min(8, limit)));
+    const out: Array<{ buffer: Buffer; mimeType: string; name: string }> = [];
+    for (const ref of refs) {
+      const photoSnap = await db.collection(PHOTOS).doc(photoDocId(designId, ref.id)).get();
+      if (!photoSnap.exists) continue;
+      const photoData = photoSnap.data() as any;
+      if (photoData?.designId !== designId || typeof photoData?.base64 !== "string") continue;
+      out.push({
+        buffer: Buffer.from(photoData.base64, "base64"),
+        mimeType: typeof photoData.mimeType === "string" ? photoData.mimeType : "image/jpeg",
+        name: ref.name || "venue-photo.jpg",
+      });
+    }
+    return out;
+  }
+
   static async deleteVenuePhotosForDesign(designId: string): Promise<void> {
     if (!designId) return;
     try {

@@ -33,6 +33,10 @@ import { getPlanDetails } from "../services/design/design_planning_extras";
 import { generateAiDesignReview } from "../services/design/design_ai_review_service";
 import { runDesignAssistant } from "../services/design/design_chat_service";
 import {
+  generateAiPlanBrief,
+  runPlannerHelp,
+} from "../services/design/design_ai_plan_service";
+import {
   buildDesignLogisticsDraft,
   syncDesignTechnicalReviews,
   syncDesignOperationalLinks,
@@ -286,6 +290,15 @@ designRouter.post("/generate", mutationLimiter, async (req: Request, res: Respon
   }
 });
 
+designRouter.post("/planner-help", aiLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await runPlannerHelp((req as any).user, req.body ?? {});
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, "Could not run the planning helper.");
+  }
+});
+
 designRouter.get("/", async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
@@ -412,6 +425,15 @@ designRouter.post("/:id/assistant", aiLimiter, async (req: Request, res: Respons
     res.json(result);
   } catch (err) {
     sendError(res, err, "Could not run the AI design assistant.");
+  }
+});
+
+designRouter.post("/:id/ai-brief", aiLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await generateAiPlanBrief(String(req.params.id), (req as any).user);
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, "Could not create the AI venue brief.");
   }
 });
 

@@ -10,6 +10,8 @@ export interface LLMProviderOptions {
   temperature?: number;
   modelName?: string;
   role?: AgentRoleType;
+  /** Optional output-token cap for cost-controlled AI calls. */
+  maxTokens?: number;
   callbacks?: any[];
 }
 
@@ -158,6 +160,7 @@ export function getLLMProvider(options?: LLMProviderOptions) {
       temperature,
       apiKey: geminiApiKey,
       maxRetries: 0,
+      ...(options?.maxTokens ? { maxOutputTokens: options.maxTokens } : {}),
       callbacks: options?.callbacks,
     });
 
@@ -168,6 +171,7 @@ export function getLLMProvider(options?: LLMProviderOptions) {
       modelName,
       temperature,
       apiKey: openRouterApiKey,
+      ...(options?.maxTokens ? { maxTokens: options.maxTokens } : {}),
       callbacks: options?.callbacks,
       configuration: {
         baseURL: "https://openrouter.ai/api/v1",
