@@ -88,11 +88,11 @@ export default function Footer() {
                 <span>WhatsApp</span>
               </a>
               <a
-                href="mailto:info@eventalogy.com"
+                href="mailto:plan@eventalogy.com"
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10"
               >
                 <Mail className="h-3.5 w-3.5 text-accent" />
-                <span>info@eventalogy.com</span>
+                <span>plan@eventalogy.com</span>
               </a>
             </div>
             <div className="space-y-1.5 text-xs text-slate-300">

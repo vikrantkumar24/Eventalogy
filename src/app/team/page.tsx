@@ -32,13 +32,13 @@ export default function TeamPage() {
         },
         {
           tag: "General enquiries",
-          title: "info@eventalogy.com",
+          title: "plan@eventalogy.com",
           body: "For general questions about Eventalogy, press or anything else — we will route it to the right person.",
-          href: "mailto:info@eventalogy.com",
+          href: "mailto:plan@eventalogy.com",
           cta: "Email us",
         },
       ]}
-      note="Want to work or partner with us? Email info@eventalogy.com, hr@eventalogy.com for careers, partners@eventalogy.com for listings, or message us on WhatsApp and tell us what you do."
+      note="Want to work or partner with us? Email plan@eventalogy.com, hr@eventalogy.com for careers, partners@eventalogy.com for listings, or message us on WhatsApp and tell us what you do."
     />
   );
 }

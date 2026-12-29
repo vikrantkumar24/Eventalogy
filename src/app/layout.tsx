@@ -96,7 +96,7 @@ const JSON_LD = {
       legalName: "Eventalogy International Pvt Ltd",
       url: SITE_URL,
       logo: `${SITE_URL}/eventalogy-logo.png`,
-      email: "info@eventalogy.com",
+      email: "plan@eventalogy.com",
       telephone: "+91-8000093812",
       address: {
         "@type": "PostalAddress",
