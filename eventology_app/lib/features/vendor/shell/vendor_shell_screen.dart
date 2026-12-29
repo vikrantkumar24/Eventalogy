@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../services/auth_state_notifier.dart';
 import '../vendor_session.dart';
 
 class VendorShellScreen extends StatefulWidget {
@@ -29,6 +30,14 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
   static const List<String> _labels = [
     'Dashboard',
     'Quote requests',
+    'Bookings',
+    'Payments',
+    'Profile',
+  ];
+
+  static const List<String> _mobileLabels = [
+    'Dashboard',
+    'Quotes',
     'Bookings',
     'Payments',
     'Profile',
@@ -122,20 +131,20 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               child: InkWell(
-                onTap: () => context.go('/home'),
+                onTap: () => authStateNotifier.signOut(),
                 borderRadius: BorderRadius.circular(10),
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                   child: Row(
                     children: [
                       Icon(
-                        Icons.language_rounded,
+                        Icons.logout_rounded,
                         size: 18,
                         color: AppColors.textSecondary,
                       ),
                       SizedBox(width: 10),
                       Text(
-                        'Back to Eventalogy',
+                        'Sign out',
                         style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 13,
@@ -258,12 +267,13 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                _labels[index],
+                _mobileLabels[index],
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected
                       ? AppColors.textPrimary

@@ -73,70 +73,77 @@ class VendorDashboardView extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        height: 40,
-                        width: 40,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppColors.glassBorder),
-                          image: vendor.mediaGallery.isNotEmpty
-                              ? DecorationImage(
-                                  image: NetworkImage(
-                                    appImageUrl(vendor.mediaGallery.first),
-                                  ),
-                                  fit: BoxFit.cover,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          height: 40,
+                          width: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.glassBorder),
+                            image: vendor.mediaGallery.isNotEmpty
+                                ? DecorationImage(
+                                    image: NetworkImage(
+                                      appImageUrl(vendor.mediaGallery.first),
+                                    ),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                            color: AppColors.surfaceHighlight,
+                          ),
+                          child: vendor.mediaGallery.isEmpty
+                              ? const Icon(
+                                  Icons.business,
+                                  color: AppColors.textSecondary,
                                 )
                               : null,
-                          color: AppColors.surfaceHighlight,
                         ),
-                        child: vendor.mediaGallery.isEmpty
-                            ? const Icon(
-                                Icons.business,
-                                color: AppColors.textSecondary,
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  vendor.businessName,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textPrimary,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      vendor.businessName,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
                                   ),
+                                  if (vendor.verified) ...[
+                                    const SizedBox(width: 4),
+                                    const Icon(
+                                      Icons.verified,
+                                      color: AppColors.primary,
+                                      size: 14,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                '${_titleCase(vendor.status)} | ${vendor.verified ? 'Verified' : 'Verification pending'}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              if (vendor.verified) ...[
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.verified,
-                                  color: AppColors.primary,
-                                  size: 14,
-                                ),
-                              ],
                             ],
                           ),
-                          Text(
-                            '${_titleCase(vendor.status)} | ${vendor.verified ? 'Verified' : 'Verification pending'}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
+                  if (vendor.rating != null && vendor.rating! > 0)
+                    const SizedBox(width: 8),
                   if (vendor.rating != null && vendor.rating! > 0)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -213,10 +220,10 @@ class VendorDashboardView extends StatelessWidget {
                               .where((b) => b.status != 'cancelled')
                               .toList();
                           final titleText = active.isNotEmpty
-                              ? 'Next Booking Ã¢â‚¬Â¢ ${DateFormat('MMM dd, yyyy').format(active.first.bookingDate.toDate())}'
+                              ? 'Next Booking • ${DateFormat('MMM dd, yyyy').format(active.first.bookingDate.toDate())}'
                               : 'No Upcoming Bookings';
                           final subText = active.isNotEmpty
-                              ? '${active.length} active booking(s) Ã¢â‚¬Â¢ Status: ${active.first.status.toUpperCase()}'
+                              ? '${active.length} active booking(s) • Status: ${active.first.status.toUpperCase()}'
                               : 'Check your RFQ Inbox & Enquiries to win new events';
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,7 +356,7 @@ class VendorDashboardView extends StatelessWidget {
                           Expanded(
                             child: _buildMetricCard(
                               'Earnings',
-                              'Ã¢â€šÂ¹${(earnings / 100000).toStringAsFixed(1)}L',
+                              '₹${(earnings / 100000).toStringAsFixed(1)}L',
                               'All time',
                               AppColors.textSecondary,
                             ),
@@ -620,6 +627,19 @@ class VendorDashboardView extends StatelessWidget {
                     return const Center(child: CircularProgressIndicator());
                   }
 
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32.0),
+                        child: Text(
+                          "Couldn't load leads right now. Check your connection and try again.",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+                    );
+                  }
+
                   final enquiries = snapshot.data ?? [];
                   if (enquiries.isEmpty) {
                     return const Center(
@@ -672,12 +692,17 @@ class VendorDashboardView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
           const SizedBox(height: 4),

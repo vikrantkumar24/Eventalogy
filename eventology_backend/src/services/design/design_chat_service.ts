@@ -78,6 +78,11 @@ export const ASSISTANT_PIECES: Record<string, PieceDefinition> = {
   podium: { type: "podium", label: "Podium & Mic", layer: "stage", shape: "rect", width: 1.2, depth: 0.8, heightM: 1.15 },
   balloon_arch: { type: "balloon_arch", label: "Balloon Arch", layer: "decor", shape: "rect", width: 4.2, depth: 1.0, heightM: 3.2 },
   exhibition_booth: { type: "exhibition_booth", label: "Exhibition Booth", layer: "equipment", shape: "rect", width: 3, depth: 3, heightM: 2.5 },
+  line_array_speaker: { type: "line_array_speaker", label: "Line Array Speaker", layer: "equipment", shape: "rect", width: 1.1, depth: 0.9, heightM: 4.2 },
+  barricade: { type: "barricade", label: "Crowd Barricade", layer: "circulation", shape: "rect", width: 2.0, depth: 0.35, heightM: 1.15 },
+  food_stall: { type: "food_stall", label: "Food Stall", layer: "catering", shape: "rect", width: 2.4, depth: 1.2, heightM: 2.3 },
+  registration_desk: { type: "registration_desk", label: "Registration Desk", layer: "foh", shape: "rect", width: 2.2, depth: 0.8, heightM: 1.0 },
+  festival_banner: { type: "festival_banner", label: "Festival Banner", layer: "decor", shape: "rect", width: 1.0, depth: 0.4, heightM: 2.8 },
 };
 
 const PIECE_ALIASES: Record<string, string> = {};
@@ -93,6 +98,17 @@ PIECE_ALIASES["mehendi set"] = "mehendi_swing";
 PIECE_ALIASES["balloon arch"] = "balloon_arch";
 PIECE_ALIASES["balloon decor"] = "balloon_arch";
 PIECE_ALIASES["lectern"] = "podium";
+PIECE_ALIASES["line array"] = "line_array_speaker";
+PIECE_ALIASES["pa speaker"] = "line_array_speaker";
+PIECE_ALIASES["speaker tower"] = "line_array_speaker";
+PIECE_ALIASES["barrier"] = "barricade";
+PIECE_ALIASES["crowd barrier"] = "barricade";
+PIECE_ALIASES["food stall"] = "food_stall";
+PIECE_ALIASES["stall"] = "food_stall";
+PIECE_ALIASES["check-in desk"] = "registration_desk";
+PIECE_ALIASES["registration counter"] = "registration_desk";
+PIECE_ALIASES["banner"] = "festival_banner";
+PIECE_ALIASES["flag banner"] = "festival_banner";
 
 function extractResponseText(response: any): string {
   let text = "";
@@ -202,7 +218,12 @@ function resolvePiece(rawType: unknown, rawLabel?: unknown): PieceDefinition | n
     const hay = `${rawKey} ${rawLabelKey}`;
     if (hay.includes("round table") || hay.includes("banquet table")) return ASSISTANT_PIECES.round_table;
     if (hay.includes("cocktail")) return ASSISTANT_PIECES.cocktail_table;
+    if (hay.includes("line array")) return ASSISTANT_PIECES.line_array_speaker;
     if (hay.includes("speaker")) return ASSISTANT_PIECES.speaker_stack;
+    if (hay.includes("barricade") || hay.includes("barrier")) return ASSISTANT_PIECES.barricade;
+    if (hay.includes("food stall") || hay.includes("stall")) return ASSISTANT_PIECES.food_stall;
+    if (hay.includes("registration") || hay.includes("check-in")) return ASSISTANT_PIECES.registration_desk;
+    if (hay.includes("banner")) return ASSISTANT_PIECES.festival_banner;
     if (hay.includes("buffet")) return ASSISTANT_PIECES.buffet_counter;
     if (hay.includes("bar counter") || hay === "bar") return ASSISTANT_PIECES.bar_counter;
     if (hay.includes("swing")) return ASSISTANT_PIECES.mehendi_swing;
@@ -470,7 +491,7 @@ function buildSystemPrompt(): string {
     "4) {\"op\":\"remove\",\"objectId\":\"<existing id>\"}",
     "5) {\"op\":\"lock\",\"objectId\":\"<existing id>\",\"locked\":boolean}",
     "If the user asks a question or something outside editing, reply with a helpful answer and \"operations\":[]. If a spot is tight, choose a sensible clear area near where the user asked; the server repairs placement if needed.",
-    "Keep replies short (1-3 sentences), practical and friendly. Use the plan's event type: weddings (mandap, floral, haldi/mehendi), corporate (stage, LED wall, podium, classroom/theatre), birthday (balloon arch, cake table, photo booth, DJ).",
+    "Keep replies short (1-3 sentences), practical and friendly. Use the plan's event type: weddings (mandap, floral, haldi/mehendi), corporate (stage, LED wall, podium, classroom/theatre), birthday (balloon arch, cake table, photo booth, DJ), concert/festival (line array speakers, barricades, truss, LED wall, food stalls), campus programmes (registration desk, banner, podium, stage, food stalls).",
   ].join("\n");
 }
 

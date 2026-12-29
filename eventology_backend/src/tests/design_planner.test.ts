@@ -121,6 +121,8 @@ describe("Event type & venue resolution", () => {
     expect(normalizeEventType("Wedding")).toBe("wedding");
     expect(normalizeEventType("corporate conference")).toBe("corporate_conference");
     expect(normalizeEventType("birthday party")).toBe("birthday");
+    expect(normalizeEventType("concert festival")).toBe("concert_festival");
+    expect(normalizeEventType("college fest")).toBe("campus_event");
     expect(() => normalizeEventType("trade_show")).toThrow(DesignInputError);
     expect(() => normalizeEventType("")).toThrow(/eventType is required/);
   });
@@ -131,7 +133,10 @@ describe("Event type & venue resolution", () => {
     expect(normalizeLayoutMode("theatre", "wedding")).toBe("theatre");
     expect(normalizeLayoutMode("cabaret", "wedding")).toBe("cabaret");
     expect(normalizeLayoutMode("training tables", "corporate_conference")).toBe("classroom");
-    expect(normalizeLayoutMode("standing", "birthday")).toBe("cocktail");
+    expect(normalizeLayoutMode("cocktail standing", "birthday")).toBe("cocktail");
+    expect(normalizeLayoutMode("standing", "concert_festival")).toBe("standing");
+    expect(normalizeLayoutMode(undefined, "concert_festival")).toBe("standing");
+    expect(normalizeLayoutMode(undefined, "campus_event")).toBe("theatre");
     expect(normalizeLayoutMode("exhibition", "corporate_conference")).toBe("exhibition");
     expect(() => normalizeLayoutMode("floating", "wedding")).toThrow(/Unsupported layoutMode/);
   });
@@ -334,6 +339,34 @@ describe("Deterministic 2D plan generation", () => {
     expect(plan.room.ceilingHeightM).toBe(3.8);
     expect(plan.validation.passed).toBe(true);
     expect(plan.seatedCapacity).toBeGreaterThanOrEqual(80);
+  });
+
+  it("supports concert/festival standing and campus layouts deterministically", () => {
+    const concert = generateDesignPlan({
+      eventType: "concert",
+      guestCount: 400,
+      layoutMode: "standing",
+      room: { lengthM: 42, widthM: 28, openSky: true },
+    });
+    expect(concert.eventType).toBe("concert_festival");
+    expect(concert.eventTypeLabel).toBe("Concert / Festival");
+    expect(concert.layoutMode).toBe("standing");
+    expect(concert.validation.passed).toBe(true);
+    expect(concert.seatedCapacity).toBeGreaterThanOrEqual(400);
+    expect(concert.objects.some((o) => o.type === "standing_area" && (o.metadata?.seats ?? 0) >= 400)).toBe(true);
+    expect(concert.assumptions.join(" ")).toMatch(/Standing floor capacity/i);
+
+    const campus = generateDesignPlan({
+      eventType: "campus",
+      guestCount: 200,
+      room: { lengthM: 24, widthM: 18 },
+    });
+    expect(campus.eventType).toBe("campus_event");
+    expect(campus.eventTypeLabel).toBe("Campus Programme");
+    expect(campus.layoutMode).toBe("theatre");
+    expect(campus.validation.passed).toBe(true);
+    expect(campus.seatedCapacity).toBeGreaterThanOrEqual(200);
+    expect(campus.objects.some((o) => o.type === "chair_row")).toBe(true);
   });
 
   it("reports an honest capacity shortfall instead of claiming an impossible layout works", () => {

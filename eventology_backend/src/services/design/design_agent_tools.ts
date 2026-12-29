@@ -112,9 +112,17 @@ export function createSpacePlanTools(ownerId: string, role?: string) {
         description:
           "Create a preliminary deterministic 2D space plan draft owned by the signed-in user. Never books, pays or approves anything.",
         schema: z.object({
-          eventType: z.enum(["wedding", "corporate_conference", "birthday"]),
+          eventType: z.enum([
+            "wedding",
+            "corporate_conference",
+            "birthday",
+            "concert_festival",
+            "campus_event",
+          ]),
           guestCount: z.number().int().min(1).max(100000),
-          layoutMode: z.enum(["banquet", "theatre", "cabaret", "classroom", "cocktail", "exhibition"]).optional(),
+          layoutMode: z
+            .enum(["banquet", "theatre", "cabaret", "classroom", "cocktail", "exhibition", "standing"])
+            .optional(),
           eventTitle: z.string().max(160).optional(),
           lengthM: z.number().min(3).max(500),
           widthM: z.number().min(3).max(500),

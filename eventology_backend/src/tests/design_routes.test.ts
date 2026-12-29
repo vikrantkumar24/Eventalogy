@@ -1176,7 +1176,7 @@ describe("Design / 2D Space Planning API", () => {
     const runRes = await request("post", "/api/design/evaluate");
     expect(runRes.status).toBe(200);
     const run = runRes.data.run;
-    expect(run.total).toBe(9);
+    expect(run.total).toBe(11);
     expect(run.allPassed).toBe(true);
     expect(run.averageScore).toBeGreaterThanOrEqual(90);
     expect(run.failureClusters).toEqual([]);
