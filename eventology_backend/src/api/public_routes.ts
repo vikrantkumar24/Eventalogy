@@ -97,9 +97,88 @@ function checkDemoRateLimit(ip: string): boolean {
 }
 
 // Cache lookup maps (locations, venueTypes, categories, total counts) for 2 minutes
+interface CachedLocationMeta {
+  id: string;
+  city: string;
+  state: string;
+  label: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+const INDIA_CITY_COORDS: Array<{ city: string; state: string; lat: number; lng: number }> = [
+  { city: "raipur", state: "chhattisgarh", lat: 21.2514, lng: 81.6296 },
+  { city: "bhilai", state: "chhattisgarh", lat: 21.1938, lng: 81.3509 },
+  { city: "durg", state: "chhattisgarh", lat: 21.1904, lng: 81.2849 },
+  { city: "bilaspur", state: "chhattisgarh", lat: 22.0797, lng: 82.1409 },
+  { city: "korba", state: "chhattisgarh", lat: 22.3595, lng: 82.7501 },
+  { city: "rajnandgaon", state: "chhattisgarh", lat: 21.0972, lng: 81.0372 },
+  { city: "jagdalpur", state: "chhattisgarh", lat: 19.0785, lng: 82.0216 },
+  { city: "nagpur", state: "maharashtra", lat: 21.1458, lng: 79.0882 },
+  { city: "balaghat", state: "madhya pradesh", lat: 21.8129, lng: 80.1838 },
+  { city: "jabalpur", state: "madhya pradesh", lat: 23.1815, lng: 79.9864 },
+  { city: "umaria", state: "madhya pradesh", lat: 23.5245, lng: 80.8365 },
+  { city: "indore", state: "madhya pradesh", lat: 22.7196, lng: 75.8577 },
+  { city: "bhopal", state: "madhya pradesh", lat: 23.2599, lng: 77.4126 },
+  { city: "mumbai", state: "maharashtra", lat: 19.076, lng: 72.8777 },
+  { city: "navi mumbai", state: "maharashtra", lat: 19.033, lng: 73.0297 },
+  { city: "thane", state: "maharashtra", lat: 19.2183, lng: 72.9781 },
+  { city: "pune", state: "maharashtra", lat: 18.5204, lng: 73.8567 },
+  { city: "nashik", state: "maharashtra", lat: 19.9975, lng: 73.7898 },
+  { city: "goa", state: "goa", lat: 15.2993, lng: 74.124 },
+  { city: "ahmedabad", state: "gujarat", lat: 23.0225, lng: 72.5714 },
+  { city: "surat", state: "gujarat", lat: 21.1702, lng: 72.8311 },
+  { city: "vadodara", state: "gujarat", lat: 22.3072, lng: 73.1812 },
+  { city: "delhi", state: "delhi", lat: 28.6139, lng: 77.209 },
+  { city: "new delhi", state: "delhi", lat: 28.6139, lng: 77.209 },
+  { city: "noida", state: "uttar pradesh", lat: 28.5355, lng: 77.391 },
+  { city: "gurugram", state: "haryana", lat: 28.4595, lng: 77.0266 },
+  { city: "gurgaon", state: "haryana", lat: 28.4595, lng: 77.0266 },
+  { city: "faridabad", state: "haryana", lat: 28.4089, lng: 77.3178 },
+  { city: "ghaziabad", state: "uttar pradesh", lat: 28.6692, lng: 77.4538 },
+  { city: "jaipur", state: "rajasthan", lat: 26.9124, lng: 75.7873 },
+  { city: "udaipur", state: "rajasthan", lat: 24.5854, lng: 73.7125 },
+  { city: "jodhpur", state: "rajasthan", lat: 26.2389, lng: 73.0243 },
+  { city: "chandigarh", state: "chandigarh", lat: 30.7333, lng: 76.7794 },
+  { city: "lucknow", state: "uttar pradesh", lat: 26.8467, lng: 80.9462 },
+  { city: "kanpur", state: "uttar pradesh", lat: 26.4499, lng: 80.3319 },
+  { city: "bengaluru", state: "karnataka", lat: 12.9716, lng: 77.5946 },
+  { city: "bangalore", state: "karnataka", lat: 12.9716, lng: 77.5946 },
+  { city: "hyderabad", state: "telangana", lat: 17.385, lng: 78.4867 },
+  { city: "chennai", state: "tamil nadu", lat: 13.0827, lng: 80.2707 },
+  { city: "kochi", state: "kerala", lat: 9.9312, lng: 76.2673 },
+  { city: "kolkata", state: "west bengal", lat: 22.5726, lng: 88.3639 },
+  { city: "bhubaneswar", state: "odisha", lat: 20.2961, lng: 85.8245 },
+  { city: "ranchi", state: "jharkhand", lat: 23.3441, lng: 85.3096 },
+  { city: "patna", state: "bihar", lat: 25.5941, lng: 85.1376 },
+  { city: "guwahati", state: "assam", lat: 26.1445, lng: 91.7362 },
+];
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function findCityCoord(text: string) {
+  const norm = text.trim().toLowerCase();
+  if (!norm) return null;
+  const exact = INDIA_CITY_COORDS.find(
+    (c) => norm === c.city || norm.startsWith(`${c.city},`) || norm.startsWith(`${c.city} `)
+  );
+  if (exact) return exact;
+  return [...INDIA_CITY_COORDS].sort((a, b) => b.city.length - a.city.length).find((c) => norm.includes(c.city)) || null;
+}
+
 let metaCache: {
   expiresAt: number;
   locationMap: Map<string, string>;
+  locationRecords: CachedLocationMeta[];
   venueTypeMap: Map<string, string>;
   categoryMap: Map<string, string>;
   counts: { venues: number; vendors: number; packages: number; locations: number };
@@ -120,10 +199,24 @@ async function getCatalogMeta() {
     ]);
 
   const locationMap = new Map<string, string>();
+  const locationRecords: CachedLocationMeta[] = [];
   locationsSnap.forEach((doc) => {
     const d = doc.data();
-    const label = [d.city || d.name, d.state].filter(Boolean).join(", ");
-    if (label) locationMap.set(doc.id, label);
+    const city = String(d.city || d.name || "").trim();
+    const state = String(d.state || "").trim();
+    const label = [city, state].filter(Boolean).join(", ");
+    if (label) {
+      locationMap.set(doc.id, label);
+      const fallbackCoord = findCityCoord(label);
+      locationRecords.push({
+        id: doc.id,
+        city: city.toLowerCase(),
+        state: state.toLowerCase(),
+        label,
+        lat: typeof d.lat === "number" ? d.lat : typeof d.latitude === "number" ? d.latitude : fallbackCoord?.lat ?? null,
+        lng: typeof d.lng === "number" ? d.lng : typeof d.longitude === "number" ? d.longitude : fallbackCoord?.lng ?? null,
+      });
+    }
   });
 
   const venueTypeMap = new Map<string, string>();
@@ -141,6 +234,7 @@ async function getCatalogMeta() {
   metaCache = {
     expiresAt: Date.now() + 2 * 60 * 1000,
     locationMap,
+    locationRecords,
     venueTypeMap,
     categoryMap,
     counts: {
@@ -151,6 +245,37 @@ async function getCatalogMeta() {
     },
   };
   return metaCache;
+}
+
+/** Queries Firestore directly by matching locationIds (chunks of 30) so ALL 31k+ venues are searched. */
+async function fetchByLocationIds(colName: string, locationIds: string[], maxPerBatch = 40) {
+  if (locationIds.length === 0) return [];
+  const chunks: string[][] = [];
+  for (let i = 0; i < Math.min(locationIds.length, 90); i += 30) {
+    chunks.push(locationIds.slice(i, i + 30));
+  }
+  const snaps = await Promise.all(
+    chunks.map((ids) =>
+      db
+        .collection(colName)
+        .where("status", "==", "active")
+        .where("locationId", "in", ids)
+        .limit(maxPerBatch)
+        .get()
+        .catch(() => ({ docs: [] as any[] }))
+    )
+  );
+  const seen = new Set<string>();
+  const docs: any[] = [];
+  for (const snap of snaps) {
+    for (const d of snap.docs) {
+      if (!seen.has(d.id)) {
+        seen.add(d.id);
+        docs.push(d);
+      }
+    }
+  }
+  return docs;
 }
 
 async function fetchOrderedCollection(colName: string, limitCount: number) {
@@ -247,62 +372,144 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(48, Math.max(6, Number(req.query.limit) || 24));
-    const q = String(req.query.q || "").trim().toLowerCase();
+    const q = String(req.query.q || req.query.city || "").trim().toLowerCase();
     const tab = String(req.query.tab || "all");
     const categoryId = String(req.query.categoryId || "").trim();
+    const radiusKm = Math.min(350, Math.max(20, Number(req.query.radiusKm) || 150));
 
     const meta = await getCatalogMeta();
+    const queryCoord = q ? findCityCoord(q) : null;
+
+    // Resolve exact + nearby locationIds directly against cached Firestore locations
+    const exactLocIds: string[] = [];
+    const nearbyLocIds: string[] = [];
+    const locDistMap = new Map<string, { match: "exact" | "nearby"; distanceKm: number | null }>();
+    if (queryCoord) {
+      for (const loc of meta.locationRecords) {
+        if (loc.city.includes(queryCoord.city) || loc.label.toLowerCase().includes(queryCoord.city)) {
+          exactLocIds.push(loc.id);
+          locDistMap.set(loc.id, { match: "exact", distanceKm: 0 });
+        } else if (loc.lat !== null && loc.lng !== null) {
+          const dist = Math.round(haversineKm(queryCoord.lat, queryCoord.lng, loc.lat, loc.lng));
+          if (dist <= radiusKm) {
+            nearbyLocIds.push(loc.id);
+            locDistMap.set(loc.id, { match: "nearby", distanceKm: dist });
+          }
+        } else if (loc.state && loc.state === queryCoord.state) {
+          nearbyLocIds.push(loc.id);
+          locDistMap.set(loc.id, { match: "nearby", distanceKm: null });
+        }
+      }
+    }
+
+    const wantVenues = tab === "all" || tab === "venues" || tab === "partners";
+    const wantVendors = tab === "all" || tab === "vendors" || tab === "partners";
     const fetchLimit = q ? 300 : page * limit;
 
-    const [venuesSnap, vendorsSnap, packagesSnap] = await Promise.all([
-      tab === "vendors" ? Promise.resolve(null) : fetchOrderedCollection("venues", fetchLimit),
-      tab === "venues" ? Promise.resolve(null) : fetchOrderedCollection("vendors", fetchLimit),
+    const [venuesDocs, vendorsDocs, packagesSnap] = await Promise.all([
+      !wantVenues
+        ? Promise.resolve(null)
+        : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
+        ? fetchByLocationIds("venues", [...exactLocIds, ...nearbyLocIds], 50)
+        : fetchOrderedCollection("venues", fetchLimit).then((s) => s.docs),
+      !wantVendors
+        ? Promise.resolve(null)
+        : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
+        ? fetchByLocationIds("vendors", [...exactLocIds, ...nearbyLocIds], 50)
+        : fetchOrderedCollection("vendors", fetchLimit).then((s) => s.docs),
       tab === "all" ? db.collection("packages").limit(12).get() : Promise.resolve(null),
     ]);
 
-    let venues: any[] = [];
-    if (venuesSnap) {
-      venues = venuesSnap.docs
-        .map((doc) => mapPublicVenueDoc(doc, meta))
-        .filter(Boolean)
-        .sort((a: any, b: any) => Number(b.profileComplete) - Number(a.profileComplete));
+    const annotateAndSort = (items: any[], partnerType: "venue" | "vendor") => {
+      let out = items.map((item) => {
+        const locId = String(item._locationId || "");
+        const mappedGeo = locDistMap.get(locId);
+        let geoMatch: "exact" | "nearby" | "text" | "none" = mappedGeo?.match || "exact";
+        let distanceKm: number | null = mappedGeo?.distanceKm ?? null;
+        if (q && !mappedGeo) {
+          const cityNorm = String(item.city || "").toLowerCase();
+          if (queryCoord) {
+            if (cityNorm.includes(queryCoord.city)) {
+              geoMatch = "exact";
+              distanceKm = 0;
+            } else {
+              const itemCoord = findCityCoord(cityNorm);
+              if (itemCoord) {
+                const dist = Math.round(haversineKm(queryCoord.lat, queryCoord.lng, itemCoord.lat, itemCoord.lng));
+                geoMatch = dist <= radiusKm ? "nearby" : "none";
+                distanceKm = dist;
+              } else if (cityNorm.includes(queryCoord.state)) {
+                geoMatch = "nearby";
+                distanceKm = null;
+              } else {
+                geoMatch = "none";
+              }
+            }
+          } else {
+            const hay = `${item.name || ""} ${item.city || ""} ${item.spaceType || ""} ${item.category || ""}`.toLowerCase();
+            geoMatch = cityNorm.includes(q) ? "exact" : hay.includes(q) ? "text" : "none";
+          }
+        }
+        const { _locationId, ...clean } = item;
+        return { ...clean, partnerType, geoMatch, distanceKm };
+      });
+      if (q) out = out.filter((i) => i.geoMatch !== "none");
+      const rank = (m: string) => (m === "exact" ? 0 : m === "text" ? 1 : m === "nearby" ? 2 : 3);
+      return out.sort((a, b) => {
+        const dr = rank(a.geoMatch) - rank(b.geoMatch);
+        if (dr !== 0) return dr;
+        const da = typeof a.distanceKm === "number" ? a.distanceKm : 9999;
+        const db = typeof b.distanceKm === "number" ? b.distanceKm : 9999;
+        if (da !== db) return da - db;
+        return Number(Boolean(b.profileComplete)) - Number(Boolean(a.profileComplete));
+      });
+    };
 
-      if (q) {
-        venues = venues.filter(
-          (v) =>
-            v.name.toLowerCase().includes(q) ||
-            v.city.toLowerCase().includes(q) ||
-            v.spaceType.toLowerCase().includes(q)
-        );
-      }
-      const start = (page - 1) * limit;
-      venues = venues.slice(start, start + limit);
+    const start = (page - 1) * limit;
+    const allVenues = venuesDocs
+      ? annotateAndSort(
+          venuesDocs
+            .map((doc) => {
+              const m = mapPublicVenueDoc(doc, meta);
+              return m ? { ...m, _locationId: String(doc.data()?.locationId || "") } : null;
+            })
+            .filter(Boolean),
+          "venue"
+        )
+      : [];
+
+    let rawVendors = vendorsDocs
+      ? annotateAndSort(
+          vendorsDocs
+            .map((doc) => {
+              const m = mapPublicVendorDoc(doc, meta);
+              return m ? { ...m, _locationId: String(doc.data()?.locationId || "") } : null;
+            })
+            .filter(Boolean),
+          "vendor"
+        )
+      : [];
+    if (categoryId) {
+      rawVendors = rawVendors.filter(
+        (v) => Array.isArray(v.categoryIds) && v.categoryIds.includes(categoryId)
+      );
     }
 
-    let vendors: any[] = [];
-    if (vendorsSnap) {
-      vendors = vendorsSnap.docs
-        .map((doc) => mapPublicVendorDoc(doc, meta))
-        .filter(Boolean)
-        .sort((a: any, b: any) => Number(b.profileComplete) - Number(a.profileComplete));
-
-      if (categoryId) {
-        vendors = vendors.filter(
-          (v) => Array.isArray(v.categoryIds) && v.categoryIds.includes(categoryId)
-        );
-      }
-
-      if (q) {
-        vendors = vendors.filter(
-          (v) =>
-            v.name.toLowerCase().includes(q) ||
-            v.city.toLowerCase().includes(q) ||
-            v.category.toLowerCase().includes(q)
-        );
-      }
-      const start = (page - 1) * limit;
-      vendors = vendors.slice(start, start + limit);
-    }
+    const venues = allVenues.slice(start, start + limit);
+    const vendors = rawVendors.slice(start, start + limit);
+    const sortByGeo = (a: any, b: any) => {
+      const rank = (m: string) => (m === "exact" ? 0 : m === "text" ? 1 : m === "nearby" ? 2 : 3);
+      const dr = rank(a.geoMatch) - rank(b.geoMatch);
+      if (dr !== 0) return dr;
+      const da = typeof a.distanceKm === "number" ? a.distanceKm : 9999;
+      const db = typeof b.distanceKm === "number" ? b.distanceKm : 9999;
+      if (da !== db) return da - db;
+      return Number(Boolean(b.profileComplete)) - Number(Boolean(a.profileComplete));
+    };
+    const partners =
+      tab === "partners"
+        ? [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
+        : undefined;
 
     const packages = packagesSnap
       ? packagesSnap.docs
@@ -326,9 +533,16 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       success: true,
       page,
       limit,
-      counts: meta.counts,
+      geoLocked: Boolean(queryCoord),
+      queryCity: queryCoord ? queryCoord.city : null,
+      radiusKm,
+      counts: {
+        ...meta.counts,
+        partners: meta.counts.venues + meta.counts.vendors,
+      },
       venues,
       vendors,
+      ...(partners ? { partners } : {}),
       packages,
     });
   } catch (err: any) {
