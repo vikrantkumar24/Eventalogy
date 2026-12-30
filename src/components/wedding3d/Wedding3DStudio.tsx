@@ -92,6 +92,7 @@ import {
 } from "./insights";
 import {
   BUILTIN_LIBRARY,
+  CC0_LIBRARY,
   catalogToLibraryItems,
   compressReferenceImage,
   customComponentToLibraryItem,
@@ -429,7 +430,12 @@ export default function Wedding3DStudio() {
   walkModeRef.current = walkMode;
 
   const library = useMemo(
-    () => [...BUILTIN_LIBRARY, ...customComponents.map(customComponentToLibraryItem), ...catalog],
+    () => [
+      ...BUILTIN_LIBRARY,
+      ...CC0_LIBRARY,
+      ...customComponents.map(customComponentToLibraryItem),
+      ...catalog,
+    ],
     [catalog, customComponents]
   );
   libraryRef.current = library;

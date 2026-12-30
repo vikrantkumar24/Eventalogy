@@ -222,7 +222,8 @@ export type LibraryCategory =
   | "Production"
   | "Decor"
   | "Catalog"
-  | "Custom";
+  | "Custom"
+  | "CC0";
 
 export interface CustomComponentPart {
   shape: "box" | "cylinder" | "sphere" | "cone" | "torus";

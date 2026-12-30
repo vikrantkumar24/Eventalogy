@@ -1,0 +1,94 @@
+{
+  "packId": "eventalogy-cc0-pack-v1",
+  "name": "Eventalogy CC0 Planning Asset Pack",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "licenseName": "Creative Commons Zero 1.0 Universal (Public Domain Dedication)",
+  "attributionRequired": false,
+  "planningOnly": true,
+  "billable": false,
+  "source": "Original parametric models authored by Eventalogy for planning previews. Dedicated to the public domain under CC0 1.0.",
+  "notes": "CC0 assets are planning-only visuals. They are separated from verified catalog equipment and never add a price or billable line to the Budget/BOM.",
+  "items": [
+    {
+      "id": "cc0-chiavari-chair",
+      "name": "Chiavari Chair",
+      "type": "cc0_chiavari_chair",
+      "category": "seating",
+      "widthM": 0.5,
+      "depthM": 0.5,
+      "heightM": 0.95,
+      "keywords": ["chair", "chiavari chair", "gold chair", "banquet chair", "cc0 chair"]
+    },
+    {
+      "id": "cc0-lounge-ottoman",
+      "name": "Lounge Ottoman",
+      "type": "cc0_lounge_ottoman",
+      "category": "seating",
+      "widthM": 0.72,
+      "depthM": 0.72,
+      "heightM": 0.45,
+      "keywords": ["ottoman", "pouf", "stool", "lounge seat", "cc0 seating"]
+    },
+    {
+      "id": "cc0-planter-box",
+      "name": "Hedge Planter Box",
+      "type": "cc0_planter_box",
+      "category": "decor",
+      "widthM": 1.4,
+      "depthM": 0.55,
+      "heightM": 0.95,
+      "keywords": ["planter", "planter box", "hedge", "green wall", "cc0 decor"]
+    },
+    {
+      "id": "cc0-pergola",
+      "name": "Pergola Canopy",
+      "type": "cc0_pergola",
+      "category": "decor",
+      "widthM": 4.0,
+      "depthM": 4.0,
+      "heightM": 3.2,
+      "keywords": ["pergola", "canopy", "tent", "shade", "gazebo", "cc0"]
+    },
+    {
+      "id": "cc0-totem-lamp",
+      "name": "Totem Floor Lamp",
+      "type": "cc0_totem_lamp",
+      "category": "equipment",
+      "widthM": 0.36,
+      "depthM": 0.36,
+      "heightM": 1.8,
+      "keywords": ["lamp", "totem", "floor lamp", "uplight", "cc0 lighting"]
+    },
+    {
+      "id": "cc0-dessert-cart",
+      "name": "Dessert Cart",
+      "type": "cc0_dessert_cart",
+      "category": "catering",
+      "widthM": 1.6,
+      "depthM": 0.8,
+      "heightM": 1.8,
+      "keywords": ["dessert cart", "sweet cart", "candy cart", "catering cart", "cc0 catering"]
+    },
+    {
+      "id": "cc0-barrel-bar",
+      "name": "Barrel Bar",
+      "type": "cc0_barrel_bar",
+      "category": "catering",
+      "widthM": 0.72,
+      "depthM": 0.72,
+      "heightM": 1.05,
+      "keywords": ["barrel bar", "barrel table", "bar table", "cocktail table", "cc0 bar"]
+    },
+    {
+      "id": "cc0-arch-backdrop",
+      "name": "Arch Backdrop",
+      "type": "cc0_arch_backdrop",
+      "category": "decor",
+      "widthM": 3.0,
+      "depthM": 0.5,
+      "heightM": 2.8,
+      "keywords": ["arch backdrop", "arch", "gold arch", "backdrop frame", "cc0 backdrop"]
+    }
+  ]
+}

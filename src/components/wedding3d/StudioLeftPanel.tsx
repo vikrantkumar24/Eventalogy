@@ -2,6 +2,7 @@
 
 import {
   Armchair,
+  Box,
   Building2,
   Flower2,
   GripVertical,
@@ -41,6 +42,7 @@ const CATEGORY_ICON: Record<LibraryCategory, typeof Package> = {
   Catering: Utensils,
   Production: Lightbulb,
   Decor: Flower2,
+  CC0: Box,
   Catalog: Package,
   Custom: Sparkles,
 };
@@ -51,6 +53,7 @@ const CATEGORY_COLOR: Record<LibraryCategory, string> = {
   Catering: "text-[#f3d28b] bg-[#2c2414]",
   Production: "text-[#b7c6f5] bg-[#1b2030]",
   Decor: "text-[#eaa7c0] bg-[#2c1b26]",
+  CC0: "text-[#8fe3c0] bg-[#12261f]",
   Catalog: "text-[#a9d7b5] bg-[#17261d]",
   Custom: "text-[#e8c98a] bg-[#2a1f12]",
 };
@@ -266,7 +269,12 @@ export default function StudioLeftPanel({
                       </button>
                     </div>
                     <p className="mt-0.5 text-[10px] leading-snug text-[#938671]">
-                      {item.width}m × {item.depth}m × {item.height}m{item.equipmentId ? " · verified catalog" : ""}
+                      {item.width}m × {item.depth}m × {item.height}m
+                      {item.equipmentId
+                        ? " · verified catalog"
+                        : item.category === "CC0"
+                          ? " · CC0 · planning only"
+                          : ""}
                     </p>
                     {item.description && (
                       <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[#776b5a]">{item.description}</p>

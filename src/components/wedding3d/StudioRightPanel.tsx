@@ -517,6 +517,11 @@ export default function StudioRightPanel({
                         AI custom component · planning-only visual · no price
                       </p>
                     )}
+                    {selected.metadata?.cc0 === true && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#2f5c4b] bg-[#12261f] px-2 py-0.5 text-[9.5px] font-semibold text-[#8fe3c0]">
+                        CC0 public-domain planning visual · no price
+                      </p>
+                    )}
                   </div>
                   {selected.locked && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#6f5730] bg-[#2a2012] px-2 py-0.5 text-[10px] font-bold text-[#e6c27a]">

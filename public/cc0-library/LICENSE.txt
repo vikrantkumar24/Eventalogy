@@ -1,0 +1,12 @@
+Eventalogy CC0 Planning Asset Pack (eventalogy-cc0-pack-v1)
+
+The 3D planning assets listed in manifest.json are dedicated to the public
+domain under Creative Commons Zero 1.0 Universal (CC0-1.0):
+
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No attribution is required. You may copy, modify, distribute and use the
+assets, including commercially, without asking permission.
+
+These assets are planning-only visuals. They are not verified catalog
+equipment and never create a price or billable line in Eventalogy budgets.

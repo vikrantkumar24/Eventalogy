@@ -17,12 +17,13 @@ import { buildDrawingSet, downloadSvgFile } from "./drawings";
 import { BACKEND_EXPORTS, type BackendExportFormat } from "./exports";
 import type { DesignPlan } from "./types";
 
-type DrawingTab = "top" | "front" | "side";
+type DrawingTab = "top" | "front" | "side" | "iso";
 
 const TABS: Array<{ id: DrawingTab; label: string; hint: string }> = [
-  { id: "top", label: "Top Plan", hint: "Floor plan in metres with exits, aisles and clearance zones" },
-  { id: "front", label: "Front Elevation", hint: "Looking north toward the stage — widths and heights" },
-  { id: "side", label: "Side Elevation", hint: "Looking east — depths and heights along the room" },
+  { id: "top", label: "Top Plan", hint: "Floor plan in metres with dimensions, exits, aisles and clearance zones" },
+  { id: "front", label: "Front Elevation", hint: "Looking north toward the stage — widths, heights and ceiling line" },
+  { id: "side", label: "Side Elevation", hint: "Looking east — depths, heights and ceiling line along the room" },
+  { id: "iso", label: "Isometric", hint: "3D isometric preview from the saved layout — heights in metres" },
 ];
 
 export default function DrawingsModal({
@@ -272,6 +273,13 @@ export default function DrawingsModal({
               className="rounded-lg border border-[#3a3024] px-2 py-1 text-[10px] font-semibold text-[#c9bca6] transition hover:border-[#c9a24f]"
             >
               Side SVG
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadSvgFile(`${baseName}-isometric.svg`, drawings.iso)}
+              className="rounded-lg border border-[#3a3024] px-2 py-1 text-[10px] font-semibold text-[#c9bca6] transition hover:border-[#c9a24f]"
+            >
+              Iso SVG
             </button>
           </div>
         </div>
