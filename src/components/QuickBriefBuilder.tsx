@@ -121,7 +121,7 @@ export default function QuickBriefBuilder() {
               into the planning studio or straight to our team on WhatsApp.
             </p>
             <div className="hidden flex-wrap gap-2 pt-2 lg:flex">
-              {["No spam calls", "Clear budget split", "25/50/25 escrow"].map((item) => (
+              {["No spam calls", "Clear budget split", "4 flexible payment plans"].map((item) => (
                 <span
                   key={item}
                   className="rounded-full border border-ink/10 bg-white px-3 py-1.5 text-[11px] font-semibold text-textSecondary"

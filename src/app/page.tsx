@@ -330,7 +330,7 @@ export default function HomePage() {
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-textSecondary">
               {[
                 "Venues & vendors in one place",
-                "25/50/25 milestone payments",
+                "4 payment plans (80-20, 30-50-20, 50-50, 100%)",
                 "Layout checks (planning aid)",
                 "Event-day checklist",
               ].map((item) => (
@@ -559,7 +559,7 @@ export default function HomePage() {
                           </div>
                         ))}
                         <p className="pt-1 text-[10px] text-white/45">
-                          Escrow milestones: 25% booking · 50% production · 25% event day
+                          Payment plans: 80-20 · 30-50-20 · 50-50 · 100% at once
                         </p>
                       </motion.div>
                     )}
@@ -578,7 +578,7 @@ export default function HomePage() {
               { node: <CountUpNumber value={counts.venues} fallback={statVenues} />, label: "Venues listed", icon: Building2 },
               { node: <CountUpNumber value={counts.vendors} fallback={statVendors} />, label: "Production partners", icon: Users },
               { node: <CountUpNumber value={counts.locations} fallback={statLocations} />, label: "Cities & regions", icon: MapPin },
-              { node: "25/50/25", label: "Milestone payments", icon: ShieldCheck },
+              { node: "4 plans", label: "Flexible payment models", icon: ShieldCheck },
             ].map((stat) => (
               <div key={stat.label} className="flex items-center gap-3 rounded-xl p-2 sm:gap-4 sm:p-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background text-accent-dark sm:h-12 sm:w-12">
@@ -747,25 +747,26 @@ export default function HomePage() {
                   <LockKeyhole className="h-5 w-5" />
                 </span>
                 <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-textPrimary">
-                  Pay by milestone
+                  4 flexible payment plans
                 </h3>
                 <p className="mt-2.5 max-w-md text-sm leading-relaxed text-textSecondary sm:text-base">
-                  Release payments in clear steps — 25% at booking, 50% before production and 25%
-                  after you sign off on event day.
+                  Choose the schedule that fits your event — 80-20, 30-50-20, 50-50, or 100% at
+                  once — with every payment verified on your booking record.
                 </p>
               </div>
-              <div className="mt-6 flex max-w-md items-center gap-3">
+              <div className="mt-6 grid max-w-md grid-cols-2 gap-2.5">
                 {[
-                  ["25%", "Booking"],
-                  ["50%", "Production"],
-                  ["25%", "Event day"],
-                ].map(([pct, label], index) => (
-                  <div key={label} className="flex flex-1 items-center gap-3">
-                    <div>
-                      <p className="font-display text-2xl font-extrabold text-textPrimary">{pct}</p>
-                      <p className="text-[11px] font-semibold text-textMuted">{label}</p>
-                    </div>
-                    {index < 2 && <ArrowRight className="h-4 w-4 shrink-0 text-accent" />}
+                  ["80-20", "Booking · Completion"],
+                  ["30-50-20", "Booking · Prod · Final"],
+                  ["50-50", "Booking · Completion"],
+                  ["100%", "Paid at once"],
+                ].map(([pct, label]) => (
+                  <div
+                    key={pct}
+                    className="rounded-xl border border-ink/10 bg-white px-3.5 py-2.5"
+                  >
+                    <p className="font-display text-lg font-extrabold text-textPrimary">{pct}</p>
+                    <p className="text-[11px] font-semibold text-textMuted">{label}</p>
                   </div>
                 ))}
               </div>
@@ -774,7 +775,7 @@ export default function HomePage() {
                 onClick={() => setProofModal("escrow")}
                 className="mt-6 inline-flex items-center gap-1.5 self-start text-sm font-bold text-accent-dark transition hover:text-textPrimary"
               >
-                <span>Preview escrow flow</span>
+                <span>Compare payment plans</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

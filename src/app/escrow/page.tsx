@@ -18,6 +18,47 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+const PAYMENT_MODELS = [
+  {
+    id: "80-20",
+    label: "80-20",
+    tag: "Fast lock",
+    summary: "Pay 80% upfront to lock venue & inventory immediately, and 20% after event-day completion sign-off.",
+    steps: [
+      { pct: "80%", label: "At booking" },
+      { pct: "20%", label: "Completion" },
+    ],
+  },
+  {
+    id: "30-50-20",
+    label: "30-50-20",
+    tag: "3 milestones",
+    summary: "Balanced split for larger productions — 30% to lock booking, 50% before production load-in, and 20% after completion.",
+    steps: [
+      { pct: "30%", label: "At booking" },
+      { pct: "50%", label: "Production" },
+      { pct: "20%", label: "Completion" },
+    ],
+  },
+  {
+    id: "50-50",
+    label: "50-50",
+    tag: "Equal split",
+    summary: "Simple two-part schedule — 50% deposit to confirm your booking and 50% remaining upon completion sign-off.",
+    steps: [
+      { pct: "50%", label: "At booking" },
+      { pct: "50%", label: "Completion" },
+    ],
+  },
+  {
+    id: "100",
+    label: "100% at once",
+    tag: "Single checkout",
+    summary: "Clear the full agreed booking amount in one verified Razorpay transaction with zero follow-up dues.",
+    steps: [{ pct: "100%", label: "Single payment" }],
+  },
+];
+
 const STEPS = [
   {
     icon: FileCheck2,
@@ -65,6 +106,52 @@ export default function EscrowInfoPage() {
       </PageHero>
 
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+        <div className="mb-14">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
+            Choose your schedule
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-textPrimary sm:text-3xl">
+            4 payment models at checkout
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-textSecondary">
+            Pick whichever payment schedule fits your event during checkout. Every tranche is
+            verified server-side and logged on the same booking record.
+          </p>
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PAYMENT_MODELS.map((model) => (
+              <div
+                key={model.id}
+                className="flex flex-col justify-between rounded-[1.4rem] border border-ink/10 bg-white p-5 shadow-soft"
+              >
+                <div>
+                  <span className="inline-block rounded-full bg-brand-goldLight px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-dark">
+                    {model.tag}
+                  </span>
+                  <h3 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-textPrimary">
+                    {model.label}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-textSecondary">
+                    {model.summary}
+                  </p>
+                </div>
+                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-ink/10 pt-4">
+                  {model.steps.map((s, idx) => (
+                    <div key={s.label} className="flex items-center gap-1.5">
+                      <span className="rounded-lg bg-background px-2 py-1 text-[11px] font-bold text-textPrimary">
+                        {s.pct}{" "}
+                        <span className="font-medium text-textMuted">{s.label}</span>
+                      </span>
+                      {idx < model.steps.length - 1 && (
+                        <ArrowRight className="h-3 w-3 shrink-0 text-accent" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-3">
           {STEPS.map((step) => (
             <div key={step.title} className="border-t border-ink/10 pt-6">

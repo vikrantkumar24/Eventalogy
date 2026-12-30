@@ -46,7 +46,7 @@ const THREADS = [
   },
   {
     id: "terms",
-    subject: "Consolidated scope & 25/50/25 milestone schedule",
+    subject: "Consolidated scope & flexible payment schedule",
     partner: "Sample Partner Onboarding · Terms",
     tag: "Escrow & terms",
     status: "Ready for approval",
@@ -54,7 +54,7 @@ const THREADS = [
       {
         from: "Eventalogy Operations",
         role: "Approval gate",
-        body: "Confirming invoice format, cancellation terms, and 25% booking / 50% production / 25% event-day release schedule before sharing the approved plan with the host.",
+        body: "Confirming invoice format, cancellation terms, and chosen payment plan (80-20, 30-50-20, 50-50, or 100% at once) before sharing the approved plan with the host.",
       },
       {
         from: "Partner Team (sample reply)",

@@ -7,7 +7,7 @@ Eventalogy (https://eventalogy.com/) is an Indian event-tech marketplace and det
 2. **Pre-Planning & Itemized Budgeting (`POST /api/public/pre-plan`):**
    - Accepts `{ eventType, city, guestCount, budgetInr, selectedItem }`.
    - Returns recommended package tier (`Essential` from ₹49,000, `Celebration` from ₹1,49,000, `Corporate` from ₹2,25,000), indicative INR budget split, matching verified venues, and a `continueInEventalogyUrl` handoff link so the user can finalize inside Eventalogy Web App (`/app`).
-3. **25/50/25 Milestone Escrow:** 25% booking lock, 50% load-in/soundcheck handover, 25% clean strike.
+3. **4 Flexible Payment Models:** Choose `80-20` (80% booking / 20% completion), `30-50-20` (30% booking / 50% production / 20% completion), `50-50` (50% booking / 50% completion), or `100% at once`.
 4. **OpenAPI 3.1 Schema:** https://api.eventalogy.com/api/public/openapi.json
 5. **Model Context Protocol (MCP) & Connectors:**
    - Streamable HTTP Endpoint: https://api.eventalogy.com/mcp

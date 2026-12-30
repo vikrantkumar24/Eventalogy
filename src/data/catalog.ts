@@ -52,7 +52,7 @@ export const PACKAGES_CATALOG: PackageItem[] = [
       "Banquet or lawn shortlisting in your city",
       "Custom floral backdrop & warm ambient lighting",
       "Clean PA sound system & cordless mics",
-      "Dedicated coordinator & 25/50/25 milestone escrow",
+      "Dedicated coordinator & 4 flexible payment plans",
     ],
   },
   {

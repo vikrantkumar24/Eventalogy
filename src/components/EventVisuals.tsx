@@ -70,30 +70,69 @@ const BUDGET_PROFILES: BudgetProfile[] = [
   },
 ];
 
-const ESCROW_NODES = [
+interface PaymentPlanNode {
+  id: number;
+  x: number;
+  y: number;
+  cumPct: number;
+  step: string;
+  phase: string;
+  detail: string;
+}
+
+interface PaymentPlanConfig {
+  id: string;
+  label: string;
+  short: string;
+  path: string;
+  area: string;
+  nodes: PaymentPlanNode[];
+}
+
+const PAYMENT_PLANS: PaymentPlanConfig[] = [
   {
-    id: 0,
-    x: 92,
-    y: 138,
-    step: "25%",
-    phase: "Booking",
-    detail: "Deposit protected when brief & scope are locked.",
+    id: "30-50-20",
+    label: "30-50-20",
+    short: "30 / 50 / 20",
+    path: "M34 160 L92 160 L92 123 L204 123 L204 61 L316 61 L316 36 L340 36",
+    area: "M34 160 L92 160 L92 123 L204 123 L204 61 L316 61 L316 36 L340 36 L340 160 Z",
+    nodes: [
+      { id: 0, x: 92, y: 123, cumPct: 30, step: "30%", phase: "Booking (30%)", detail: "Deposit locks venue dates, scope & vendor slot." },
+      { id: 1, x: 204, y: 61, cumPct: 80, step: "80% total", phase: "Production (50%)", detail: "Released once stage, AV & layout checks pass." },
+      { id: 2, x: 316, y: 36, cumPct: 100, step: "100%", phase: "Completion (20%)", detail: "Final payout settles after host completion sign-off." },
+    ],
   },
   {
-    id: 1,
-    x: 204,
-    y: 78,
-    step: "75% total",
-    phase: "Production (50%)",
-    detail: "Released only after fabrication, AV & layout check pass.",
+    id: "80-20",
+    label: "80-20",
+    short: "80 / 20",
+    path: "M34 160 L92 160 L92 61 L316 61 L316 36 L340 36",
+    area: "M34 160 L92 160 L92 61 L316 61 L316 36 L340 36 L340 160 Z",
+    nodes: [
+      { id: 0, x: 92, y: 61, cumPct: 80, step: "80%", phase: "Booking (80%)", detail: "Secures high-demand venue & full inventory immediately." },
+      { id: 1, x: 316, y: 36, cumPct: 100, step: "100%", phase: "Completion (20%)", detail: "Remaining 20% settles after event-day sign-off." },
+    ],
   },
   {
-    id: 2,
-    x: 316,
-    y: 36,
-    step: "100%",
-    phase: "Event Day (25%)",
-    detail: "Final payout settles after host signs off completion.",
+    id: "50-50",
+    label: "50-50",
+    short: "50 / 50",
+    path: "M34 160 L92 160 L92 98 L316 98 L316 36 L340 36",
+    area: "M34 160 L92 160 L92 98 L316 98 L316 36 L340 36 L340 160 Z",
+    nodes: [
+      { id: 0, x: 92, y: 98, cumPct: 50, step: "50%", phase: "Booking (50%)", detail: "Half paid at booking to lock scope & schedule." },
+      { id: 1, x: 316, y: 36, cumPct: 100, step: "100%", phase: "Completion (50%)", detail: "Second half settles once delivery is verified." },
+    ],
+  },
+  {
+    id: "100",
+    label: "100% at once",
+    short: "100%",
+    path: "M34 160 L92 160 L92 36 L340 36",
+    area: "M34 160 L92 160 L92 36 L340 36 L340 160 Z",
+    nodes: [
+      { id: 0, x: 92, y: 36, cumPct: 100, step: "100%", phase: "Single Payment (100%)", detail: "Full agreed booking cleared once via Razorpay checkout." },
+    ],
   },
 ];
 
@@ -107,17 +146,19 @@ export default function EventVisuals() {
   const [profileId, setProfileId] = useState("wedding");
   const [totalBudget, setTotalBudget] = useState(1800000);
   const [hoverSlice, setHoverSlice] = useState<string | null>(null);
-  const [escrowFocus, setEscrowFocus] = useState(1);
+  const [planId, setPlanId] = useState("30-50-20");
+  const [escrowFocus, setEscrowFocus] = useState(0);
 
   const profile = BUDGET_PROFILES.find((p) => p.id === profileId) || BUDGET_PROFILES[0];
   const activeSlice = profile.slices.find((s) => s.key === hoverSlice) || null;
+  const activePlan = PAYMENT_PLANS.find((p) => p.id === planId) || PAYMENT_PLANS[0];
 
   // SVG Donut ring geometry (r=74 -> circumference ~464.95)
   const r = 74;
   const circ = 2 * Math.PI * r;
   let runningOffset = 0;
 
-  const focusedNode = ESCROW_NODES[escrowFocus];
+  const focusedNode = activePlan.nodes[Math.min(escrowFocus, activePlan.nodes.length - 1)];
 
   return (
     <section className="border-b border-ink/10 bg-surface py-24 lg:py-32">
@@ -295,7 +336,7 @@ export default function EventVisuals() {
             </div>
           </div>
 
-          {/* ─── RIGHT: INTERACTIVE 25/50/25 ESCROW RELEASE GRAPH ─── */}
+          {/* ─── RIGHT: INTERACTIVE 4-MODEL PAYMENT RELEASE GRAPH ─── */}
           <div className="flex flex-col justify-between rounded-[1.8rem] bg-ink p-6 text-white shadow-card sm:p-7 lg:col-span-5">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -305,18 +346,42 @@ export default function EventVisuals() {
                   </span>
                   <div>
                     <h3 className="font-display text-base font-bold text-white">
-                      Escrow Release Curve
+                      Payment Schedule Curve
                     </h3>
-                    <p className="text-[11px] text-white/55">Cumulative payout vs risk</p>
+                    <p className="text-[11px] text-white/55">Pick any of 4 checkout models</p>
                   </div>
                 </div>
                 <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-                  25 / 50 / 25
+                  {activePlan.short}
                 </span>
               </div>
 
+              {/* 4-Model Switcher */}
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {PAYMENT_PLANS.map((plan) => {
+                  const selected = plan.id === planId;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => {
+                        setPlanId(plan.id);
+                        setEscrowFocus(0);
+                      }}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                        selected
+                          ? "bg-accent text-ink shadow-sm"
+                          : "border border-white/15 bg-white/5 text-white/75 hover:border-white/35 hover:text-white"
+                      }`}
+                    >
+                      {plan.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* SVG Step-Area Protection Chart */}
-              <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+              <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
                 <svg viewBox="0 0 360 190" className="w-full overflow-visible">
                   {/* Horizontal grid guides */}
                   {[36, 78, 120, 160].map((y, idx) => (
@@ -330,54 +395,41 @@ export default function EventVisuals() {
                         strokeDasharray="3 4"
                       />
                       <text x="4" y={y + 4} fill="rgba(255,255,255,0.4)" fontSize="9" fontFamily="monospace">
-                        {idx === 0 ? "100%" : idx === 1 ? "75%" : idx === 2 ? "50%" : "0%"}
+                        {idx === 0 ? "100%" : idx === 1 ? "66%" : idx === 2 ? "33%" : "0%"}
                       </text>
                     </g>
                   ))}
 
-                  {/* Shaded area under Eventalogy escrow step curve */}
+                  {/* Shaded area under selected payment schedule */}
                   <motion.path
-                    d="M34 160 L92 160 L92 138 L204 138 L204 78 L316 78 L316 36 L340 36 L340 160 Z"
+                    key={`area-${activePlan.id}`}
+                    d={activePlan.area}
                     fill="rgba(212,175,55,0.16)"
                     initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 0.8 }}
-                  />
-
-                  {/* Old way dashed line (high lump-sum upfront) */}
-                  <motion.path
-                    d="M34 160 L60 64 L340 36"
-                    fill="none"
-                    stroke="rgba(148,163,184,0.65)"
-                    strokeWidth="2"
-                    strokeDasharray="5 5"
-                    initial={{ pathLength: 0 }}
-                    whileInView={{ pathLength: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 0.9, ease: "easeOut" }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.4 }}
                   />
 
                   {/* Eventalogy step curve */}
                   <motion.path
-                    d="M34 160 L92 160 L92 138 L204 138 L204 78 L316 78 L316 36 L340 36"
+                    key={`line-${activePlan.id}`}
+                    d={activePlan.path}
                     fill="none"
                     stroke="#D4AF37"
                     strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     initial={{ pathLength: 0 }}
-                    whileInView={{ pathLength: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 1.1, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                   />
 
-                  {/* Clickable Milestone Nodes */}
-                  {ESCROW_NODES.map((node) => {
-                    const active = escrowFocus === node.id;
+                  {/* Clickable Payment Nodes */}
+                  {activePlan.nodes.map((node) => {
+                    const active = focusedNode.id === node.id;
                     return (
                       <g
-                        key={node.id}
+                        key={`${activePlan.id}-${node.id}`}
                         className="cursor-pointer"
                         onClick={() => setEscrowFocus(node.id)}
                       >
@@ -401,19 +453,19 @@ export default function EventVisuals() {
                           fontSize="9"
                           fontWeight={active ? "700" : "500"}
                         >
-                          {node.id === 0 ? "Booking" : node.id === 1 ? "Production" : "Event Day"}
+                          {node.phase.split(" (")[0]}
                         </text>
                       </g>
                     );
                   })}
                 </svg>
 
-                <div className="mt-3 flex flex-wrap gap-4 border-t border-white/10 pt-3 text-[10px] text-white/60">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[10px] text-white/60">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-0.5 w-4 rounded bg-accent" /> Eventalogy escrow
+                    <span className="h-0.5 w-4 rounded bg-accent" /> Selected plan: {activePlan.label}
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" /> Typical upfront risk
+                  <span className="font-mono text-white/80">
+                    {formatShortInr(Math.round((totalBudget * focusedNode.cumPct) / 100))} cumulative
                   </span>
                 </div>
               </div>
