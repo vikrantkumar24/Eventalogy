@@ -42,6 +42,7 @@ const CATEGORY_ICON: Record<LibraryCategory, typeof Package> = {
   Production: Lightbulb,
   Decor: Flower2,
   Catalog: Package,
+  Custom: Sparkles,
 };
 
 const CATEGORY_COLOR: Record<LibraryCategory, string> = {
@@ -51,6 +52,7 @@ const CATEGORY_COLOR: Record<LibraryCategory, string> = {
   Production: "text-[#b7c6f5] bg-[#1b2030]",
   Decor: "text-[#eaa7c0] bg-[#2c1b26]",
   Catalog: "text-[#a9d7b5] bg-[#17261d]",
+  Custom: "text-[#e8c98a] bg-[#2a1f12]",
 };
 
 function formatDate(value?: string): string {
@@ -205,7 +207,7 @@ export default function StudioLeftPanel({
           {LIBRARY_CATEGORIES.map((cat) => {
             const active = category === cat.id;
             const count = cat.id === "all" ? library.length : counts.get(cat.id) || 0;
-            if (cat.id === "Catalog" && count === 0) return null;
+            if ((cat.id === "Catalog" || cat.id === "Custom") && count === 0) return null;
             return (
               <button
                 key={cat.id}

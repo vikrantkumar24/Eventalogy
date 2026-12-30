@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Crosshair,
+  ImagePlus,
   Lock,
   LockOpen,
   MessageSquare,
@@ -18,6 +19,7 @@ import {
   Trash2,
   Unlock,
   Wallet,
+  X,
 } from "lucide-react";
 import type { ChatMessage, DesignObject, DesignPlan } from "./types";
 import { computeBudgetSummary, formatInrFromPaise, formatQuantity } from "./budget";
@@ -32,6 +34,9 @@ interface StudioRightPanelProps {
   chatInput: string;
   onChatInputChange: (value: string) => void;
   onSendChat: (text?: string) => void;
+  chatImages?: Array<{ id: string; name: string; previewUrl: string }>;
+  onAddChatImages?: (files: File[]) => void;
+  onRemoveChatImage?: (id: string) => void;
   saving: boolean;
   onPatchSelected: (
     patch: Partial<Pick<DesignObject, "x" | "y" | "width" | "depth" | "heightM" | "rotation" | "label">>
@@ -268,6 +273,9 @@ export default function StudioRightPanel({
   chatInput,
   onChatInputChange,
   onSendChat,
+  chatImages = [],
+  onAddChatImages,
+  onRemoveChatImage,
   saving,
   onPatchSelected,
   onRotateSelected,
@@ -277,6 +285,7 @@ export default function StudioRightPanel({
   onFocusSelected,
 }: StudioRightPanelProps) {
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatImageInputRef = useRef<HTMLInputElement | null>(null);
   const [labelText, setLabelText] = useState("");
 
   useEffect(() => {
@@ -340,6 +349,7 @@ export default function StudioRightPanel({
                   Tell me what to add, move or remove in your own words. Quick commands run instantly and
                   free-form requests go to the AI assistant, which checks collisions, aisles, exits and
                   safe spacing before saving. For example: “add a mehendi swing near the stage”.
+                  Attach 1–3 reference images below to create a new reusable custom component.
                 </p>
               </div>
             )}
@@ -384,7 +394,57 @@ export default function StudioRightPanel({
                 </button>
               ))}
             </div>
+            {chatImages.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#16120d] p-2">
+                {chatImages.map((img) => (
+                  <div
+                    key={img.id}
+                    className="relative h-12 w-12 overflow-hidden rounded-lg border border-[#3a3024] bg-[#0f0c09]"
+                    title={img.name}
+                  >
+                    <img src={img.previewUrl} alt={img.name} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => onRemoveChatImage?.(img.id)}
+                      aria-label={`Remove ${img.name}`}
+                      className="absolute right-0.5 top-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-black/75 text-[#ffd6d9] transition hover:bg-[#5c2a30]"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                ))}
+                <span className="max-w-[150px] text-[9.5px] leading-snug text-[#b9a98f]">
+                  Reference {chatImages.length === 1 ? "image" : "images"} · custom component mode
+                </span>
+              </div>
+            )}
             <div className="flex items-end gap-2 rounded-2xl border border-[#3a3024] bg-[#0f0c09] p-2 focus-within:border-[#c9a24f]">
+              <input
+                ref={chatImageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  const files = Array.from(event.target.files || []);
+                  if (files.length > 0) onAddChatImages?.(files);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => chatImageInputRef.current?.click()}
+                disabled={!plan || chatBusy || saving || chatImages.length >= 3}
+                aria-label="Attach reference images for custom component"
+                title={
+                  chatImages.length >= 3
+                    ? "Up to 3 reference images per custom component request"
+                    : "Attach 1–3 reference images to create a new custom component"
+                }
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#3a3024] text-[#c9b992] transition hover:border-[#c9a24f] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+              </button>
               <textarea
                 rows={1}
                 value={chatInput}
@@ -395,7 +455,13 @@ export default function StudioRightPanel({
                     onSendChat();
                   }
                 }}
-                placeholder={plan ? "Ask for a change… e.g. add 2 round tables" : "Create or open a plan first"}
+                placeholder={
+                  !plan
+                    ? "Create or open a plan first"
+                    : chatImages.length > 0
+                      ? "Describe the custom component to create from these images…"
+                      : "Ask for a change… e.g. add 2 round tables"
+                }
                 disabled={!plan || chatBusy || saving}
                 aria-label="Message the 3D planning assistant"
                 className="max-h-24 min-h-[34px] flex-1 resize-none bg-transparent px-1.5 py-1.5 text-xs leading-relaxed text-[#f4eee2] placeholder:text-[#6c6050] outline-none disabled:cursor-not-allowed"
@@ -403,7 +469,7 @@ export default function StudioRightPanel({
               <button
                 type="button"
                 onClick={() => onSendChat()}
-                disabled={!plan || chatBusy || saving || !chatInput.trim()}
+                disabled={!plan || chatBusy || saving || (!chatInput.trim() && chatImages.length === 0)}
                 aria-label="Send message"
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#e0bb6c] to-[#c99a41] text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -411,7 +477,9 @@ export default function StudioRightPanel({
               </button>
             </div>
             <p className="mt-2 text-[10px] leading-snug text-[#6d6150]">
-              Changes save as plan revisions. Lighting moods and style palettes change the 3D preview only.
+              Changes save as plan revisions. Attach 1–3 reference images to create a custom component
+              (saved to your Custom library; planning-only visual, no price). Lighting moods and style
+              palettes change the 3D preview only.
             </p>
           </div>
         </>
@@ -444,6 +512,11 @@ export default function StudioRightPanel({
                       {selected.layer} · {selected.type.replace(/_/g, " ")}
                       {selected.source === "user" ? " · freeform" : selected.source === "catalog" ? " · catalog" : ""}
                     </p>
+                    {selected.type === "custom_component" && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#5c4a29] bg-[#211a10] px-2 py-0.5 text-[9.5px] font-semibold text-[#e6c27a]">
+                        AI custom component · planning-only visual · no price
+                      </p>
+                    )}
                   </div>
                   {selected.locked && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#6f5730] bg-[#2a2012] px-2 py-0.5 text-[10px] font-bold text-[#e6c27a]">

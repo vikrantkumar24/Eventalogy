@@ -22,7 +22,7 @@ import {
   type ZoneRect,
 } from "./insights";
 import type { SoundSpatial } from "./soundPreview";
-import type { DesignObject, DesignPlan, LibraryItem, ThemeId } from "./types";
+import type { CustomComponent, DesignObject, DesignPlan, LibraryItem, ThemeId } from "./types";
 import { buildVenue } from "./venueBuilder";
 import {
   footprintOfObject,
@@ -196,6 +196,7 @@ export class Wedding3DEngine {
   private perfFrames = 0;
   private perfTime = 0;
   private animatedBeams: THREE.Object3D[] = [];
+  private customComponents = new Map<string, CustomComponent>();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks, theme: ThemeId) {
     this.container = container;
@@ -600,6 +601,21 @@ export class Wedding3DEngine {
     if (this.plan) this.rebuildVenue();
   }
 
+  /** Provides parametric custom component specs used to render custom_component objects. */
+  setCustomComponents(components: CustomComponent[]): void {
+    const next = new Map<string, CustomComponent>();
+    for (const component of components || []) {
+      if (component?.componentId) next.set(component.componentId, component);
+    }
+    this.customComponents = next;
+    if (
+      this.plan &&
+      this.plan.objects.some((o) => o.type === "custom_component" || o.metadata?.customComponentId)
+    ) {
+      this.rebuildObjects(this.selectedId);
+    }
+  }
+
   private rebuildVenue(): void {
     if (!this.plan) return;
     if (this.venueRoot) {
@@ -646,6 +662,7 @@ export class Wedding3DEngine {
       this.plan.room.openSky,
       this.plan.eventType || "wedding"
     );
+    env.customComponents = this.customComponents;
     for (const obj of this.plan.objects) {
       const group = buildObjectGroup(obj, env);
       if (obj.rotation) group.rotation.y = -THREE.MathUtils.degToRad(obj.rotation);

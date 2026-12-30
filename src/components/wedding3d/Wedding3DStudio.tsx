@@ -52,11 +52,13 @@ import StudioRightPanel from "./StudioRightPanel";
 import VenuePhotosModal from "./VenuePhotosModal";
 import {
   assistantDesignEdit,
+  generateCustomComponent,
   generateDesign,
   getAiReview,
   getDesign,
   getEquipment,
   getPlanDetails,
+  listCustomComponents,
   listDesigns,
   plannerHelp,
   requestAiPlanBrief,
@@ -91,6 +93,8 @@ import {
 import {
   BUILTIN_LIBRARY,
   catalogToLibraryItems,
+  compressReferenceImage,
+  customComponentToLibraryItem,
   libraryItemToAddObject,
   searchLibrary,
 } from "./library";
@@ -100,6 +104,7 @@ import { AmbientSoundPreview, soundProfileFor } from "./soundPreview";
 import type {
   ChatMessage,
   CreatePlanInput,
+  CustomComponent,
   DesignAiBrief,
   DesignObject,
   DesignPlan,
@@ -346,6 +351,7 @@ export default function Wedding3DStudio() {
   const [dataLoading, setDataLoading] = useState(false);
   const [designs, setDesigns] = useState<DesignPlan[]>([]);
   const [catalog, setCatalog] = useState<LibraryItem[]>([]);
+  const [customComponents, setCustomComponents] = useState<CustomComponent[]>([]);
   const [plan, setPlan] = useState<DesignPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [switchingPlan, setSwitchingPlan] = useState(false);
@@ -364,6 +370,9 @@ export default function Wedding3DStudio() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
+  const [chatImages, setChatImages] = useState<
+    Array<{ id: string; file: File; previewUrl: string }>
+  >([]);
 
   const [newPlanOpen, setNewPlanOpen] = useState(false);
   const [creatingPlan, setCreatingPlan] = useState(false);
@@ -408,16 +417,21 @@ export default function Wedding3DStudio() {
   const soundPreviewRef = useRef<AmbientSoundPreview | null>(null);
   const soundSpatialTimerRef = useRef<number | null>(null);
   const chatMessagesRef = useRef<ChatMessage[]>([]);
+  const chatImagesRef = useRef<Array<{ id: string; file: File; previewUrl: string }>>([]);
 
   planRef.current = plan;
   chatMessagesRef.current = chatMessages;
+  chatImagesRef.current = chatImages;
   selectedIdRef.current = selectedId;
   savingRef.current = saving;
   userRef.current = user;
   themeRef.current = theme;
   walkModeRef.current = walkMode;
 
-  const library = useMemo(() => [...BUILTIN_LIBRARY, ...catalog], [catalog]);
+  const library = useMemo(
+    () => [...BUILTIN_LIBRARY, ...customComponents.map(customComponentToLibraryItem), ...catalog],
+    [catalog, customComponents]
+  );
   libraryRef.current = library;
 
   const visibleLibrary = useMemo(() => {
@@ -467,6 +481,7 @@ export default function Wedding3DStudio() {
       if (soundSpatialTimerRef.current !== null) window.clearInterval(soundSpatialTimerRef.current);
       soundPreviewRef.current?.stop();
       soundPreviewRef.current = null;
+      for (const item of chatImagesRef.current) URL.revokeObjectURL(item.previewUrl);
     };
   }, []);
 
@@ -514,6 +529,7 @@ export default function Wedding3DStudio() {
         setDesigns([]);
         setSelectedId(null);
         setCatalog([]);
+        setCustomComponents([]);
         setChatMessages([]);
         setPlanError(null);
         setDataLoading(false);
@@ -543,9 +559,10 @@ export default function Wedding3DStudio() {
       setPlanError(null);
       try {
         const token = await getIdTokenSafe(user);
-        const [designsResult, equipmentResult] = await Promise.allSettled([
+        const [designsResult, equipmentResult, componentsResult] = await Promise.allSettled([
           listDesigns(token),
           getEquipment(token),
+          listCustomComponents(token),
         ]);
         if (cancelled) return;
         if (designsResult.status === "rejected") {
@@ -556,6 +573,7 @@ export default function Wedding3DStudio() {
         const list = designsResult.value;
         setDesigns(list);
         setCatalog(equipmentResult.status === "fulfilled" ? catalogToLibraryItems(equipmentResult.value) : []);
+        setCustomComponents(componentsResult.status === "fulfilled" ? componentsResult.value : []);
 
         const params = new URLSearchParams(window.location.search);
         const wantedId = params.get("designId");
@@ -810,6 +828,10 @@ export default function Wedding3DStudio() {
   useEffect(() => {
     if (engineReady) engineRef.current?.setSoundVisible(soundVisible);
   }, [soundVisible, engineReady]);
+
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setCustomComponents(customComponents);
+  }, [customComponents, engineReady]);
 
   // New chat greeting whenever a different plan is opened.
   useEffect(() => {
@@ -1402,13 +1424,67 @@ export default function Wedding3DStudio() {
   );
 
   /* ------------------------------------------------------------------ */
+  /* Chat reference images for custom components                         */
+  /* ------------------------------------------------------------------ */
+
+  const addChatImages = useCallback(
+    (files: File[]) => {
+      if (!files.length) return;
+      const current = chatImagesRef.current;
+      const remaining = Math.max(0, 3 - current.length);
+      const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+      const accepted: Array<{ id: string; file: File; previewUrl: string }> = [];
+      for (const file of files) {
+        if (accepted.length >= remaining) break;
+        const type = (file.type || "").toLowerCase();
+        if (!allowed.includes(type) && !/\.(jpe?g|png|webp)$/i.test(file.name || "")) {
+          showToast("Only JPEG, PNG or WebP reference images are allowed.", "error");
+          continue;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          showToast("Each reference image must be 5 MB or smaller.", "error");
+          continue;
+        }
+        accepted.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+        });
+      }
+      if (files.length > remaining) {
+        showToast("You can attach up to 3 reference images per custom component request.", "info");
+      }
+      if (accepted.length > 0) {
+        setChatImages((prev) => [...prev, ...accepted].slice(0, 3));
+      }
+    },
+    [showToast]
+  );
+
+  const removeChatImage = useCallback((id: string) => {
+    setChatImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  }, []);
+
+  const clearChatImages = useCallback(() => {
+    setChatImages((prev) => {
+      for (const item of prev) URL.revokeObjectURL(item.previewUrl);
+      return [];
+    });
+  }, []);
+
+  /* ------------------------------------------------------------------ */
   /* Chat assistant                                                      */
   /* ------------------------------------------------------------------ */
 
   const handleSendChat = useCallback(
     async (override?: string) => {
       const text = (override ?? chatInput).trim();
-      if (!text) return;
+      const attachments = override === undefined ? chatImagesRef.current : [];
+      if (!text && attachments.length === 0) return;
       const current = planRef.current;
       const currentUser = userRef.current;
       if (!current?.designId || !currentUser) {
@@ -1423,8 +1499,91 @@ export default function Wedding3DStudio() {
       chatBusyRef.current = true;
       setChatBusy(true);
       if (override === undefined) setChatInput("");
-      appendChat("user", text);
+      const displayText =
+        attachments.length > 0
+          ? `${text || "Create a custom component from these reference images."}\n[${attachments.length} reference image${attachments.length === 1 ? "" : "s"} attached]`
+          : text;
+      appendChat("user", displayText);
       try {
+        if (attachments.length > 0) {
+          try {
+            const token = await getIdTokenSafe(currentUser);
+            const dataUrls = await Promise.all(
+              attachments.map((item) => compressReferenceImage(item.file))
+            );
+            const res = await generateCustomComponent(token, {
+              prompt: text || "Create a custom event component from these reference images.",
+              images: dataUrls,
+            });
+            if (res.mode === "vision" && res.component) {
+              const component = res.component;
+              setCustomComponents((prev) => [
+                component,
+                ...prev.filter((item) => item.componentId !== component.componentId),
+              ]);
+              const componentItem = customComponentToLibraryItem(component);
+              const latestPlan = planRef.current;
+              let placedNote = "Saved to your Custom library.";
+              if (latestPlan && latestPlan.designId) {
+                const spots = findFreeSpots(latestPlan, libraryTemplate(componentItem), 1, {
+                  zone: "any",
+                });
+                if (spots.length > 0) {
+                  const sameType = latestPlan.objects.filter((o) => o.type === componentItem.type).length;
+                  const label =
+                    sameType === 0 ? componentItem.name : `${componentItem.name} #${sameType + 1}`;
+                  const saved = await applyRevision(
+                    [
+                      {
+                        op: "add",
+                        object: {
+                          ...libraryItemToAddObject(componentItem, spots[0].x, spots[0].y),
+                          label,
+                        },
+                      },
+                    ],
+                    `Add custom component: ${component.name}`,
+                    { selectNew: true }
+                  );
+                  placedNote = saved.ok
+                    ? "Saved to your Custom library and placed in the plan."
+                    : `Saved to your Custom library, but it could not be placed automatically (${
+                        saved.error || "no safe spot"
+                      }). Add it from the Custom library.`;
+                } else {
+                  placedNote =
+                    "Saved to your Custom library. No safe free floor space to auto-place it - add it from the Custom library.";
+                }
+              }
+              appendChat(
+                "assistant",
+                `${res.reply}\n\n${placedNote}\nPlanning-only visual: move or resize it in Properties; no price was added to the Budget.`
+              );
+              clearChatImages();
+              showToast(`Custom component "${component.name}" ready`, "success");
+            } else {
+              appendChat(
+                "assistant",
+                res.reply || "The component designer could not create that right now."
+              );
+            }
+          } catch (componentError) {
+            if (componentError instanceof StudioApiError && componentError.status === 401) {
+              appendChat("assistant", "Your session expired. Refresh the page and sign in again.");
+            } else if (componentError instanceof StudioApiError && componentError.status === 429) {
+              appendChat(
+                "assistant",
+                "Daily AI test limit reached. Try again tomorrow or raise DESIGN_AI_DAILY_LIMIT."
+              );
+            } else {
+              appendChat(
+                "assistant",
+                `Could not create that custom component: ${errorMessage(componentError)}`
+              );
+            }
+          }
+          return;
+        }
         const result = interpretChatCommand(text, current, libraryRef.current, selectedIdRef.current);
         if (result.fallback) {
           // Unrecognised free-form request: ask the backend LLM assistant to propose
@@ -1575,7 +1734,14 @@ export default function Wedding3DStudio() {
         setChatBusy(false);
       }
     },
-    [addSpeakerPair, applyRevision, appendChat, chatInput, showToast]
+    [
+      addSpeakerPair,
+      applyRevision,
+      appendChat,
+      chatInput,
+      clearChatImages,
+      showToast,
+    ]
   );
 
   /* ------------------------------------------------------------------ */
@@ -2538,6 +2704,13 @@ export default function Wedding3DStudio() {
               chatInput={chatInput}
               onChatInputChange={setChatInput}
               onSendChat={(text) => void handleSendChat(text)}
+              chatImages={chatImages.map((item) => ({
+                id: item.id,
+                name: item.file.name,
+                previewUrl: item.previewUrl,
+              }))}
+              onAddChatImages={addChatImages}
+              onRemoveChatImage={removeChatImage}
               saving={saving || creatingPlan || switchingPlan}
               onPatchSelected={(patch) => void patchSelected(patch)}
               onRotateSelected={rotateSelected}

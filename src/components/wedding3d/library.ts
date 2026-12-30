@@ -1,4 +1,4 @@
-import type { CatalogEquipmentItem, Layer, LibraryItem } from "./types";
+import type { CatalogEquipmentItem, CustomComponent, Layer, LibraryItem } from "./types";
 
 export const LIBRARY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "all", label: "All" },
@@ -8,6 +8,7 @@ export const LIBRARY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "Production", label: "Production" },
   { id: "Decor", label: "Decor" },
   { id: "Catalog", label: "Catalog" },
+  { id: "Custom", label: "Custom" },
 ];
 
 /**
@@ -600,6 +601,85 @@ export function catalogToLibraryItems(items: CatalogEquipmentItem[]): LibraryIte
     });
   }
   return out;
+}
+
+export function customComponentToLibraryItem(component: CustomComponent): LibraryItem {
+  const layer = (["stage", "seating", "foh", "circulation", "decor", "catering", "equipment"].includes(component.layer)
+    ? component.layer
+    : "decor") as LibraryItem["layer"];
+  const firstColor = component.spec?.parts?.[0]?.color || "#d6b25e";
+  return {
+    id: `custom:${component.componentId}`,
+    name: component.name || "Custom component",
+    category: "Custom",
+    type: "custom_component",
+    layer,
+    shape: "rect",
+    width: Math.max(0.2, Number(component.widthM) || 1),
+    depth: Math.max(0.2, Number(component.depthM) || 1),
+    height: Math.max(0.15, Number(component.heightM) || 1),
+    description: `${component.category} - AI custom, planning-only visual (no price added).`,
+    tags: [component.category, "custom", "AI", "planning-only"],
+    keywords: [
+      component.name,
+      component.category,
+      component.description || "",
+      "custom",
+      "ai",
+    ]
+      .join(" ")
+      .toLowerCase()
+      .split(/\s+/),
+    metadata: {
+      customComponentId: component.componentId,
+      custom: true,
+      planningOnly: true,
+      billable: false,
+    },
+    color: firstColor,
+  };
+}
+
+/** Client-side resize/compress of a reference image to a small JPEG data URL for the backend vision call. */
+export async function compressReferenceImage(file: File): Promise<string> {
+  const maxDim = 448;
+  const quality = 0.72;
+  const drawToDataUrl = (source: CanvasImageSource, width: number, height: number): string => {
+    const scale = Math.min(1, maxDim / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not read this image.");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", quality);
+  };
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        return drawToDataUrl(bitmap, bitmap.width, bitmap.height);
+      } finally {
+        bitmap.close?.();
+      }
+    } catch {
+      // fall back to HTMLImageElement below
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error("Could not read this image."));
+      element.src = url;
+    });
+    return drawToDataUrl(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function searchLibrary(items: LibraryItem[], query: string): LibraryItem[] {

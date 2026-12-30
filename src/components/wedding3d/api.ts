@@ -1,4 +1,4 @@
-import type { CatalogEquipmentItem, CreatePlanInput, DesignAiBrief, DesignPlan, RevisionOp, VenuePhotoRef } from "./types";
+import type { CatalogEquipmentItem, CreatePlanInput, CustomComponent, DesignAiBrief, DesignPlan, RevisionOp, VenuePhotoRef } from "./types";
 
 export class StudioApiError extends Error {
   status: number;
@@ -270,6 +270,43 @@ export interface AssistantApiResult {
   appliedOperations?: number;
   skippedOperations?: string[];
   reason?: string;
+}
+
+export async function generateCustomComponent(
+  token: string,
+  payload: {
+    prompt: string;
+    images: string[];
+    widthM?: number;
+    depthM?: number;
+    heightM?: number;
+  }
+): Promise<CustomComponentResponse> {
+  return studioRequest<CustomComponentResponse>(token, "/components/generate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface CustomComponentResponse {
+  success: boolean;
+  mode: "vision" | "unavailable";
+  reply: string;
+  reason?: string;
+  component?: CustomComponent;
+}
+
+export async function listCustomComponents(token: string): Promise<CustomComponent[]> {
+  const data = await studioRequest<{ components?: CustomComponent[] }>(token, "/components", {
+    method: "GET",
+  });
+  return Array.isArray(data?.components) ? data.components : [];
+}
+
+export async function deleteCustomComponent(token: string, componentId: string): Promise<void> {
+  await studioRequest<{ success: boolean }>(token, `/components/${encodeURIComponent(componentId)}`, {
+    method: "DELETE",
+  });
 }
 
 export async function assistantDesignEdit(

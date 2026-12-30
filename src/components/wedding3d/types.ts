@@ -207,7 +207,46 @@ export type LibraryCategory =
   | "Catering"
   | "Production"
   | "Decor"
-  | "Catalog";
+  | "Catalog"
+  | "Custom";
+
+export interface CustomComponentPart {
+  shape: "box" | "cylinder" | "sphere" | "cone" | "torus";
+  x: number;
+  y: number;
+  z: number;
+  width: number;
+  height: number;
+  depth: number;
+  rotation: [number, number, number];
+  color: string;
+  metalness: number;
+  roughness: number;
+  opacity: number;
+}
+
+export interface CustomComponentSpec {
+  version: 1;
+  parts: CustomComponentPart[];
+}
+
+export interface CustomComponent {
+  componentId: string;
+  ownerId: string;
+  name: string;
+  description: string;
+  category: string;
+  layer: Layer;
+  widthM: number;
+  depthM: number;
+  heightM: number;
+  spec: CustomComponentSpec;
+  source: "ai";
+  mode: "vision";
+  referenceImageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface LibraryItem {
   id: string;

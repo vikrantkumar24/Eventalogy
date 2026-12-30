@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { DesignObject, ThemeId } from "./types";
+import type { CustomComponent, DesignObject, ThemeId } from "./types";
 import {
   addBox,
   addCyl,
@@ -29,6 +29,7 @@ export interface BuilderEnv {
   openSky: boolean;
   theme: ThemeId;
   eventType: string;
+  customComponents?: Map<string, CustomComponent>;
 }
 
 export function makeBuilderEnv(
@@ -2397,6 +2398,81 @@ function buildFestivalBanner(o: DesignObject, env: BuilderEnv): THREE.Group {
   return group;
 }
 
+function buildCustomComponent(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const componentId = String(o.metadata?.customComponentId || "");
+  const component = componentId ? env.customComponents?.get(componentId) : undefined;
+  const parts = component?.spec?.parts || [];
+  const W = Math.max(0.05, o.width);
+  const D = Math.max(0.05, o.depth);
+  const H = Math.max(0.05, o.heightM ?? component?.heightM ?? 1);
+  if (!component || parts.length === 0) {
+    // Fallback placeholder if a saved plan references a component that was deleted.
+    const geo = new THREE.BoxGeometry(W * 0.9, H, D * 0.9);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xb08d57, roughness: 0.7, metalness: 0.1 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, H / 2, 0);
+    mesh.castShadow = true;
+    mesh.userData.ownedGeometry = true;
+    mesh.userData.ownedMaterial = true;
+    group.add(mesh);
+    return group;
+  }
+  const baseW = Math.max(0.05, component.widthM);
+  const baseD = Math.max(0.05, component.depthM);
+  const baseH = Math.max(0.05, component.heightM);
+  const sx = W / baseW;
+  const sz = D / baseD;
+  const sy = H / baseH;
+  for (const part of parts) {
+    const sw = Math.max(0.01, Number(part.width) * sx);
+    const sh = Math.max(0.01, Number(part.height) * sy);
+    const sd = Math.max(0.01, Number(part.depth) * sz);
+    const radius = sw / 2;
+    let geo: THREE.BufferGeometry;
+    if (part.shape === "cylinder") geo = new THREE.CylinderGeometry(radius, radius, sh, 20);
+    else if (part.shape === "sphere") {
+      geo = new THREE.SphereGeometry(radius, 16, 12);
+    } else if (part.shape === "cone") geo = new THREE.ConeGeometry(radius, sh, 20);
+    else if (part.shape === "torus") {
+      const tube = Math.max(0.012, Math.min(sw, sh, sd) * 0.12);
+      geo = new THREE.TorusGeometry(Math.max(tube, radius - tube), tube, 10, 24);
+    } else {
+      geo = new THREE.BoxGeometry(sw, sh, sd);
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(part.color || "#d6b25e"),
+      roughness: Math.max(0.05, Math.min(1, Number(part.roughness ?? 0.65))),
+      metalness: Math.max(0, Math.min(1, Number(part.metalness ?? 0))),
+      transparent: Number(part.opacity ?? 1) < 0.99,
+      opacity: Math.max(0.25, Math.min(1, Number(part.opacity ?? 1))),
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(Number(part.x) * sx, Math.max(0, Number(part.y) * sy), Number(part.z) * sz);
+    const rot = part.rotation || [0, 0, 0];
+    mesh.rotation.set(
+      THREE.MathUtils.degToRad(rot[0] || 0),
+      THREE.MathUtils.degToRad(rot[1] || 0),
+      THREE.MathUtils.degToRad(rot[2] || 0)
+    );
+    if (part.shape === "sphere") {
+      mesh.scale.set(1, Math.max(0.05, sh / Math.max(0.01, sw)), Math.max(0.05, sd / Math.max(0.01, sw)));
+    } else if (part.shape === "torus") {
+      mesh.rotation.x += Math.PI / 2;
+    } else if (part.shape === "cylinder" && Math.abs(sd - sw) > 0.02) {
+      mesh.scale.set(1, 1, sd / Math.max(0.01, sw));
+    } else if (part.shape === "cone" && Math.abs(sd - sw) > 0.02) {
+      mesh.scale.set(1, 1, sd / Math.max(0.01, sw));
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.userData.ownedGeometry = true;
+    mesh.userData.ownedMaterial = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
 /* ------------------------------------------------------------------ */
 /* Dispatcher                                                          */
 /* ------------------------------------------------------------------ */
@@ -2406,7 +2482,9 @@ export function buildObjectGroup(o: DesignObject, env: BuilderEnv): THREE.Group 
   const hay = `${type} ${String(o.label || "").toLowerCase()}`;
   let group: THREE.Group;
 
-  if (type === "stage" || (o.layer === "stage" && hay.includes("stage") && !hay.includes("extension"))) {
+  if (type.includes("custom_component") || o.metadata?.customComponentId) {
+    group = buildCustomComponent(o, env);
+  } else if (type === "stage" || (o.layer === "stage" && hay.includes("stage") && !hay.includes("extension"))) {
     if (env.eventType === "wedding") {
       group = buildStage(o, env);
     } else if (env.eventType === "concert_festival") {
