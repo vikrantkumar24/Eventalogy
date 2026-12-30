@@ -1,7 +1,7 @@
 # 3D Event Studio ? Phase 5: AI Vision, Planner Wizard & Custom Components (confirmed plan)
 
 Date: 29-30 Dec 2026
-Status: **Phase 5A (5-step planner + OpenRouter vision brief + planning helper chat) implemented and live 30 Dec 2026. Phases 5B?5D planned.**
+Status: **Phases 5A?5B (5-step planner + OpenRouter vision brief + planning helper chat; custom component chat + private Custom library) implemented and live 30 Dec 2026. Phases 5C?5D planned.**
 Scope: Web-only `/studio/3d` plus supporting backend design APIs. Android app opens web Studio in-app as before; vendor/venue apps unchanged (registration, inquiries, confirmations only). No Android APK/AAB builds.
 
 ## Confirmed product decisions
@@ -31,11 +31,14 @@ Scope: Web-only `/studio/3d` plus supporting backend design APIs. Android app op
 - Deployed: backend `fd7ba59` -> Cloud Run `eventology-backend-00005-sbg`; website `c48f601` -> Vercel production and MilesWeb `web-live` (next-server pid 4688; remote chunk `app/studio/3d/page-9396bddea04583bb.js`).
 - Verified: backend build + 25 targeted tests pass (including new Phase 5A pure tests); website tsc/build pass; local Playwright and live Playwright on https://eventalogy.com/studio/3d verified 5-step wizard validation, Help me plan chat + apply answers, L-shape toggle, photo upload, plan creation 201, AI brief applied (v2 r2) in chat, no-photo creation path without AI call, 390px mobile no overflow, 0 console errors; QA test plans deleted.
 
-## Phase 5B ? Custom component chat + personal component library (planned)
+## Phase 5B ? Custom component chat + personal component library (DONE ? live 30 Dec 2026)
 
-- In Studio Design Chat, user uploads 1?3 reference images and asks for a new component.
-- One OpenRouter vision call returns a strict parametric component spec; browser builds it instantly, exports GLB, saves to user's private library, reusable across plans.
-- Planning-only visuals with no invented prices; daily quota shared with Phase 5A; validation/error handling; component size can be estimated or entered and resized later.
+- Studio Design Chat now has an attach button (1?3 reference images, JPEG/PNG/WebP max 5 MB each); images are resized/compressed in the browser (448px JPEG) before sending.
+- Backend (`POST /api/design/components/generate`, `GET /api/design/components`, `DELETE /api/design/components/:componentId`): one OpenRouter vision call returns strict JSON (name, category, description, overall dimensions, 4?24 primitives from box/cylinder/sphere/cone/torus with colors/materials/rotations); server validates/lifts/centers parts, clamps size/part count, supports optional user-provided dimensions, stores in owner-scoped Firestore collection `event_design_components`; daily AI quota shared with Phase 5A.
+- Frontend: generated component is saved to the user's private Custom library, auto-placed at a safe validated spot via revision (`custom_component` object with `metadata.customComponentId`, `planningOnly: true`, never billable / never in BOM), selected for editing, and shown under a Custom category in the component library for reuse across plans. Parametric spec renders immediately in Three.js (scalable by resizing in Properties) and is included in styled GLB exports. Clearly labelled planning-only visual ? no invented price.
+- If a referenced component is deleted or missing, saved plans show a simple placeholder box; old plans remain loadable.
+- Verified locally and live on eventalogy.com/studio/3d: 1 reference image + prompt generated "Curved Reception Sofa" (Seating, 2.5?1.8?0.85 m, 5 parts), reply + Custom library + safe placement at v2 r2, Custom category count 1, Properties badge, reuse from library adds second instance, reload persistence, BOM has no custom priced line, 0 console errors, QA component/plan cleaned. 1 live OpenRouter call used.
+- Deployed: backend `ac3d15c` -> Cloud Run `eventology-backend-00006-ldw`; website `93a7bc6` -> Vercel production + MilesWeb `web-live` (pid 5213, remote chunk `app/studio/3d/page-16751544efca3267.js`). Backend build + 28 targeted tests pass (3 new Phase 5B tests); website tsc/build pass.
 
 ## Phase 5C ? Dot-to-dot room layouts + multiple halls/outdoor boundaries (planned)
 
