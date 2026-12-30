@@ -53,6 +53,7 @@ class PaymentApiService {
   Future<Map<String, dynamic>> createOrder({
     String? bookingId,
     String? eventId,
+    String? paymentModel,
     String? milestoneTranche,
   }) async {
     final token = await _getToken();
@@ -61,6 +62,7 @@ class PaymentApiService {
     final payload = {
       'bookingId': ?bookingId,
       'eventId': ?eventId,
+      'paymentModel': ?paymentModel,
       'milestoneTranche': ?milestoneTranche,
     };
 

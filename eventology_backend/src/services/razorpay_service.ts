@@ -121,7 +121,7 @@ export class RazorpayService {
     userId: string,
     amountInPaise: number,
     purpose: string,
-    metadata: { eventId?: string; bookingId?: string; allocationId?: string; milestoneTranche?: string }
+    metadata: { eventId?: string; bookingId?: string; allocationId?: string; paymentModel?: string; milestoneTranche?: string }
   ): Promise<CreateOrderResult> {
     if (amountInPaise < 100) {
       throw new Error("Payable amount must be at least ₹1.00 (100 paise).");
@@ -137,7 +137,7 @@ export class RazorpayService {
 
     const existingSnap = await query.limit(50).get();
     if (!existingSnap.empty) {
-      // If milestoneTranche is specified, scope paid check to that tranche (enables 25/50/25 milestones)
+      // If milestoneTranche is specified, scope paid check to that tranche (supports 80-20, 30-50-20, 50-50, 100%)
       const paidDoc = existingSnap.docs.find((d) => {
         const data = d.data() as PaymentModel & { milestoneTranche?: string };
         if (data.status !== "paid") return false;
@@ -359,6 +359,7 @@ export class RazorpayService {
         ...(providerPayload?.method ? { method: providerPayload.method } : {}),
       };
 
+      const paymentModel = (payment.metadata?.paymentModel as string | undefined) || undefined;
       const milestoneTranche = (payment.metadata?.milestoneTranche as string | undefined) || undefined;
       const existingMilestones = new Set<string>([
         ...(Array.isArray(bookingDoc?.data()?.paidMilestones)
@@ -370,17 +371,35 @@ export class RazorpayService {
       ]);
       if (milestoneTranche) existingMilestones.add(milestoneTranche);
 
-      const allMilestonesPaid =
-        existingMilestones.has("deposit_25") &&
-        existingMilestones.has("pre_event_50") &&
-        existingMilestones.has("completion_25");
+      const MODEL_REQUIRED_TRANCHES: Record<string, string[]> = {
+        "80_20": ["booking_80", "final_20"],
+        "30_50_20": ["booking_30", "production_50", "final_20"],
+        "50_50": ["booking_50", "final_50"],
+        full_100: ["full"],
+      };
 
-      // Only mark the booking/event fully "paid" when paying the full amount
-      // or after all three 25/50/25 milestones have been captured.
+      const resolvedModel =
+        paymentModel ||
+        (bookingDoc?.data()?.paymentModel as string | undefined) ||
+        (milestoneTranche === "booking_80"
+          ? "80_20"
+          : milestoneTranche === "booking_30" || milestoneTranche === "production_50"
+          ? "30_50_20"
+          : milestoneTranche === "booking_50" || milestoneTranche === "final_50"
+          ? "50_50"
+          : undefined);
+
+      const requiredTranches = resolvedModel ? MODEL_REQUIRED_TRANCHES[resolvedModel] : undefined;
+      const allMilestonesPaid = requiredTranches
+        ? requiredTranches.every((t) => existingMilestones.has(t))
+        : true;
+
+      // Only mark the booking/event fully "paid" when paying 100% at once
+      // or after every tranche in the chosen payment model (80-20, 30-50-20, 50-50) is captured.
       const isPartialMilestone =
-        milestoneTranche === "deposit_25" ||
-        milestoneTranche === "pre_event_50" ||
-        (milestoneTranche === "completion_25" && !allMilestonesPaid);
+        Boolean(milestoneTranche) &&
+        milestoneTranche !== "full" &&
+        !allMilestonesPaid;
       const nextPaymentStatus = isPartialMilestone ? "partial" : "paid";
 
       // 1. Update Payment Record
@@ -410,6 +429,9 @@ export class RazorpayService {
         }
         if (milestoneTranche) {
           bookingUpdate.paidMilestones = FieldValue.arrayUnion(milestoneTranche);
+        }
+        if (resolvedModel) {
+          bookingUpdate.paymentModel = resolvedModel;
         }
         transaction.update(bookingRef, bookingUpdate);
       }

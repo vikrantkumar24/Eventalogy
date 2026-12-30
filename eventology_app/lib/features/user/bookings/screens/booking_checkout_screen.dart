@@ -44,6 +44,57 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
   String? _checkoutError;
   String? _checkoutSuccessMessage;
 
+  // 4 official Eventalogy payment models (default: full_100 for 100% at once)
+  static const List<Map<String, dynamic>> _paymentModels = [
+    {
+      'id': '80_20',
+      'label': '80-20',
+      'tranches': [
+        {'key': 'booking_80', 'label': 'Booking', 'ratio': 0.80, 'pct': '80%'},
+        {'key': 'final_20', 'label': 'Completion', 'ratio': 0.20, 'pct': '20%'},
+      ],
+    },
+    {
+      'id': '30_50_20',
+      'label': '30-50-20',
+      'tranches': [
+        {'key': 'booking_30', 'label': 'Booking', 'ratio': 0.30, 'pct': '30%'},
+        {'key': 'production_50', 'label': 'Production', 'ratio': 0.50, 'pct': '50%'},
+        {'key': 'final_20', 'label': 'Completion', 'ratio': 0.20, 'pct': '20%'},
+      ],
+    },
+    {
+      'id': '50_50',
+      'label': '50-50',
+      'tranches': [
+        {'key': 'booking_50', 'label': 'Booking', 'ratio': 0.50, 'pct': '50%'},
+        {'key': 'final_50', 'label': 'Completion', 'ratio': 0.50, 'pct': '50%'},
+      ],
+    },
+    {
+      'id': 'full_100',
+      'label': '100% at once',
+      'tranches': [
+        {'key': 'full', 'label': 'Full payment', 'ratio': 1.00, 'pct': '100%'},
+      ],
+    },
+  ];
+
+  String _selectedPaymentModel = 'full_100';
+
+  Map<String, dynamic> get _activeModel => _paymentModels.firstWhere(
+    (m) => m['id'] == _selectedPaymentModel,
+    orElse: () => _paymentModels.last,
+  );
+
+  List<Map<String, dynamic>> get _activeTranches =>
+      (_activeModel['tranches'] as List).cast<Map<String, dynamic>>();
+
+  double _dueNowAmount(BookingModel booking) {
+    final firstRatio = _activeTranches.first['ratio'] as double;
+    return (booking.amount * firstRatio * 100).round() / 100.0;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -127,9 +178,12 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     });
 
     try {
-      // 1. Create order on server from trusted booking record
+      // 1. Create order on server from trusted booking record & chosen payment model
+      final selectedTrancheKey = _activeTranches.first['key'] as String;
       final orderResult = await _paymentApi.createOrder(
         bookingId: booking.bookingId,
+        paymentModel: _selectedPaymentModel,
+        milestoneTranche: selectedTrancheKey,
       );
       final orderId = orderResult['orderId'] as String;
       final amountPaise = (orderResult['amount'] as num).toInt();
@@ -707,6 +761,8 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
   }
 
   Widget _buildPaymentDueCard(BookingModel booking) {
+    final dueNow = _dueNowAmount(booking);
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -722,7 +778,11 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
             children: [
               const Text(
                 'Payment Schedule',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -731,17 +791,85 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: AppColors.glassBorder),
                 ),
-                child: const Text(
-                  'Pay in full',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
+                child: Text(
+                  _activeModel['label'] as String,
+                  style: const TextStyle(
+                    color: AppColors.primary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
+          if (!booking.isPaid) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _paymentModels.map((model) {
+                final modelId = model['id'] as String;
+                final isSelected = modelId == _selectedPaymentModel;
+                return ChoiceChip(
+                  key: Key('payment_model_$modelId'),
+                  label: Text(model['label'] as String),
+                  selected: isSelected,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceLighter,
+                  labelStyle: TextStyle(
+                    color: isSelected ? Colors.black : AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                  side: BorderSide(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.glassBorder,
+                  ),
+                  onSelected: _isProcessingPayment
+                      ? null
+                      : (_) => setState(() => _selectedPaymentModel = modelId),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            ..._activeTranches.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final tranche = entry.value;
+              final ratio = tranche['ratio'] as double;
+              final trancheAmt = (booking.amount * ratio * 100).round() / 100.0;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${tranche['pct']} ${tranche['label']}${idx == 0 ? ' (Due now)' : ''}',
+                      style: TextStyle(
+                        color: idx == 0
+                            ? AppColors.textPrimary
+                            : AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: idx == 0
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    Text(
+                      _formatAmount(trancheAmt),
+                      style: TextStyle(
+                        color: idx == 0
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -775,7 +903,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                 ),
               ),
               Text(
-                booking.isPaid ? '₹0.00' : _formatAmount(booking.amount),
+                booking.isPaid ? '₹0.00' : _formatAmount(dueNow),
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 20,
@@ -1201,7 +1329,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
         label: Text(
           _isProcessingPayment
               ? 'Processing Checkout...'
-              : 'Pay Now via Razorpay (${_formatAmount(booking.amount)})',
+              : 'Pay Now via Razorpay (${_formatAmount(_dueNowAmount(booking))})',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
       ),

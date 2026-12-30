@@ -16,10 +16,40 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
     const userId = (req as any).user!.uid;
     const userRole = (req as any).user?.role;
     const isAdmin = userRole === "admin";
-    const { bookingId, eventId, milestoneTranche } = req.body as {
+    const { bookingId, eventId, paymentModel, milestoneTranche } = req.body as {
       bookingId?: string;
       eventId?: string;
-      milestoneTranche?: "deposit_25" | "pre_event_50" | "completion_25" | "full";
+      paymentModel?: "80_20" | "30_50_20" | "50_50" | "full_100";
+      milestoneTranche?:
+        | "booking_80"
+        | "final_20"
+        | "booking_30"
+        | "production_50"
+        | "booking_50"
+        | "final_50"
+        | "full";
+    };
+
+    const PAYMENT_TRANCHE_SPECS: Record<
+      string,
+      Record<string, { ratio: number; label: string }>
+    > = {
+      "80_20": {
+        booking_80: { ratio: 0.80, label: "80% Booking Payment" },
+        final_20: { ratio: 0.20, label: "20% Completion Balance" },
+      },
+      "30_50_20": {
+        booking_30: { ratio: 0.30, label: "30% Booking Deposit" },
+        production_50: { ratio: 0.50, label: "50% Production Payment" },
+        final_20: { ratio: 0.20, label: "20% Completion Balance" },
+      },
+      "50_50": {
+        booking_50: { ratio: 0.50, label: "50% Booking Payment" },
+        final_50: { ratio: 0.50, label: "50% Completion Balance" },
+      },
+      full_100: {
+        full: { ratio: 1.0, label: "100% Full Payment" },
+      },
     };
 
     if (!bookingId && !eventId) {
@@ -66,15 +96,29 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       }
 
       purpose = `Booking Payment - ${String(bookingId).substring(0, 8)}`;
-      if (milestoneTranche === "deposit_25") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.25));
-        purpose = `25% Mobilization Deposit - ${String(bookingId).substring(0, 8)}`;
-      } else if (milestoneTranche === "pre_event_50") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.50));
-        purpose = `50% Pre-Event Dock Escrow - ${String(bookingId).substring(0, 8)}`;
-      } else if (milestoneTranche === "completion_25") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.25));
-        purpose = `25% Final Settlement - ${String(bookingId).substring(0, 8)}`;
+      const resolvedModel = paymentModel || "full_100";
+      const modelSpec = PAYMENT_TRANCHE_SPECS[resolvedModel];
+      if (!modelSpec) {
+        return res.status(400).json({
+          error: "Invalid paymentModel. Allowed values: 80_20, 30_50_20, 50_50, full_100.",
+        });
+      }
+
+      if (milestoneTranche) {
+        const trancheSpec = modelSpec[milestoneTranche];
+        if (!trancheSpec) {
+          return res.status(400).json({
+            error: `Invalid milestoneTranche '${milestoneTranche}' for paymentModel '${resolvedModel}'.`,
+          });
+        }
+        amountInPaise = Math.max(100, Math.round(amountInPaise * trancheSpec.ratio));
+        purpose = `${trancheSpec.label} - ${String(bookingId).substring(0, 8)}`;
+      } else if (resolvedModel !== "full_100") {
+        // Default to the first tranche when a split model is chosen without an explicit tranche
+        const firstKey = Object.keys(modelSpec)[0];
+        const firstSpec = modelSpec[firstKey];
+        amountInPaise = Math.max(100, Math.round(amountInPaise * firstSpec.ratio));
+        purpose = `${firstSpec.label} - ${String(bookingId).substring(0, 8)}`;
       }
       resolvedEventId = bookingData.eventId || eventId;
     } else {
@@ -126,6 +170,17 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       return res.status(400).json({ error: "Payable amount must be at least ₹1.00." });
     }
 
+    const effectiveModel = paymentModel || "full_100";
+    const defaultTranche =
+      milestoneTranche ||
+      (effectiveModel === "80_20"
+        ? "booking_80"
+        : effectiveModel === "30_50_20"
+        ? "booking_30"
+        : effectiveModel === "50_50"
+        ? "booking_50"
+        : undefined);
+
     const orderResult = await razorpayService.createOrder(
       userId,
       amountInPaise,
@@ -133,7 +188,8 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       {
         bookingId: resolvedBookingId,
         eventId: resolvedEventId,
-        milestoneTranche,
+        paymentModel: paymentModel ? effectiveModel : undefined,
+        milestoneTranche: defaultTranche,
       }
     );
 
