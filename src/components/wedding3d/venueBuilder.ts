@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { DesignExit, DesignPlan, RoomWall, ThemeId } from "./types";
+import { spaceCentroid } from "./roomOutline";
 import {
   addBox,
   addCyl,
@@ -1000,6 +1001,118 @@ function addLights(
 }
 
 /* ------------------------------------------------------------------ */
+/* Phase 5C: custom dot-to-dot polygon venues                          */
+/* ------------------------------------------------------------------ */
+
+let customOuterGroundMaterial: THREE.MeshStandardMaterial | null = null;
+function customOuterGround(): THREE.MeshStandardMaterial {
+  if (!customOuterGroundMaterial) {
+    customOuterGroundMaterial = new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 1 });
+  }
+  return customOuterGroundMaterial;
+}
+
+function buildCustomVenue(
+  root: THREE.Group,
+  plan: DesignPlan,
+  theme: ThemeId,
+  m: SceneMaterials,
+  chandelierPoints: Array<{ x: number; y: number; z: number }>
+): void {
+  const W = plan.room.widthM;
+  const L = plan.room.lengthM;
+  const spaces = plan.room.spaces || [];
+  const anyOutdoor = plan.room.openSky || spaces.some((s) => s.kind === "outdoor");
+
+  if (anyOutdoor) {
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: skyTexture(theme),
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(170, 32, 18), skyMat);
+    sky.renderOrder = -10;
+    root.add(sky);
+  }
+  // Ground outside the drawn spaces.
+  addBox(root, 190, 0.1, 190, anyOutdoor ? m.grass : customOuterGround(), 0, -0.13, 0, {
+    castShadow: false,
+    receiveShadow: true,
+  });
+
+  spaces.forEach((space, spaceIndex) => {
+    if (!Array.isArray(space.points) || space.points.length < 3) return;
+    const isOutdoor = space.kind === "outdoor";
+    const wallH = isOutdoor
+      ? 0.55
+      : Math.max(2.6, Math.min(14, space.ceilingHeightM ?? plan.room.ceilingHeightM ?? 4.5));
+
+    const shape = new THREE.Shape();
+    space.points.forEach((p, index) => {
+      const sx = p.x - W / 2;
+      const sy = -(p.y - L / 2);
+      if (index === 0) shape.moveTo(sx, sy);
+      else shape.lineTo(sx, sy);
+    });
+    shape.closePath();
+    const floorGeo = new THREE.ShapeGeometry(shape);
+    const floorMesh = owned(new THREE.Mesh(floorGeo, isOutdoor ? m.grass : m.marble));
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = 0.032;
+    floorMesh.receiveShadow = true;
+    floorMesh.castShadow = false;
+    root.add(floorMesh);
+
+    for (let i = 0; i < space.points.length; i++) {
+      const a = space.points[i];
+      const b = space.points[(i + 1) % space.points.length];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const mx = (a.x + b.x) / 2 - W / 2;
+      const mz = (a.y + b.y) / 2 - L / 2;
+      const ry = -Math.atan2(dy, dx);
+      if (isOutdoor) {
+        addBox(root, len, wallH, 0.14, m.plasterDark, mx, wallH / 2, mz, {
+          ry,
+          castShadow: false,
+          receiveShadow: true,
+        });
+        addBox(root, len, 0.06, 0.18, m.metal, mx, wallH + 0.03, mz, { ry, castShadow: false });
+        addCyl(root, 0.07, 0.08, wallH + 0.35, m.metal, a.x - W / 2, (wallH + 0.35) / 2, a.y - L / 2, {
+          seg: 8,
+          castShadow: false,
+        });
+      } else {
+        addBox(root, len, wallH, 0.18, m.plaster, mx, wallH / 2, mz, {
+          ry,
+          castShadow: false,
+          receiveShadow: true,
+        });
+        addBox(root, len, 0.05, 0.22, m.gold, mx, wallH - 0.03, mz, { ry, castShadow: false });
+        addBox(root, len, 0.16, 0.2, m.plasterDark, mx, 0.08, mz, { ry, castShadow: false });
+      }
+    }
+
+    if (!isOutdoor) {
+      const c = spaceCentroid(space.points);
+      const cx = c.x - W / 2;
+      const cz = c.y - L / 2;
+      if (spaceIndex === 0 && wallH >= 4.2) {
+        const scale = Math.max(0.5, Math.min(1.0, (wallH - 1.3) / 5.4));
+        const drop = Math.max(0.45, Math.min(2.0, wallH - 5.2));
+        addChandelier(root, cx, wallH - 0.03, cz, scale, drop, m);
+      }
+      if (chandelierPoints.length < 3) {
+        chandelierPoints.push({ x: cx, y: Math.max(2.8, wallH - 1.2), z: cz });
+      }
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Public builder                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -1016,7 +1129,11 @@ export function buildVenue(
   const W = plan.room.widthM;
   const L = plan.room.lengthM;
 
-  if (plan.room.openSky) {
+  const customSpaces =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (customSpaces.length > 0) {
+    buildCustomVenue(root, plan, theme, m, chandelierPoints);
+  } else if (plan.room.openSky) {
     if (plan.eventType === "concert_festival" || plan.eventType === "campus_event") {
       buildFestivalGround(root, plan, theme, m, chandelierPoints);
     } else {
@@ -1027,12 +1144,14 @@ export function buildVenue(
   }
 
   addAisles(root, plan, m);
-  addExitFloorZones(root, plan);
-  addExitPortals(root, plan, m);
+  if (customSpaces.length === 0) {
+    addExitFloorZones(root, plan);
+    addExitPortals(root, plan, m);
+  }
 
   // Exit signs for non-south walls are added inside the ballroom wall builder.
   // In the open garden, every exit is a garden gate portal.
-  if (plan.room.openSky) {
+  if (customSpaces.length === 0 && plan.room.openSky) {
     for (const exit of plan.exits) {
       if (exit.wall === "south") continue;
       const isHorizontal = exit.wall === "north";

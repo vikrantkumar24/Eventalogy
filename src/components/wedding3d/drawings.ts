@@ -1,5 +1,6 @@
 import type { DesignObject, DesignPlan, Layer } from "./types";
 import { footprintOfObject } from "./validation";
+import { spaceCentroid } from "./roomOutline";
 
 const LAYER_COLOR: Record<Layer, string> = {
   stage: "#7c5cc4",
@@ -113,7 +114,9 @@ export function buildTopPlanSvg(plan: DesignPlan): string {
   );
   const body: string[] = [];
 
-  // Floor outline (rectangle or L-shape notch cut from the north-east corner).
+  // Floor outline (rectangle, L-shape notch, or custom dot-to-dot polygon spaces).
+  const customSpaces =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
   const notch = plan.room.shape === "l_shape" ? plan.room.notch : undefined;
   const roomPoints =
     notch && notch.widthM > 0 && notch.depthM > 0
@@ -139,15 +142,56 @@ export function buildTopPlanSvg(plan: DesignPlan): string {
     <pattern id="notchHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
       <line x1="0" y1="0" x2="0" y2="8" stroke="#c8bca9" stroke-width="1.2"/>
     </pattern>
+    ${
+      customSpaces.length > 0
+        ? `<clipPath id="customRoomClip">${customSpaces
+            .map(
+              (space) =>
+                `<polygon points="${space.points
+                  .map((p) => `${n(px(p.x))},${n(py(p.y))}`)
+                  .join(" ")}"/>`
+            )
+            .join("")}</clipPath>`
+        : ""
+    }
   </defs>`);
-  body.push(`<polygon points="${poly}" fill="#fffdf8" stroke="none"/>`);
-  body.push(`<polygon points="${poly}" fill="url(#grid1m)" stroke="none"/>`);
-  body.push(`<polygon points="${poly}" fill="none" stroke="${INK}" stroke-width="3"/>`);
-  if (notch && notch.widthM > 0 && notch.depthM > 0) {
-    const nx = px(W - notch.widthM);
-    const ny = py(0);
-    body.push(`<rect x="${n(nx)}" y="${n(ny)}" width="${n(notch.widthM * scale)}" height="${n(notch.depthM * scale)}" fill="url(#notchHatch)" stroke="#9b8f7e" stroke-width="1" stroke-dasharray="4 3"/>`);
-    body.push(`<text x="${n(nx + (notch.widthM * scale) / 2)}" y="${n(ny + (notch.depthM * scale) / 2)}" text-anchor="middle" font-family="Arial" font-size="10" fill="${MUTED}">L-shape cut-out</text>`);
+  if (customSpaces.length > 0) {
+    body.push(`<rect x="${n(px(0))}" y="${n(py(0))}" width="${n(drawW)}" height="${n(drawL)}" fill="${PAPER}" stroke="none"/>`);
+    for (const space of customSpaces) {
+      const pts = space.points.map((p) => `${n(px(p.x))},${n(py(p.y))}`).join(" ");
+      body.push(
+        `<polygon points="${pts}" fill="${space.kind === "outdoor" ? "#f2f8ec" : "#fffdf8"}" stroke="none"/>`
+      );
+    }
+    body.push(
+      `<rect x="${n(px(0))}" y="${n(py(0))}" width="${n(drawW)}" height="${n(drawL)}" fill="url(#grid1m)" clip-path="url(#customRoomClip)" stroke="none"/>`
+    );
+    for (const space of customSpaces) {
+      const pts = space.points.map((p) => `${n(px(p.x))},${n(py(p.y))}`).join(" ");
+      body.push(
+        `<polygon points="${pts}" fill="none" stroke="${space.kind === "outdoor" ? "#2f7d4f" : INK}" stroke-width="3"${
+          space.kind === "outdoor" ? ' stroke-dasharray="8 5"' : ""
+        }/>`
+      );
+      const c = spaceCentroid(space.points);
+      body.push(
+        `<text x="${n(px(c.x))}" y="${n(py(c.y))}" text-anchor="middle" font-family="Arial" font-size="10" font-weight="700" fill="${
+          space.kind === "outdoor" ? "#2f7d4f" : MUTED
+        }" style="paint-order:stroke;stroke:${PAPER};stroke-width:3px;stroke-linejoin:round">${esc(space.label)}${
+          space.kind === "outdoor" ? " (outdoor)" : ""
+        }</text>`
+      );
+    }
+  } else {
+    body.push(`<polygon points="${poly}" fill="#fffdf8" stroke="none"/>`);
+    body.push(`<polygon points="${poly}" fill="url(#grid1m)" stroke="none"/>`);
+    body.push(`<polygon points="${poly}" fill="none" stroke="${INK}" stroke-width="3"/>`);
+    if (notch && notch.widthM > 0 && notch.depthM > 0) {
+      const nx = px(W - notch.widthM);
+      const ny = py(0);
+      body.push(`<rect x="${n(nx)}" y="${n(ny)}" width="${n(notch.widthM * scale)}" height="${n(notch.depthM * scale)}" fill="url(#notchHatch)" stroke="#9b8f7e" stroke-width="1" stroke-dasharray="4 3"/>`);
+      body.push(`<text x="${n(nx + (notch.widthM * scale) / 2)}" y="${n(ny + (notch.depthM * scale) / 2)}" text-anchor="middle" font-family="Arial" font-size="10" fill="${MUTED}">L-shape cut-out</text>`);
+    }
   }
 
   // Clearance zones + aisles

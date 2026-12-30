@@ -86,6 +86,19 @@ export interface DesignBomLine {
   source?: string;
 }
 
+export interface RoomOutlinePoint {
+  x: number;
+  y: number;
+}
+
+export interface RoomSpace {
+  id: string;
+  label: string;
+  kind: "indoor" | "outdoor";
+  points: RoomOutlinePoint[];
+  ceilingHeightM?: number | null;
+}
+
 export interface DesignRoom {
   lengthM: number;
   widthM: number;
@@ -93,8 +106,9 @@ export interface DesignRoom {
   openSky: boolean;
   areaM2: number;
   source?: string;
-  shape?: "rect" | "l_shape";
+  shape?: "rect" | "l_shape" | "custom";
   notch?: { widthM: number; depthM: number };
+  spaces?: RoomSpace[];
   venuePhotos?: VenuePhotoRef[];
 }
 
@@ -277,8 +291,15 @@ export interface CreatePlanInput {
   openSky: boolean;
   layoutMode: string;
   eventType: string;
-  shape?: "rect" | "l_shape";
+  shape?: "rect" | "l_shape" | "custom";
   notch?: { widthM: number; depthM: number };
+  spaces?: Array<{
+    id?: string;
+    label?: string;
+    kind: "indoor" | "outdoor";
+    points: Array<{ x: number; y: number }>;
+    ceilingHeightM?: number;
+  }>;
 }
 
 export interface ValidationResult {

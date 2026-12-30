@@ -1,3 +1,4 @@
+import { rectInsidePolygon } from "./roomOutline";
 import type {
   DesignIssue,
   DesignObject,
@@ -90,13 +91,29 @@ export function validatePlacement(
   const roomW = plan.room.widthM;
   const roomL = plan.room.lengthM;
 
-  if (rect.x < -EPSILON || rect.y < -EPSILON || rect.x + rect.width > roomW + EPSILON || rect.y + rect.depth > roomL + EPSILON) {
+  const outOfBounds =
+    rect.x < -EPSILON || rect.y < -EPSILON || rect.x + rect.width > roomW + EPSILON || rect.y + rect.depth > roomL + EPSILON;
+  if (outOfBounds) {
     issues.push({
       code: "OUT_OF_BOUNDS",
       severity: "error",
       message: `"${candidate.label}" would extend outside the room boundary.`,
       objectIds: [candidate.id],
     });
+  }
+
+  const customSpaces =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (!outOfBounds && customSpaces.length > 0) {
+    const insideAny = customSpaces.some((space) => rectInsidePolygon(rect, space.points));
+    if (!insideAny) {
+      issues.push({
+        code: "OUTSIDE_ROOM_OUTLINE",
+        severity: "error",
+        message: `"${candidate.label}" would extend outside the room/hall outline.`,
+        objectIds: [candidate.id],
+      });
+    }
   }
 
   const notch = plan.room.shape === "l_shape" ? plan.room.notch : undefined;

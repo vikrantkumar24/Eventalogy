@@ -75,7 +75,18 @@ export async function generateDesign(token: string, input: CreatePlanInput): Pro
       ...(input.openSky ? { openSky: true } : { ceilingHeightM: input.ceilingHeightM }),
       ...(input.shape === "l_shape" && input.notch
         ? { shape: "l_shape", notch: { widthM: input.notch.widthM, depthM: input.notch.depthM } }
-        : {}),
+        : input.shape === "custom" && Array.isArray(input.spaces) && input.spaces.length > 0
+          ? {
+              shape: "custom",
+              spaces: input.spaces.map((space) => ({
+                id: space.id,
+                label: space.label,
+                kind: space.kind,
+                points: space.points,
+                ...(space.ceilingHeightM !== undefined ? { ceilingHeightM: space.ceilingHeightM } : {}),
+              })),
+            }
+          : {}),
     },
   };
   const data = await studioRequest<{ design: DesignPlan }>(token, "/generate", {

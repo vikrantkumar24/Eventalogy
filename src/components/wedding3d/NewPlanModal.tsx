@@ -10,12 +10,15 @@ import {
   GraduationCap,
   ImagePlus,
   Loader2,
+  MapPin,
   MessageCircle,
   Music,
+  Plus,
   Send,
   Sparkles,
   Trash2,
   Trees,
+  Undo2,
   X,
 } from "lucide-react";
 import type { PlannerHelpContext, PlannerHelpResponse, PlannerHelpUpdates } from "./api";
@@ -25,7 +28,12 @@ import {
   LAYOUT_OPTIONS,
   type EventTypeId,
 } from "./presets";
-import type { CreatePlanInput } from "./types";
+import {
+  polygonArea,
+  spaceCentroid,
+  validateOutlineSpaces,
+} from "./roomOutline";
+import type { CreatePlanInput, RoomOutlinePoint, RoomSpace } from "./types";
 
 function eventTypeIcon(id: EventTypeId) {
   if (id === "wedding") return Trees;
@@ -63,9 +71,12 @@ const STEP_HINTS = [
   "What are we planning and what should we call this plan?",
   "How many guests do you expect and how should they be seated?",
   "Enter the room size. These numbers stay the source of truth — photos never change them.",
-  "Choose a simple rectangle or an L-shaped room (the north-east corner cut out).",
+  "Choose a rectangle, an L-shaped room, or draw a custom dot-to-dot outline with multiple halls or outdoor boundaries.",
   "Add venue or reference photos for an optional AI brief, then create your plan.",
 ];
+
+const MINI_BTN =
+  "inline-flex items-center gap-1 rounded-lg border border-[#3a3024] bg-[#1a1510] px-2 py-1 text-[10.5px] font-semibold text-[#d0c2aa] transition hover:border-[#c9a24f] disabled:cursor-not-allowed disabled:opacity-40";
 
 function isAllowedPhoto(file: File): boolean {
   const type = (file.type || "").toLowerCase();
@@ -117,6 +128,11 @@ export default function NewPlanModal({
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<CreatePlanInput>(DEFAULT_INPUT);
   const [presetId, setPresetId] = useState<string>("palace");
+  const [customSpaces, setCustomSpaces] = useState<RoomSpace[]>([]);
+  const [activeSpaceIndex, setActiveSpaceIndex] = useState(0);
+  const [outlineError, setOutlineError] = useState<string | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<{ spaceIndex: number; pointIndex: number } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [photoItems, setPhotoItems] = useState<Array<{ file: File; url: string }>>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -150,6 +166,10 @@ export default function NewPlanModal({
     setForm(DEFAULT_INPUT);
     setPresetId("palace");
     setStep(1);
+    setCustomSpaces([]);
+    setActiveSpaceIndex(0);
+    setOutlineError(null);
+    dragRef.current = null;
     setLocalError(null);
     setHelpOpen(false);
     setHelpMessages([]);
@@ -212,6 +232,9 @@ export default function NewPlanModal({
     if (!preset) return;
     setForm({ ...preset.input, shape: "rect", notch: undefined });
     setPresetId(id);
+    setCustomSpaces([]);
+    setActiveSpaceIndex(0);
+    setOutlineError(null);
     setLocalError(null);
   };
 
@@ -220,6 +243,170 @@ export default function NewPlanModal({
     setForm((prev) => ({ ...prev, eventType: type }));
     setPresetId("");
     setLocalError(null);
+  };
+
+  const snapHalf = (v: number) => Math.round(v * 2) / 2;
+  const newSpaceId = () => `space-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const selectShape = (shape: "rect" | "l_shape" | "custom") => {
+    setPresetId("");
+    setLocalError(null);
+    setOutlineError(null);
+    if (shape === "custom") {
+      if (customSpaces.length === 0) {
+        const w = Math.max(3, Number(form.widthM) || 10);
+        const l = Math.max(3, Number(form.lengthM) || 10);
+        const kind = form.openSky ? "outdoor" : "indoor";
+        setCustomSpaces([
+          {
+            id: "space-1",
+            label: kind === "outdoor" ? "Outdoor area" : "Main hall",
+            kind,
+            points: [
+              { x: 0, y: 0 },
+              { x: w, y: 0 },
+              { x: w, y: l },
+              { x: 0, y: l },
+            ],
+          },
+        ]);
+        setActiveSpaceIndex(0);
+      }
+    }
+    setForm((prev) => ({ ...prev, shape }));
+  };
+
+  const addCustomSpace = (kind: "indoor" | "outdoor") => {
+    if (customSpaces.length >= 8) {
+      setOutlineError("A custom outline can have up to 8 spaces.");
+      return;
+    }
+    const next = [
+      ...customSpaces,
+      {
+        id: newSpaceId(),
+        label: kind === "outdoor" ? `Outdoor area ${customSpaces.length + 1}` : `Hall ${customSpaces.length + 1}`,
+        kind,
+        points: [] as RoomOutlinePoint[],
+      },
+    ];
+    setCustomSpaces(next);
+    setActiveSpaceIndex(next.length - 1);
+    setOutlineError(null);
+  };
+
+  const removeActiveSpace = () => {
+    if (customSpaces.length <= 1) return;
+    const next = customSpaces.filter((_, i) => i !== activeSpaceIndex);
+    setCustomSpaces(next);
+    setActiveSpaceIndex(Math.max(0, Math.min(activeSpaceIndex, next.length - 1)));
+    setOutlineError(null);
+  };
+
+  const moveActiveToPrimary = () => {
+    if (activeSpaceIndex <= 0) return;
+    const copy = [...customSpaces];
+    const [item] = copy.splice(activeSpaceIndex, 1);
+    copy.unshift(item);
+    setCustomSpaces(copy);
+    setActiveSpaceIndex(0);
+    setOutlineError(null);
+  };
+
+  const updateActiveSpace = (updater: (space: RoomSpace) => RoomSpace) => {
+    setCustomSpaces((prev) =>
+      prev.map((space, index) => (index === activeSpaceIndex ? updater(space) : space))
+    );
+    setOutlineError(null);
+  };
+
+  const clientToOutlinePoint = (clientX: number, clientY: number): RoomOutlinePoint | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    const W = Math.max(3, Number(form.widthM) || 10);
+    const L = Math.max(3, Number(form.lengthM) || 10);
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const scale = Math.min(rect.width / W, rect.height / L);
+    if (!Number.isFinite(scale) || scale <= 0) return null;
+    const drawW = W * scale;
+    const drawH = L * scale;
+    const offX = (rect.width - drawW) / 2;
+    const offY = (rect.height - drawH) / 2;
+    const px = (clientX - rect.left - offX) / scale;
+    const py = (clientY - rect.top - offY) / scale;
+    if (px < -0.15 || px > W + 0.15 || py < -0.15 || py > L + 0.15) return null;
+    return {
+      x: snapHalf(Math.min(W, Math.max(0, px))),
+      y: snapHalf(Math.min(L, Math.max(0, py))),
+    };
+  };
+
+  const handleOutlinePointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (form.shape !== "custom") return;
+    const pt = clientToOutlinePoint(event.clientX, event.clientY);
+    if (!pt) return;
+    if (customSpaces.length === 0) {
+      setCustomSpaces([
+        {
+          id: newSpaceId(),
+          label: form.openSky ? "Outdoor area" : "Main hall",
+          kind: form.openSky ? "outdoor" : "indoor",
+          points: [pt],
+        },
+      ]);
+      setActiveSpaceIndex(0);
+      return;
+    }
+    const activeIndex = Math.min(activeSpaceIndex, customSpaces.length - 1);
+    const activeSpace = customSpaces[activeIndex];
+    if (!activeSpace || activeSpace.points.length >= 60) return;
+    const last = activeSpace.points[activeSpace.points.length - 1];
+    if (last && Math.hypot(last.x - pt.x, last.y - pt.y) < 0.25) return;
+    setCustomSpaces(
+      customSpaces.map((space, index) =>
+        index === activeIndex ? { ...space, points: [...space.points, pt] } : space
+      )
+    );
+    setOutlineError(null);
+  };
+
+  const handleDotPointerDown = (
+    event: React.PointerEvent<SVGCircleElement>,
+    spaceIndex: number,
+    pointIndex: number
+  ) => {
+    event.stopPropagation();
+    event.preventDefault();
+    setActiveSpaceIndex(spaceIndex);
+    dragRef.current = { spaceIndex, pointIndex };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // ignore capture errors
+    }
+  };
+
+  const handleOutlinePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragRef.current) return;
+    const { spaceIndex, pointIndex } = dragRef.current;
+    const pt = clientToOutlinePoint(event.clientX, event.clientY);
+    if (!pt) return;
+    setCustomSpaces((prev) =>
+      prev.map((space, si) =>
+        si === spaceIndex
+          ? {
+              ...space,
+              points: space.points.map((p, pi) => (pi === pointIndex ? pt : p)),
+            }
+          : space
+      )
+    );
+    setOutlineError(null);
+  };
+
+  const handleOutlinePointerUp = () => {
+    dragRef.current = null;
   };
 
   const validateStep = (targetStep: number): string | null => {
@@ -252,6 +439,10 @@ export default function NewPlanModal({
       if (nw >= width - 3 || nd >= length - 3) {
         return "The L-shape cut-out must leave at least 3m in both directions.";
       }
+    }
+    if (targetStep === 4 && form.shape === "custom") {
+      const problem = validateOutlineSpaces(customSpaces, width, length);
+      if (problem) return problem;
     }
     return null;
   };
@@ -288,6 +479,7 @@ export default function NewPlanModal({
     const width = Number(form.widthM);
     const length = Number(form.lengthM);
     const ceiling = Number(form.ceilingHeightM);
+    const shapeValue = form.shape === "l_shape" ? "l_shape" : form.shape === "custom" ? "custom" : "rect";
     onCreate(
       {
         ...form,
@@ -296,13 +488,26 @@ export default function NewPlanModal({
         widthM: width,
         lengthM: length,
         ceilingHeightM: form.openSky ? 4.6 : ceiling,
-        shape: form.shape === "l_shape" ? "l_shape" : "rect",
-        ...(form.shape === "l_shape" && form.notch
+        shape: shapeValue,
+        ...(shapeValue === "l_shape" && form.notch
           ? {
               notch: {
                 widthM: Number(form.notch.widthM),
                 depthM: Number(form.notch.depthM),
               },
+            }
+          : {}),
+        ...(shapeValue === "custom"
+          ? {
+              spaces: customSpaces.map((space) => ({
+                id: space.id,
+                label: space.label,
+                kind: space.kind,
+                points: space.points.map((p) => ({
+                  x: Math.round(Math.min(width, Math.max(0, p.x)) * 100) / 100,
+                  y: Math.round(Math.min(length, Math.max(0, p.y)) * 100) / 100,
+                })),
+              })),
             }
           : {}),
       },
@@ -362,14 +567,29 @@ export default function NewPlanModal({
 
   const step1ValidType = activeType;
   const notch = form.notch || { widthM: 0, depthM: 0 };
+  const customAreaTotal = customSpaces.reduce(
+    (sum, space) => sum + (space.points.length >= 3 ? polygonArea(space.points) : 0),
+    0
+  );
   const usableArea =
-    Number(form.widthM) > 0 && Number(form.lengthM) > 0
-      ? Math.max(
-          0,
-          Number(form.widthM) * Number(form.lengthM) -
-            (form.shape === "l_shape" ? Math.max(0, Number(notch.widthM) || 0) * Math.max(0, Number(notch.depthM) || 0) : 0)
-        )
-      : 0;
+    form.shape === "custom"
+      ? customAreaTotal
+      : Number(form.widthM) > 0 && Number(form.lengthM) > 0
+        ? Math.max(
+            0,
+            Number(form.widthM) * Number(form.lengthM) -
+              (form.shape === "l_shape" ? Math.max(0, Number(notch.widthM) || 0) * Math.max(0, Number(notch.depthM) || 0) : 0)
+          )
+        : 0;
+  const outlineW = Math.max(3, Number(form.widthM) || 10);
+  const outlineL = Math.max(3, Number(form.lengthM) || 10);
+  const outlineStroke = Math.max(0.035, Math.max(outlineW, outlineL) / 420);
+  const outlineDotRadius = Math.max(0.16, Math.max(outlineW, outlineL) / 85);
+  const outlineFont = Math.max(0.24, Math.max(outlineW, outlineL) / 62);
+  const activeSpace =
+    customSpaces.length > 0
+      ? customSpaces[Math.min(activeSpaceIndex, customSpaces.length - 1)]
+      : null;
   const helpUpdateLines = helpUpdates ? helpUpdateSummary(helpUpdates) : [];
 
   return (
@@ -697,13 +917,13 @@ export default function NewPlanModal({
 
           {step === 4 && (
             <div className="space-y-4">
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-3">
                 <button
                   type="button"
-                  onClick={() => update("shape", "rect")}
-                  aria-pressed={form.shape !== "l_shape"}
+                  onClick={() => selectShape("rect")}
+                  aria-pressed={form.shape !== "l_shape" && form.shape !== "custom"}
                   className={`rounded-2xl border p-3.5 text-left transition ${
-                    form.shape !== "l_shape"
+                    form.shape !== "l_shape" && form.shape !== "custom"
                       ? "border-[#d6b25e] bg-[#251d13]"
                       : "border-[#332b20] bg-[#1a1510] hover:border-[#6b5736]"
                   }`}
@@ -737,6 +957,21 @@ export default function NewPlanModal({
                   <span className="block text-sm font-bold text-[#f7f0e2]">L-shaped room</span>
                   <span className="mt-1 block text-[11px] leading-snug text-[#a99c88]">
                     A rectangular room with the north-east corner cut out.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectShape("custom")}
+                  aria-pressed={form.shape === "custom"}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    form.shape === "custom"
+                      ? "border-[#d6b25e] bg-[#251d13]"
+                      : "border-[#332b20] bg-[#1a1510] hover:border-[#6b5736]"
+                  }`}
+                >
+                  <span className="block text-sm font-bold text-[#f7f0e2]">Custom outline</span>
+                  <span className="mt-1 block text-[11px] leading-snug text-[#a99c88]">
+                    Dot-to-dot straight walls, multiple halls or outdoor boundaries.
                   </span>
                 </button>
               </div>
@@ -788,9 +1023,282 @@ export default function NewPlanModal({
                   </p>
                 </div>
               )}
+              {form.shape === "custom" && (
+                <div className="space-y-3 rounded-2xl border border-[#342b20] bg-[#110e0b] p-3.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#e8dcc8]">Dot-to-dot room outline</p>
+                      <p className="mt-0.5 text-[10.5px] leading-snug text-[#8f8069]">
+                        Click inside the box to place dots — straight lines connect them in order. Drag any dot to
+                        adjust. The first space is the primary hall used for auto-layout.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => addCustomSpace("indoor")}
+                        disabled={busy || customSpaces.length >= 8}
+                        className={MINI_BTN}
+                      >
+                        <Plus className="h-3 w-3" /> Indoor hall
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addCustomSpace("outdoor")}
+                        disabled={busy || customSpaces.length >= 8}
+                        className={MINI_BTN}
+                      >
+                        <Plus className="h-3 w-3" /> Outdoor boundary
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {customSpaces.map((space, index) => {
+                      const active = index === activeSpaceIndex;
+                      return (
+                        <button
+                          key={space.id}
+                          type="button"
+                          onClick={() => setActiveSpaceIndex(index)}
+                          aria-pressed={active}
+                          className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition ${
+                            active
+                              ? space.kind === "outdoor"
+                                ? "border-[#7bc99a] bg-[#183022] text-[#d7f5e3]"
+                                : "border-[#d6b25e] bg-[#2a2012] text-[#f6e7c4]"
+                              : "border-[#332b20] bg-[#15110d] text-[#b2a38c] hover:border-[#6b5736]"
+                          }`}
+                        >
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${space.kind === "outdoor" ? "bg-[#7bc99a]" : "bg-[#d6b25e]"}`} />
+                          <span className="truncate">
+                            {index === 0 ? "Primary · " : ""}
+                            {space.label || `Space ${index + 1}`} ({space.points.length})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-xl border border-[#3a3024] bg-[#0f0c09] p-2">
+                    <svg
+                      ref={svgRef}
+                      viewBox={`0 0 ${outlineW} ${outlineL}`}
+                      className="block h-auto max-h-[320px] w-full cursor-crosshair touch-none select-none rounded-lg bg-[#0f0c09]"
+                      preserveAspectRatio="xMidYMid meet"
+                      onPointerDown={handleOutlinePointerDown}
+                      onPointerMove={handleOutlinePointerMove}
+                      onPointerUp={handleOutlinePointerUp}
+                      onPointerCancel={handleOutlinePointerUp}
+                      role="application"
+                      aria-label="Dot-to-dot room outline editor"
+                    >
+                      <defs>
+                        <pattern id="outline-grid" width="1" height="1" patternUnits="userSpaceOnUse">
+                          <path
+                            d="M 1 0 L 0 0 0 1"
+                            fill="none"
+                            stroke="#2b241b"
+                            strokeWidth={outlineStroke * 0.5}
+                          />
+                        </pattern>
+                      </defs>
+                      <rect x={0} y={0} width={outlineW} height={outlineL} fill="#14110d" />
+                      <rect x={0} y={0} width={outlineW} height={outlineL} fill="url(#outline-grid)" />
+                      <rect
+                        x={0}
+                        y={0}
+                        width={outlineW}
+                        height={outlineL}
+                        fill="none"
+                        stroke="#4a3c29"
+                        strokeWidth={outlineStroke * 1.2}
+                        strokeDasharray={`${outlineStroke * 6} ${outlineStroke * 4}`}
+                      />
+                      {customSpaces.map((space, spaceIndex) => {
+                        const active = spaceIndex === activeSpaceIndex;
+                        const pointsStr = space.points.map((p) => `${p.x},${p.y}`).join(" ");
+                        const stroke =
+                          space.kind === "outdoor"
+                            ? active
+                              ? "#86efac"
+                              : "#4f9c6a"
+                            : active
+                              ? "#f0cf85"
+                              : "#9a8359";
+                        const fill =
+                          space.kind === "outdoor"
+                            ? "rgba(134,239,172,0.12)"
+                            : "rgba(214,178,94,0.14)";
+                        const centroid =
+                          space.points.length >= 3 ? spaceCentroid(space.points) : null;
+                        const outlinePoints =
+                          space.points.length >= 2
+                            ? [...space.points, ...(space.points.length >= 3 ? [space.points[0]] : [])]
+                                .map((p) => `${p.x},${p.y}`)
+                                .join(" ")
+                            : "";
+                        return (
+                          <g key={space.id}>
+                            {space.points.length >= 3 && (
+                              <polygon points={pointsStr} fill={fill} stroke="none" pointerEvents="none" />
+                            )}
+                            {outlinePoints && (
+                              <polyline
+                                points={outlinePoints}
+                                fill="none"
+                                stroke={stroke}
+                                strokeWidth={outlineStroke * (active ? 1.8 : 1.2)}
+                                strokeDasharray={
+                                  space.points.length >= 3
+                                    ? undefined
+                                    : `${outlineStroke * 4} ${outlineStroke * 3}`
+                                }
+                                strokeLinejoin="round"
+                                pointerEvents="none"
+                              />
+                            )}
+                            {centroid && (
+                              <text
+                                x={centroid.x}
+                                y={centroid.y}
+                                textAnchor="middle"
+                                fontSize={outlineFont}
+                                fontWeight={700}
+                                fill={stroke}
+                                pointerEvents="none"
+                                style={{
+                                  paintOrder: "stroke",
+                                  stroke: "#0f0c09",
+                                  strokeWidth: outlineFont * 0.35,
+                                }}
+                              >
+                                {space.label}
+                                {space.kind === "outdoor" ? " (outdoor)" : ""}
+                              </text>
+                            )}
+                            {space.points.map((p, pointIndex) => (
+                              <circle
+                                key={`${space.id}-${pointIndex}`}
+                                cx={p.x}
+                                cy={p.y}
+                                r={outlineDotRadius * (active ? 1 : 0.8)}
+                                fill={active ? "#f4d48c" : stroke}
+                                stroke="#0f0c09"
+                                strokeWidth={outlineStroke * 0.8}
+                                style={{ cursor: "grab" }}
+                                onPointerDown={(event) =>
+                                  handleDotPointerDown(event, spaceIndex, pointIndex)
+                                }
+                              />
+                            ))}
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+
+                  {activeSpace && (
+                    <div className="space-y-2 rounded-xl border border-[#302820] bg-[#15110d] p-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={activeSpace.label}
+                          maxLength={60}
+                          aria-label="Active space label"
+                          onChange={(event) =>
+                            updateActiveSpace((space) => ({ ...space, label: event.target.value }))
+                          }
+                          className="min-w-0 flex-1 rounded-lg border border-[#3a3024] bg-[#0f0c09] px-2.5 py-1.5 text-xs text-[#f4eee2] outline-none focus:border-[#c9a24f]"
+                        />
+                        <div className="flex overflow-hidden rounded-lg border border-[#3a3024]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveSpace((space) => ({ ...space, kind: "indoor" }))
+                            }
+                            aria-pressed={activeSpace.kind === "indoor"}
+                            className={`px-2.5 py-1.5 text-[10.5px] font-bold ${
+                              activeSpace.kind === "indoor"
+                                ? "bg-[#d6b25e] text-[#1a1308]"
+                                : "bg-[#15110d] text-[#b8a98f]"
+                            }`}
+                          >
+                            Indoor
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateActiveSpace((space) => ({ ...space, kind: "outdoor" }))
+                            }
+                            aria-pressed={activeSpace.kind === "outdoor"}
+                            className={`px-2.5 py-1.5 text-[10.5px] font-bold ${
+                              activeSpace.kind === "outdoor"
+                                ? "bg-[#7bc99a] text-[#102015]"
+                                : "bg-[#15110d] text-[#b8a98f]"
+                            }`}
+                          >
+                            Outdoor
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActiveSpace((space) => ({
+                              ...space,
+                              points: space.points.slice(0, -1),
+                            }))
+                          }
+                          disabled={activeSpace.points.length === 0}
+                          className={MINI_BTN}
+                        >
+                          <Undo2 className="h-3 w-3" /> Undo dot
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActiveSpace((space) => ({ ...space, points: [] }))
+                          }
+                          disabled={activeSpace.points.length === 0}
+                          className={MINI_BTN}
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear dots
+                        </button>
+                        {activeSpaceIndex > 0 && (
+                          <button type="button" onClick={moveActiveToPrimary} className={MINI_BTN}>
+                            <MapPin className="h-3 w-3" /> Make primary
+                          </button>
+                        )}
+                        {customSpaces.length > 1 && (
+                          <button type="button" onClick={removeActiveSpace} className={MINI_BTN}>
+                            Remove space
+                          </button>
+                        )}
+                        <span className="ml-auto text-[10px] text-[#8f8069]">
+                          {activeSpace.points.length >= 3
+                            ? `${Math.round(polygonArea(activeSpace.points))} m²`
+                            : `${activeSpace.points.length} dot${activeSpace.points.length === 1 ? "" : "s"}`}
+                          {activeSpaceIndex === 0 ? " · primary (auto-layout)" : " · manual placement"}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  {outlineError && <p className="text-[10.5px] text-[#ffb4bc]">{outlineError}</p>}
+                  <p className="text-[10px] leading-snug text-[#7d705f]">
+                    Dots snap to 0.5m and stay inside the entered room bounds. Straight lines only (no curves).
+                    Auto-layout uses the largest fitting rectangle inside the primary space; extra halls and
+                    outdoor areas are for manual placement. Exits are preliminary assumed positions — verify walls,
+                    openings and boundaries on site.
+                  </p>
+                </div>
+              )}
               <p className="text-[10.5px] leading-snug text-[#8f8069]">
                 Approx. usable area: <b className="text-[#d9ccb7]">{usableArea > 0 ? `${Math.round(usableArea)} m²` : "—"}</b>.
-                More shapes (dot-to-dot polygon, multiple halls, outdoor boundaries) are planned next.
+                {form.shape === "custom"
+                  ? ` ${customSpaces.length} custom space${customSpaces.length === 1 ? "" : "s"}.`
+                  : " Choose Custom outline for dot-to-dot walls, multiple halls and outdoor boundaries."}
               </p>
             </div>
           )}
@@ -812,7 +1320,13 @@ export default function NewPlanModal({
                   </span>
                   <span>
                     <b className="text-[#efe2ca]">Room:</b> {form.widthM}m × {form.lengthM}m
-                    {form.shape === "l_shape" ? ` (L-shape, cut-out ${notch.widthM}m × ${notch.depthM}m)` : ""}
+                    {form.shape === "l_shape"
+                      ? ` (L-shape, cut-out ${notch.widthM}m × ${notch.depthM}m)`
+                      : form.shape === "custom"
+                        ? ` (custom outline · ${customSpaces.length} space${
+                            customSpaces.length === 1 ? "" : "s"
+                          } · ${Math.round(usableArea)} m²)`
+                        : ""}
                   </span>
                   <span>
                     <b className="text-[#efe2ca]">Venue:</b> {form.openSky ? "Open sky / open ground" : `${form.ceilingHeightM}m ceiling`}
