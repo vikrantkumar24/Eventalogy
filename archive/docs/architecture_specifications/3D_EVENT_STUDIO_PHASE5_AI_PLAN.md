@@ -1,7 +1,7 @@
 # 3D Event Studio ? Phase 5: AI Vision, Planner Wizard & Custom Components (confirmed plan)
 
 Date: 29-30 Dec 2026
-Status: **Phases 5A?5B (5-step planner + OpenRouter vision brief + planning helper chat; custom component chat + private Custom library) implemented and live 30 Dec 2026. Phases 5C?5D planned.**
+Status: **Phases 5A?5C (5-step planner + OpenRouter vision brief + planning helper chat; custom component chat + private Custom library; dot-to-dot custom room outlines + multiple halls/outdoor boundaries) implemented and live 31 Dec 2026. Phase 5D planned.**
 Scope: Web-only `/studio/3d` plus supporting backend design APIs. Android app opens web Studio in-app as before; vendor/venue apps unchanged (registration, inquiries, confirmations only). No Android APK/AAB builds.
 
 ## Confirmed product decisions
@@ -40,11 +40,13 @@ Scope: Web-only `/studio/3d` plus supporting backend design APIs. Android app op
 - Verified locally and live on eventalogy.com/studio/3d: 1 reference image + prompt generated "Curved Reception Sofa" (Seating, 2.5?1.8?0.85 m, 5 parts), reply + Custom library + safe placement at v2 r2, Custom category count 1, Properties badge, reuse from library adds second instance, reload persistence, BOM has no custom priced line, 0 console errors, QA component/plan cleaned. 1 live OpenRouter call used.
 - Deployed: backend `ac3d15c` -> Cloud Run `eventology-backend-00006-ldw`; website `93a7bc6` -> Vercel production + MilesWeb `web-live` (pid 5213, remote chunk `app/studio/3d/page-16751544efca3267.js`). Backend build + 28 targeted tests pass (3 new Phase 5B tests); website tsc/build pass.
 
-## Phase 5C ? Dot-to-dot room layouts + multiple halls/outdoor boundaries (planned)
+## Phase 5C ? Dot-to-dot room layouts + multiple halls/outdoor boundaries (DONE ? live 31 Dec 2026)
 
-- Dot-to-dot straight-line outline editor (drag/snap points, close polygon, self-intersection validation).
-- Angled walls, multiple halls/rooms, outdoor boundaries (boundary/fence display instead of walls).
-- Update planner, validation, 2D drawings, 3D venue builder and exports; old rectangle/L-shape plans unchanged.
+- **Data model:** optional `room.shape: "custom"` + `room.spaces[]` (`id`, `label`, `kind: "indoor"|"outdoor"`, straight-line `points`, optional indoor `ceilingHeightM`); `areaM2` is the sum of polygon areas; bounding `widthM`/`lengthM` keep the room box for backward compatibility. Old plans untouched.
+- **Backend geometry (`design_room_geometry.ts`):** validates 1?8 spaces, 3?60 dots per space, coordinates inside room bounds, straight edges min 0.25m, polygon self-intersection, min 1 m? area, no overlapping interiors, max 8 spaces; computes largest axis-aligned rectangle inside the primary space via grid histogram search; auto-layout is generated in that rectangle and shifted into place; indoor spaces inherit the entered ceiling height; exits are assumed on the bounding box with clearance zones shifted safely. Validation adds `OUTSIDE_ROOM_OUTLINE` when a footprint is not fully inside any space (manual moves/adds must stay inside one space). Renderers updated: 2D SVG, 3D isometric SVG + scene JSON spaces, PDF plan polygons, DXF room polylines; PNG inherits SVG; backend GLB remains the simple bounding-box planning model while browser styled GLB includes custom walls/floors.
+- **Frontend:** Step 4 adds **Custom outline** option with an SVG dot-to-dot editor: click to place dots (0.5m snap, straight lines connect, auto-close), drag dots to adjust, add indoor hall / outdoor boundary spaces (up to 8), rename per space, toggle indoor/outdoor, make primary, undo/clear dot, remove space, live area/validation. `roomOutline.ts` mirrors backend checks and polygon containment for drag/drop/placement; `validation.ts` enforces `OUTSIDE_ROOM_OUTLINE`; `drawings.ts` top plan renders custom space polygons (outdoor green dashed) + labels; `venueBuilder.ts` builds polygon floors, indoor walls with trim/chandelier for primary space, and low outdoor boundaries under a sky dome; aisles render inside the layout rectangle.
+- **Deployed:** backend `3e7ae95` -> Cloud Run `eventology-backend-00007-chr`; website `58ad5ac` -> Vercel production + MilesWeb `web-live` (pid 5741).
+- **Verified:** backend build + 64 targeted tests pass (5 new Phase 5C geometry/validation tests); website tsc/build pass; local + live Playwright on https://eventalogy.com/studio/3d: existing plan still loads, 5-step wizard custom outline (cleared dots, drew 4-dot Main hall indoor + 4-dot Outdoor area 2 boundary, 374 m?), create 201, plan shape custom, spaces stored with indoor ceiling 6m, 12 objects all inside spaces, 0 validation errors, SVG/DXF/PNG/PDF/GLB exports 200 with custom labels/magic bytes, Drawings modal shows both space labels, mobile 390px no overflow, 0 console errors, QA plan cleaned; no AI credits used.
 
 ## Phase 5D ? Engineering drawings polish + CC0 library (planned)
 
