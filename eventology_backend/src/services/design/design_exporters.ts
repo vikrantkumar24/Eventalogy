@@ -9,6 +9,7 @@ import PDFDocument from "pdfkit";
 import sharp from "sharp";
 import { DesignPlan } from "./design_types";
 import { buildDesignScene3d, renderDesignSvg2d } from "./design_renderer";
+import { polygonCentroid } from "./design_room_geometry";
 import { getPlanDetails } from "./design_planning_extras";
 
 const LAYER_PDF: Record<string, { fill: string; stroke: string; label: string }> = {
@@ -118,8 +119,41 @@ function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
   // Panel border
   doc.save();
   doc.lineWidth(0.7).strokeColor("#D1D5DB").rect(viewX, viewY, viewW, viewH).stroke();
-  doc.fillColor("#FFFFFF").rect(X(0), Y(0), room.widthM * scale, room.lengthM * scale).fillAndStroke("#FFFFFF", "#111827");
-  doc.lineWidth(0.8).strokeColor("#111827").rect(X(0), Y(0), room.widthM * scale, room.lengthM * scale).stroke();
+  const pdfSpaces =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (pdfSpaces.length > 0) {
+    doc.fillColor("#FFFFFF").rect(X(0), Y(0), room.widthM * scale, room.lengthM * scale).fill();
+    for (const space of pdfSpaces) {
+      if (space.points.length < 3) continue;
+      doc.save();
+      doc
+        .fillOpacity(1)
+        .fillColor(space.kind === "outdoor" ? "#F1F8E9" : "#FFFFFF")
+        .strokeColor(space.kind === "outdoor" ? "#2E7D32" : "#111827")
+        .lineWidth(1.1);
+      doc.moveTo(X(space.points[0].x), Y(space.points[0].y));
+      for (let i = 1; i < space.points.length; i++) doc.lineTo(X(space.points[i].x), Y(space.points[i].y));
+      doc.closePath().fillAndStroke();
+      if (space.kind === "outdoor") {
+        doc.dash(4, { space: 2 }).stroke();
+        doc.undash();
+      }
+      doc.restore();
+      const c = polygonCentroid(space.points);
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(6)
+        .fillColor(space.kind === "outdoor" ? "#2E7D32" : "#374151")
+        .text(pdfSafe(space.label + (space.kind === "outdoor" ? " (outdoor)" : "")), X(c.x) - 40, Y(c.y) - 3, {
+          width: 80,
+          align: "center",
+          lineBreak: false,
+        });
+    }
+  } else {
+    doc.fillColor("#FFFFFF").rect(X(0), Y(0), room.widthM * scale, room.lengthM * scale).fillAndStroke("#FFFFFF", "#111827");
+    doc.lineWidth(0.8).strokeColor("#111827").rect(X(0), Y(0), room.widthM * scale, room.lengthM * scale).stroke();
+  }
 
   // Aisles
   for (const aisle of plan.aisles) {
@@ -862,9 +896,25 @@ export function renderDesignDxf(plan: DesignPlan): string {
   };
 
   // Room boundary
-  rect(0, 0, plan.room.widthM, plan.room.lengthM, "ROOM");
+  const dxfSpaces =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (dxfSpaces.length > 0) {
+    for (const space of dxfSpaces) {
+      for (let i = 0; i < space.points.length; i++) {
+        const a = space.points[i];
+        const b = space.points[(i + 1) % space.points.length];
+        line(a.x, tx(a.y), b.x, tx(b.y), "ROOM");
+      }
+    }
+  } else {
+    rect(0, 0, plan.room.widthM, plan.room.lengthM, "ROOM");
+  }
   text(0, plan.room.lengthM + 0.8, 0.35, `${plan.eventTitle || plan.eventTypeLabel} - PRELIMINARY SPACE PLAN v${plan.version}/r${plan.revision}`);
-  text(0, plan.room.lengthM + 0.35, 0.22, `Room ${plan.room.widthM}m x ${plan.room.lengthM}m - ${plan.room.openSky ? "OPEN GROUND / NO CEILING LIMIT" : `ceiling ${plan.room.ceilingHeightM}m (preliminary)`}`);
+  const dxfRoomText =
+    dxfSpaces.length > 0
+      ? `Custom outline (${dxfSpaces.length} space${dxfSpaces.length === 1 ? "" : "s"}) - bounding box ${plan.room.widthM}m x ${plan.room.lengthM}m`
+      : `Room ${plan.room.widthM}m x ${plan.room.lengthM}m`;
+  text(0, plan.room.lengthM + 0.35, 0.22, `${dxfRoomText} - ${plan.room.openSky ? "OPEN GROUND / NO CEILING LIMIT" : `ceiling ${plan.room.ceilingHeightM}m (preliminary)`}`);
 
   // Aisles
   for (const aisle of plan.aisles) {

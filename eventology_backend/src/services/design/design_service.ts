@@ -14,6 +14,7 @@ import {
   DesignPlanRequest,
   DesignRevisionOperation,
 } from "./design_types";
+import type { DesignRect, DesignRoomSpace } from "./design_types";
 import {
   applyDesignRevision,
   calculateSeatedCapacity,
@@ -22,6 +23,11 @@ import {
   recalculateBom,
   validateDesignPlan,
 } from "./design_planner";
+import {
+  largestInscribedRect,
+  normalizeCustomSpaces,
+  totalSpacesArea,
+} from "./design_room_geometry";
 import { EquipmentItem } from "./equipment_catalog";
 import { EquipmentService } from "./equipment_service";
 import { DesignVenuePhotoService } from "./design_venue_photo_service";
@@ -172,7 +178,28 @@ export class DesignService {
     // Optional non-rectangular room support. The notch is cut from the
     // north-east corner. Layout is generated inside the remaining main
     // rectangle so the solver never places items inside the cut-out.
-    const requestedShape = suppliedRoom.shape === "l_shape" ? "l_shape" : "rect";
+    const requestedShape =
+      suppliedRoom.shape === "l_shape"
+        ? "l_shape"
+        : suppliedRoom.shape === "custom"
+          ? "custom"
+          : "rect";
+    const customSpaces: DesignRoomSpace[] | undefined =
+      requestedShape === "custom"
+        ? normalizeCustomSpaces(suppliedRoom.spaces, Number(widthM), Number(lengthM), ceilingHeightM as number | undefined)
+        : undefined;
+    let customLayoutRect: DesignRect | null = null;
+    if (customSpaces) {
+      const rect = largestInscribedRect(customSpaces[0].points);
+      if (!rect || rect.width < 2.5 || rect.depth < 2.5) {
+        throw new DesignInputError(
+          "The primary space outline is too narrow for auto-layout. Make it larger or more rectangular so at least a 2.5m x 2.5m clear area fits inside the dots.",
+          "ROOM_OUTLINE_TOO_NARROW",
+          400
+        );
+      }
+      customLayoutRect = rect;
+    }
     const rawNotch =
       suppliedRoom.notch && typeof suppliedRoom.notch === "object"
         ? (suppliedRoom.notch as Record<string, unknown>)
@@ -231,7 +258,7 @@ export class DesignService {
     const equipmentLibrary = await EquipmentService.list({ verifiedOnly: true, activeOnly: true });
     request.equipmentLibrary = equipmentLibrary;
 
-    const solverRequest: DesignPlanRequest =
+    let solverRequest: DesignPlanRequest =
       roomNotch !== undefined
         ? {
             ...request,
@@ -241,6 +268,26 @@ export class DesignService {
             },
           }
         : request;
+    if (customSpaces && customLayoutRect) {
+      const primary = customSpaces[0];
+      const solverOpenSky = openSky || primary.kind === "outdoor";
+      const solverCeiling =
+        primary.ceilingHeightM ?? (ceilingHeightM !== undefined ? Number(ceilingHeightM) : undefined);
+      solverRequest = {
+        ...request,
+        room: {
+          lengthM: customLayoutRect.depth,
+          widthM: customLayoutRect.width,
+          ...(solverOpenSky
+            ? { openSky: true }
+            : solverCeiling !== undefined
+              ? { ceilingHeightM: solverCeiling }
+              : {}),
+          exits: suppliedRoomExits,
+          source: request.room.source,
+        },
+      };
+    }
     const plan = generateDesignPlan(solverRequest);
     if (roomNotch !== undefined) {
       const fullWidth = Number(widthM);
@@ -253,6 +300,46 @@ export class DesignService {
       plan.assumptions.push(
         "L-shaped room: the north-east notch is excluded from usable area and the initial layout stays in the main rectangle."
       );
+    }
+    if (customSpaces && customLayoutRect) {
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      const fullWidth = round2(Number(widthM));
+      const fullLength = round2(Number(lengthM));
+      for (const obj of plan.objects) {
+        obj.x = round2(obj.x + customLayoutRect.x);
+        obj.y = round2(obj.y + customLayoutRect.y);
+      }
+      for (const aisle of plan.aisles) {
+        aisle.x = round2(aisle.x + customLayoutRect.x);
+        aisle.y = round2(aisle.y + customLayoutRect.y);
+      }
+      plan.exits = plan.exits.map((ex) => ({
+        ...ex,
+        positionM:
+          ex.wall === "north" || ex.wall === "south"
+            ? round2(fullWidth / 2)
+            : round2(fullLength / 2),
+        clearanceZone: {
+          ...ex.clearanceZone,
+          x: round2(ex.clearanceZone.x + customLayoutRect.x),
+          y: round2(ex.clearanceZone.y + customLayoutRect.y),
+        },
+        source: "assumed" as const,
+      }));
+      plan.room.widthM = fullWidth;
+      plan.room.lengthM = fullLength;
+      const finalOpenSky = openSky || customSpaces.every((s) => s.kind === "outdoor");
+      plan.room.openSky = finalOpenSky;
+      plan.room.ceilingHeightM = finalOpenSky ? null : plan.room.ceilingHeightM;
+      plan.room.shape = "custom";
+      plan.room.spaces = customSpaces;
+      plan.room.areaM2 = totalSpacesArea(customSpaces);
+      plan.room.source = request.room.source;
+      plan.assumptions.push(
+        "Custom outline: initial layout is auto-generated inside the largest rectangle that fits the primary space; other halls and outdoor areas are for manual placement.",
+        "Custom room spaces are user-drawn planning geometry, not a measured survey. Verify walls, angles, openings, exits and outdoor boundaries on site."
+      );
+      plan.validation = validateDesignPlan(plan);
     }
     if (photoCount > 0) {
       plan.room.photoCount = photoCount;

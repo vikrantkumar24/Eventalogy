@@ -30,6 +30,7 @@ import {
   DesignValidation,
 } from "./design_types";
 import type { EquipmentItem } from "./equipment_catalog";
+import { rectInsidePolygon } from "./design_room_geometry";
 
 export const DESIGN_PLAN_SCHEMA_VERSION = "EVENT-DESIGN-2026-V1" as const;
 export const DESIGN_PLAN_GENERATED_BY = "deterministic-space-planner-v1";
@@ -392,8 +393,21 @@ export function validateDesignPlan(
         objectIds: [obj.id],
       });
     }
+    const customSpaces = planLike.room.shape === "custom" ? planLike.room.spaces : undefined;
+    const isCustom = Boolean(customSpaces && customSpaces.length > 0);
+    if (!out && isCustom) {
+      const insideAny = customSpaces!.some((space) => rectInsidePolygon(r, space.points));
+      if (!insideAny) {
+        issues.push({
+          code: "OUTSIDE_ROOM_OUTLINE",
+          severity: "error",
+          message: `"${obj.label}" extends outside the room/hall outline. Move it fully inside a space.`,
+          objectIds: [obj.id],
+        });
+      }
+    }
     const notch = planLike.room.shape === "l_shape" ? planLike.room.notch : undefined;
-    if (notch && notch.widthM > 0 && notch.depthM > 0) {
+    if (!isCustom && notch && notch.widthM > 0 && notch.depthM > 0) {
       const notchRect: DesignRect = {
         x: room.width - notch.widthM,
         y: 0,
@@ -539,6 +553,14 @@ function buildExits(raw: DesignPlanRequest, widthM: number, lengthM: number): {
     return makeExit(normalized, idx, widthM, lengthM, ex.wall ? "venue" : "assumed");
   });
   return { exits, assumptions: assumptionsLocal };
+}
+
+/** Preliminary assumed exits on the bounding box (used for custom outlines). */
+export function buildAssumedExits(
+  widthM: number,
+  lengthM: number
+): { exits: DesignExit[]; assumptions: string[] } {
+  return buildExits({ room: { lengthM, widthM }, venueExits: [] } as any, widthM, lengthM);
 }
 
 function makeAisle(

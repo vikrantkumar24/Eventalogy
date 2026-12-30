@@ -5,8 +5,9 @@
  * 2D SVG and 3D isometric SVG are exact visualisations of the plan geometry.
  */
 
-import { DesignBomLine, DesignObject, DesignPlan } from "./design_types";
+import { DesignBomLine, DesignObject, DesignPlan, DesignRoomSpace } from "./design_types";
 import { calculateSeatedCapacity } from "./design_planner";
+import { polygonCentroid } from "./design_room_geometry";
 
 const LAYER_COLORS: Record<string, { fill: string; stroke: string; label: string }> = {
   stage: { fill: "#c9b8ec", stroke: "#5e35b1", label: "Stage" },
@@ -115,24 +116,64 @@ export function renderDesignSvg2d(plan: DesignPlan): string {
     ? "Ceiling: open ground / open sky (no ceiling limit)"
     : `Ceiling ${n(plan.room.ceilingHeightM ?? 0)}m (preliminary)`;
   parts.push(`<text x="${padL}" y="34" class="h1">${esc(plan.eventTitle || `${plan.eventTypeLabel} — Preliminary Space Plan`)}</text>`);
+  const customSpaces: DesignRoomSpace[] =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  const roomDesc =
+    customSpaces.length > 0
+      ? `Custom outline (${customSpaces.length} space${customSpaces.length === 1 ? "" : "s"}, ${n(plan.room.areaM2)} m²) - bounding box ${n(widthM)}m × ${n(lengthM)}m`
+      : `Room ${n(widthM)}m × ${n(lengthM)}m (${n(plan.room.areaM2)} m²)`;
   parts.push(
-    `<text x="${padL}" y="55" class="small">${esc(plan.eventTypeLabel)} · ${esc(plan.layoutMode)} layout · ${plan.guestCount} guests · Seated capacity ${plan.seatedCapacity} · Room ${n(widthM)}m × ${n(lengthM)}m (${n(plan.room.areaM2)} m²) · ${esc(ceilingSummary)}</text>`
+    `<text x="${padL}" y="55" class="small">${esc(plan.eventTypeLabel)} · ${esc(plan.layoutMode)} layout · ${plan.guestCount} guests · Seated capacity ${plan.seatedCapacity} · ${esc(roomDesc)} · ${esc(ceilingSummary)}</text>`
   );
   parts.push(
     `<text x="${padL}" y="72" class="small">Version ${plan.version} · Revision ${plan.revision} · ${esc(plan.generatedBy)} · ${esc(plan.venueName ?? "Custom / unassigned space")}</text>`
   );
 
   // Floor + grid
-  parts.push(`<rect x="${X(0)}" y="${Y(0)}" width="${drawW}" height="${drawH}" fill="#ffffff" stroke="#263238" stroke-width="3"/>`);
   const gridStep = scale >= 24 ? 1 : 2;
-  parts.push(`<g stroke="#eceff1" stroke-width="1">`);
-  for (let gx = gridStep; gx < widthM; gx += gridStep) {
-    parts.push(`<line x1="${n(X(gx))}" y1="${n(Y(0))}" x2="${n(X(gx))}" y2="${n(Y(lengthM))}"/>`);
+  if (customSpaces.length > 0) {
+    parts.push(`<defs><clipPath id="roomClip">`);
+    for (const space of customSpaces) {
+      const pts = space.points.map((p) => `${n(X(p.x))},${n(Y(p.y))}`).join(" ");
+      parts.push(`<polygon points="${pts}"/>`);
+    }
+    parts.push(`</clipPath></defs>`);
+    parts.push(`<rect x="${X(0)}" y="${Y(0)}" width="${drawW}" height="${drawH}" fill="#ffffff"/>`);
+    for (const space of customSpaces) {
+      const pts = space.points.map((p) => `${n(X(p.x))},${n(Y(p.y))}`).join(" ");
+      parts.push(
+        `<polygon points="${pts}" fill="${space.kind === "outdoor" ? "#f1f8e9" : "#ffffff"}" stroke="none"/>`
+      );
+    }
+    parts.push(`<g stroke="#eceff1" stroke-width="1" clip-path="url(#roomClip)">`);
+    for (let gx = gridStep; gx < widthM; gx += gridStep) {
+      parts.push(`<line x1="${n(X(gx))}" y1="${n(Y(0))}" x2="${n(X(gx))}" y2="${n(Y(lengthM))}"/>`);
+    }
+    for (let gy = gridStep; gy < lengthM; gy += gridStep) {
+      parts.push(`<line x1="${n(X(0))}" y1="${n(Y(gy))}" x2="${n(X(widthM))}" y2="${n(Y(gy))}"/>`);
+    }
+    parts.push(`</g>`);
+    for (const space of customSpaces) {
+      const pts = space.points.map((p) => `${n(X(p.x))},${n(Y(p.y))}`).join(" ");
+      parts.push(
+        `<polygon points="${pts}" fill="none" stroke="${space.kind === "outdoor" ? "#2e7d32" : "#263238"}" stroke-width="3"${space.kind === "outdoor" ? ' stroke-dasharray="9 5"' : ""}/>`
+      );
+      const c = polygonCentroid(space.points);
+      parts.push(
+        `<text x="${n(X(c.x))}" y="${n(Y(c.y))}" class="tiny" fill="${space.kind === "outdoor" ? "#2e7d32" : "#455a64"}" style="paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round">${esc(space.label)}${space.kind === "outdoor" ? " (outdoor)" : ""}</text>`
+      );
+    }
+  } else {
+    parts.push(`<rect x="${X(0)}" y="${Y(0)}" width="${drawW}" height="${drawH}" fill="#ffffff" stroke="#263238" stroke-width="3"/>`);
+    parts.push(`<g stroke="#eceff1" stroke-width="1">`);
+    for (let gx = gridStep; gx < widthM; gx += gridStep) {
+      parts.push(`<line x1="${n(X(gx))}" y1="${n(Y(0))}" x2="${n(X(gx))}" y2="${n(Y(lengthM))}"/>`);
+    }
+    for (let gy = gridStep; gy < lengthM; gy += gridStep) {
+      parts.push(`<line x1="${n(X(0))}" y1="${n(Y(gy))}" x2="${n(X(widthM))}" y2="${n(Y(gy))}"/>`);
+    }
+    parts.push(`</g>`);
   }
-  for (let gy = gridStep; gy < lengthM; gy += gridStep) {
-    parts.push(`<line x1="${n(X(0))}" y1="${n(Y(gy))}" x2="${n(X(widthM))}" y2="${n(Y(gy))}"/>`);
-  }
-  parts.push(`</g>`);
 
   // Dimension lines
   parts.push(
@@ -361,6 +402,7 @@ export interface DesignScene3d {
     ceilingHeightM: number | null;
     openSky: boolean;
     areaM2: number;
+    spaces?: DesignRoomSpace[];
   };
   cameraPresets: Array<{ id: string; label: string; position: [number, number, number]; target: [number, number, number] }>;
   boxes: DesignScene3dBox[];
@@ -391,7 +433,16 @@ export function buildDesignScene3d(plan: DesignPlan): DesignScene3d {
     designRevision: plan.revision,
     units: "m",
     origin: "top_left",
-    room: { lengthM, widthM, ceilingHeightM, openSky, areaM2 },
+    room: {
+      lengthM,
+      widthM,
+      ceilingHeightM,
+      openSky,
+      areaM2,
+      ...(plan.room.shape === "custom" && Array.isArray(plan.room.spaces) && plan.room.spaces.length > 0
+        ? { spaces: plan.room.spaces }
+        : {}),
+    },
     cameraPresets: [
       { id: "overview", label: "Overview", position: [widthM * 0.9, -(lengthM * 0.7), Math.max(6, referenceHeight * 2.1)], target: [widthM / 2, lengthM / 2, 0.8] },
       { id: "front", label: "Stage Front", position: [widthM / 2, lengthM * 1.45, Math.max(4, referenceHeight * 1.4)], target: [widthM / 2, 1.2, 0.6] },
@@ -435,24 +486,47 @@ export function renderDesignSvg3d(plan: DesignPlan): string {
   parts.push(`<text x="48" y="58" class="small">${esc(plan.eventTypeLabel)} · ${esc(plan.layoutMode)} · Room ${n(widthM)}m × ${n(lengthM)}m · ${esc(headerHeight)} · Version ${plan.version} / Revision ${plan.revision} · ${plan.objects.length} objects</text>`);
   parts.push(`<text x="48" y="75" class="small">Isometric preview generated from the saved 2D floorplan geometry. Elevations marked preliminary — not fabrication or rigging drawings.</text>`);
 
-  // Floor slab (thin extrusion)
-  const floorH = 0.08;
-  const floorColor = "#e8edf2", floorSide = "#cfd8dc";
-  parts.push(`<polygon points="${pts([[0, lengthM, 0], [widthM, lengthM, 0], [widthM, lengthM, floorH], [0, lengthM, floorH]])}" fill="${floorSide}"/>`);
-  parts.push(`<polygon points="${pts([[widthM, 0, 0], [widthM, lengthM, 0], [widthM, lengthM, floorH], [widthM, 0, floorH]])}" fill="${floorSide}"/>`);
-  parts.push(`<polygon points="${pts([[0, 0, 0], [widthM, 0, 0], [widthM, lengthM, 0], [0, lengthM, 0]])}" fill="${floorColor}" stroke="#90a4ae" stroke-width="1.5"/>`);
-  // 5m floor lines
-  const step = Math.max(1, Math.round(Math.max(widthM, lengthM) / 12));
-  for (let gx = step; gx < widthM; gx += step) {
-    parts.push(`<line x1="${P(gx, 0, 0).split(",")[0]}" y1="${P(gx, 0, 0).split(",")[1]}" x2="${P(gx, lengthM, 0).split(",")[0]}" y2="${P(gx, lengthM, 0).split(",")[1]}" stroke="#cfd8dc" stroke-width="1"/>`);
-  }
-  for (let gy = step; gy < lengthM; gy += step) {
-    parts.push(`<line x1="${P(0, gy, 0).split(",")[0]}" y1="${P(0, gy, 0).split(",")[1]}" x2="${P(widthM, gy, 0).split(",")[0]}" y2="${P(widthM, gy, 0).split(",")[1]}" stroke="#cfd8dc" stroke-width="1"/>`);
-  }
-  // Back wall outlines only for indoor rooms (open ground has no ceiling/wall height cap)
-  if (!openSky && ceilingHeightM !== null) {
-    parts.push(`<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [widthM, 0, ceilingHeightM], [widthM, 0, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1.4" stroke-dasharray="5 4"/>`);
-    parts.push(`<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [0, lengthM, ceilingHeightM], [0, lengthM, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1.4" stroke-dasharray="5 4"/>`);
+  // Floor slab (thin extrusion) — polygon spaces for custom outlines.
+  const customSpaces: DesignRoomSpace[] =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (customSpaces.length > 0) {
+    for (const space of customSpaces) {
+      const floorPts = space.points.map((p) => P(p.x, p.y, 0)).join(" ");
+      parts.push(
+        `<polygon points="${floorPts}" fill="${space.kind === "outdoor" ? "#e8f5e9" : "#e8edf2"}" stroke="${space.kind === "outdoor" ? "#2e7d32" : "#90a4ae"}" stroke-width="1.5"${space.kind === "outdoor" ? ' stroke-dasharray="6 3"' : ""}/>`
+      );
+      const wallH = space.kind === "outdoor" ? 0.55 : (space.ceilingHeightM ?? ceilingHeightM ?? 4.5);
+      const topPts = space.points.map((p) => P(p.x, p.y, wallH)).join(" ");
+      parts.push(
+        `<polygon points="${topPts}" fill="none" stroke="#b0bec5" stroke-width="1.1" stroke-dasharray="5 4"/>`
+      );
+      for (const p of space.points) {
+        const a = P(p.x, p.y, 0).split(",");
+        const b = P(p.x, p.y, wallH).split(",");
+        parts.push(
+          `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#b0bec5" stroke-width="1" stroke-dasharray="4 4"/>`
+        );
+      }
+    }
+  } else {
+    const floorH = 0.08;
+    const floorColor = "#e8edf2", floorSide = "#cfd8dc";
+    parts.push(`<polygon points="${pts([[0, lengthM, 0], [widthM, lengthM, 0], [widthM, lengthM, floorH], [0, lengthM, floorH]])}" fill="${floorSide}"/>`);
+    parts.push(`<polygon points="${pts([[widthM, 0, 0], [widthM, lengthM, 0], [widthM, lengthM, floorH], [widthM, 0, floorH]])}" fill="${floorSide}"/>`);
+    parts.push(`<polygon points="${pts([[0, 0, 0], [widthM, 0, 0], [widthM, lengthM, 0], [0, lengthM, 0]])}" fill="${floorColor}" stroke="#90a4ae" stroke-width="1.5"/>`);
+    // 5m floor lines
+    const step = Math.max(1, Math.round(Math.max(widthM, lengthM) / 12));
+    for (let gx = step; gx < widthM; gx += step) {
+      parts.push(`<line x1="${P(gx, 0, 0).split(",")[0]}" y1="${P(gx, 0, 0).split(",")[1]}" x2="${P(gx, lengthM, 0).split(",")[0]}" y2="${P(gx, lengthM, 0).split(",")[1]}" stroke="#cfd8dc" stroke-width="1"/>`);
+    }
+    for (let gy = step; gy < lengthM; gy += step) {
+      parts.push(`<line x1="${P(0, gy, 0).split(",")[0]}" y1="${P(0, gy, 0).split(",")[1]}" x2="${P(widthM, gy, 0).split(",")[0]}" y2="${P(widthM, gy, 0).split(",")[1]}" stroke="#cfd8dc" stroke-width="1"/>`);
+    }
+    // Back wall outlines only for indoor rooms (open ground has no ceiling/wall height cap)
+    if (!openSky && ceilingHeightM !== null) {
+      parts.push(`<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [widthM, 0, ceilingHeightM], [widthM, 0, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1.4" stroke-dasharray="5 4"/>`);
+      parts.push(`<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [0, lengthM, ceilingHeightM], [0, lengthM, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1.4" stroke-dasharray="5 4"/>`);
+    }
   }
 
   // Boxes sorted back-to-front

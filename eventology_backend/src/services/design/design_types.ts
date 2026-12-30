@@ -34,16 +34,37 @@ export interface DesignRoomNotch {
   depthM: number;
 }
 
+export interface DesignRoomPoint {
+  x: number;
+  y: number;
+}
+
+export interface DesignRoomSpace {
+  id: string;
+  label: string;
+  kind: "indoor" | "outdoor";
+  points: DesignRoomPoint[];
+  ceilingHeightM?: number | null;
+}
+
 export interface DesignRoomInput {
   lengthM: number;
   widthM: number;
   ceilingHeightM?: number;
   /** True for open ground / open-sky venues: no ceiling limit applies. */
   openSky?: boolean;
-  /** "l_shape" cuts a rectangular notch out of the north-east corner. */
-  shape?: "rect" | "l_shape";
+  /** "l_shape" cuts a rectangular notch out of the north-east corner; "custom" uses spaces[]. */
+  shape?: "rect" | "l_shape" | "custom";
   /** Optional dimension-based notch for L-shaped rooms (no photo guessing). */
   notch?: DesignRoomNotch;
+  /** Dot-to-dot straight-line spaces for custom rooms (first space is the primary auto-layout space). */
+  spaces?: Array<{
+    id?: string;
+    label?: string;
+    kind?: "indoor" | "outdoor";
+    points?: Array<{ x: number; y: number }>;
+    ceilingHeightM?: number;
+  }>;
   exits?: DesignExitInput[];
   source?: string;
   /** 2-4 photo references for the draft estimate step (not measurements). */
@@ -193,8 +214,9 @@ export interface DesignPlan {
     openSky: boolean;
     areaM2: number;
     source: string;
-    shape?: "rect" | "l_shape";
+    shape?: "rect" | "l_shape" | "custom";
     notch?: DesignRoomNotch;
+    spaces?: DesignRoomSpace[];
     photoCount?: number;
     venuePhotos?: VenuePhotoRef[];
   };
