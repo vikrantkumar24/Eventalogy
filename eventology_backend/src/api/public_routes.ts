@@ -404,7 +404,7 @@ publicRouter.post("/demo-chat", async (req: express.Request, res: express.Respon
 
     const systemPrompt = `You are the Eventalogy Event Concierge on the Eventalogy website.
 We have ${meta.counts.venues.toLocaleString("en-IN")} verified venues and ${meta.counts.vendors.toLocaleString("en-IN")} verified production vendors across ${meta.counts.locations} Indian cities.
-Respond concisely in 2-3 sentences with a helpful, human, luxury-hospitality tone, summarizing the recommended venue tier, core production needs, and 25/50/25 milestone escrow protection. Then ask 1 clarifying follow-up question (like target date or city/vibe).`;
+Respond concisely in 2-3 sentences with a helpful, human, luxury-hospitality tone, summarizing the recommended venue tier, core production needs, and flexible payment options (80-20, 30-50-20, 50-50, or 100% at once). Then ask 1 clarifying follow-up question (like target date or city/vibe).`;
 
     const aiMsg = await llm.invoke([
       new SystemMessage(systemPrompt),
@@ -496,7 +496,8 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
         productionAvAndDecor: Math.round(budgetInr * 0.35),
         powerLogisticsAndContingency: Math.round(budgetInr * 0.2),
       },
-      escrowSchedule: "25% Booking Lock / 50% Load-In & Soundcheck / 25% Clean Strike",
+      paymentModels: ["80-20", "30-50-20", "50-50", "100% at once"],
+      escrowSchedule: "Flexible checkout schedules: 80-20, 30-50-20, 50-50, or 100% at once",
       shortlistedVenues: matchingVenues,
       totalInventory: meta.counts,
       continueInEventalogyUrl: `https://eventology-website.vercel.app/app?brief=${briefParam}`,

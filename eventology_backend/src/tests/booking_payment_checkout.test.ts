@@ -59,9 +59,17 @@ function createMockDocRef(colName: string, docId: string) {
       if (!(store as any)[colName]?.[docId]) {
         throw new Error(`Doc ${docId} does not exist in ${colName}`);
       }
+      const prev = (store as any)[colName][docId];
+      const resolvedUpdates: Record<string, any> = { ...updates };
+      for (const [k, v] of Object.entries(resolvedUpdates)) {
+        if (v && typeof v === "object" && Array.isArray((v as any).elements)) {
+          const existing = Array.isArray(prev[k]) ? prev[k] : [];
+          resolvedUpdates[k] = Array.from(new Set([...existing, ...(v as any).elements]));
+        }
+      }
       (store as any)[colName][docId] = {
-        ...(store as any)[colName][docId],
-        ...updates,
+        ...prev,
+        ...resolvedUpdates,
       };
     }),
   };
@@ -471,6 +479,80 @@ describe("Customer Booking Payment Checkout & Verification Suite (STEP-DEV-CUSTO
       const paymentDoc = Object.values(store.payments).find((p: any) => p.razorpayOrderId === orderId);
       expect(paymentDoc.status).toBe("failed");
       expect(paymentDoc.failureReason).toBe("card_declined");
+    });
+  });
+
+  describe("Four Official Payment Models (80-20, 30-50-20, 50-50, 100% at once)", () => {
+    it("calculates server-side tranche amounts for 80_20, 30_50_20, 50_50, and full_100", async () => {
+      currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+
+      const cases: Array<{ model: string; tranche: string; expectedPaise: number }> = [
+        { model: "80_20", tranche: "booking_80", expectedPaise: 10000000 },      // 80% of ₹1,25,000
+        { model: "30_50_20", tranche: "booking_30", expectedPaise: 3750000 },  // 30% of ₹1,25,000
+        { model: "50_50", tranche: "booking_50", expectedPaise: 6250000 },     // 50% of ₹1,25,000
+        { model: "full_100", tranche: "full", expectedPaise: 12500000 },       // 100% of ₹1,25,000
+      ];
+
+      for (const c of cases) {
+        store.payments = {};
+        const res = await axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", paymentModel: c.model, milestoneTranche: c.tranche },
+          { headers: { Authorization: "Bearer valid_token" } }
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.amount).toBe(c.expectedPaise);
+      }
+    });
+
+    it("rejects invalid tranche for selected paymentModel (HTTP 400)", async () => {
+      currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+      try {
+        await axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", paymentModel: "80_20", milestoneTranche: "deposit_25" },
+          { headers: { Authorization: "Bearer valid_token" } }
+        );
+        fail("Should have failed with HTTP 400");
+      } catch (err: any) {
+        expect(err.response.status).toBe(400);
+        expect(err.response.data.error).toContain("Invalid milestoneTranche");
+      }
+    });
+
+    it("marks 80_20 booking partial after booking_80 and paid after final_20", async () => {
+      currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+      const secret = process.env.RAZORPAY_KEY_SECRET || "TEST_KEY_SECRET";
+
+      // 1. Pay 80% booking tranche
+      const o1 = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        { bookingId: "bk_alice_photo", paymentModel: "80_20", milestoneTranche: "booking_80" },
+        { headers: { Authorization: "Bearer valid_token" } }
+      );
+      expect(o1.data.amount).toBe(10000000);
+      const s1 = crypto.createHmac("sha256", secret).update(`${o1.data.orderId}|pay_80`).digest("hex");
+      await axios.post(
+        `${baseURL}/api/payments/verify`,
+        { razorpay_order_id: o1.data.orderId, razorpay_payment_id: "pay_80", razorpay_signature: s1 },
+        { headers: { Authorization: "Bearer valid_token" } }
+      );
+      expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("partial");
+
+      // 2. Pay 20% final tranche
+      const o2 = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        { bookingId: "bk_alice_photo", paymentModel: "80_20", milestoneTranche: "final_20" },
+        { headers: { Authorization: "Bearer valid_token" } }
+      );
+      expect(o2.data.amount).toBe(2500000);
+      const s2 = crypto.createHmac("sha256", secret).update(`${o2.data.orderId}|pay_20`).digest("hex");
+      await axios.post(
+        `${baseURL}/api/payments/verify`,
+        { razorpay_order_id: o2.data.orderId, razorpay_payment_id: "pay_20", razorpay_signature: s2 },
+        { headers: { Authorization: "Bearer valid_token" } }
+      );
+      expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("paid");
     });
   });
 
