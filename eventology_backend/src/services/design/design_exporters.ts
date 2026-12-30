@@ -8,7 +8,7 @@
 import PDFDocument from "pdfkit";
 import sharp from "sharp";
 import { DesignPlan } from "./design_types";
-import { buildDesignScene3d, renderDesignSvg2d } from "./design_renderer";
+import { buildDesignScene3d, renderDesignSvg2d, renderDesignSvg3d } from "./design_renderer";
 import { polygonCentroid } from "./design_room_geometry";
 import { getPlanDetails } from "./design_planning_extras";
 
@@ -49,17 +49,26 @@ export async function renderDesignPng(plan: DesignPlan): Promise<Buffer> {
     .toBuffer();
 }
 
-/** Vector PDF with a floorplan page and an item/check schedule page. */
-export function renderDesignPdf(plan: DesignPlan): Promise<Buffer> {
+/** Vector PDF: floorplan sheet, views sheet (elevations + isometric), schedules. */
+export async function renderDesignPdf(plan: DesignPlan): Promise<Buffer> {
+  let isoPng: Buffer;
+  try {
+    isoPng = await sharp(Buffer.from(renderDesignSvg3d(plan)), { density: 110 })
+      .resize({ width: 1400 })
+      .png()
+      .toBuffer();
+  } catch {
+    isoPng = await renderDesignPng(plan);
+  }
   return new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",
       layout: "landscape",
-      margin: 30,
+      margins: { top: 30, left: 30, right: 30, bottom: 0 },
       info: {
         Title: pdfSafe(plan.eventTitle || `${plan.eventTypeLabel} Preliminary Space Plan`),
         Author: "Eventalogy",
-        Subject: "Preliminary 2D space plan (not certified)",
+        Subject: "Preliminary 2D space plan, elevations and isometric views (not certified)",
       },
     });
     const chunks: Buffer[] = [];
@@ -69,6 +78,8 @@ export function renderDesignPdf(plan: DesignPlan): Promise<Buffer> {
 
     try {
       drawPdfPlanPage(doc, plan);
+      doc.addPage();
+      drawPdfViewsPage(doc, plan, isoPng);
       doc.addPage();
       drawPdfSchedulePage(doc, plan);
       doc.addPage();
@@ -80,6 +91,281 @@ export function renderDesignPdf(plan: DesignPlan): Promise<Buffer> {
       reject(err);
     }
   });
+}
+
+function pdfDate(plan: DesignPlan): string {
+  const raw = (plan as any).updatedAt || (plan as any).createdAt || "";
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return "Undated";
+  return date.toISOString().slice(0, 10);
+}
+
+/** Compact gridded title block drawn at the bottom-right of a PDF sheet. */
+function drawPdfTitleBlock(
+  doc: any,
+  plan: DesignPlan,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  drawingNo: string,
+  drawingTitle: string
+): void {
+  const room = plan.room;
+  const ceiling = room.openSky ? "Open ground / no ceiling limit" : `Ceiling ${room.ceilingHeightM}m`;
+  const customSpaces =
+    room.shape === "custom" && Array.isArray(room.spaces) && room.spaces.length > 0 ? room.spaces : [];
+  const roomLine =
+    customSpaces.length > 0
+      ? `Custom outline (${customSpaces.length} spaces) - ${room.areaM2} m2, bounding ${room.widthM}m x ${room.lengthM}m`
+      : `Room ${room.widthM}m x ${room.lengthM}m (${room.areaM2} m2)`;
+  doc.save();
+  doc.lineWidth(0.8).strokeColor("#111827").rect(x, y, w, h).stroke();
+  const headerH = 14;
+  doc.fillColor("#111827").rect(x, y, w, headerH).fill();
+  doc
+    .fillColor("#FFFFFF")
+    .font("Helvetica-Bold")
+    .fontSize(6.4)
+    .text("EVENTALOGY  |  PRELIMINARY ENGINEERING DRAWING", x + 5, y + 4.5, { width: w - 10, lineBreak: false });
+  const rows: Array<[string, string, string?]> = [
+    ["PROJECT", plan.eventTitle || `${plan.eventTypeLabel} - Event plan`],
+    ["DRAWING", `${drawingNo} - ${drawingTitle}`],
+    ["ROOM", roomLine],
+    [
+      "INFO / REV",
+      `${plan.guestCount} guests | ${plan.seatedCapacity} seats | ${ceiling} | v${plan.version} / r${plan.revision} | ${pdfDate(plan)}`,
+    ],
+    ["STATUS", "PRELIMINARY - verify dimensions, exits, clearances and structure on site before use."],
+  ];
+  const rowH = (h - headerH) / rows.length;
+  rows.forEach(([label, value], index) => {
+    const ry = y + headerH + index * rowH;
+    if (index > 0) {
+      doc.lineWidth(0.4).strokeColor("#9CA3AF").moveTo(x, ry).lineTo(x + w, ry).stroke();
+    }
+    doc
+      .fillColor("#607D8B")
+      .font("Helvetica-Bold")
+      .fontSize(4.8)
+      .text(label, x + 5, ry + 2, { width: w - 10, lineBreak: false });
+    doc
+      .fillColor(index === 4 ? "#B91C1C" : "#111827")
+      .font(index === 4 ? "Helvetica-Bold" : "Helvetica")
+      .fontSize(5.7)
+      .text(pdfSafe(value), x + 5, ry + 8, { width: w - 10, height: rowH - 8, ellipsis: true });
+  });
+  doc.restore();
+}
+
+/** Front or side elevation drawn vector-style from the saved plan geometry. */
+function drawPdfElevation(
+  doc: any,
+  plan: DesignPlan,
+  mode: "front" | "side",
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  const isFront = mode === "front";
+  const axisLength = isFront ? plan.room.widthM : plan.room.lengthM;
+  const maxObjHeight = Math.max(1.5, ...plan.objects.map((o) => o.heightM ?? 1));
+  const ceilingH = plan.room.openSky ? Math.max(4.2, maxObjHeight + 0.7) : Math.max(3.2, plan.room.ceilingHeightM ?? 4.5);
+  const worldH = Math.max(ceilingH, maxObjHeight);
+  doc.save();
+  doc.lineWidth(0.6).strokeColor("#CBD5E1").rect(x, y, w, h).stroke();
+  doc
+    .fillColor("#111827")
+    .font("Helvetica-Bold")
+    .fontSize(7.4)
+    .text(isFront ? "FRONT ELEVATION (looking north)" : "SIDE ELEVATION (looking east)", x + 6, y + 5, {
+      width: w - 12,
+      lineBreak: false,
+    });
+  const left = 24;
+  const right = 14;
+  const top = 24;
+  const bottom = 22;
+  const availW = w - left - right;
+  const availH = h - top - bottom;
+  const scale = Math.min(availW / Math.max(axisLength, 1), availH / Math.max(worldH, 1));
+  const ox = x + left + (availW - axisLength * scale) / 2;
+  const floorY = y + top + availH;
+  const px = (v: number) => ox + v * scale;
+  const py = (height: number) => floorY - height * scale;
+  // Height guide lines
+  doc.lineWidth(0.4).strokeColor("#E2E8F0");
+  const step = worldH > 9 ? 2 : 1;
+  for (let m = step; m <= Math.ceil(worldH); m += step) {
+    doc.moveTo(px(0), py(m)).lineTo(px(axisLength), py(m)).stroke();
+    doc
+      .fillColor("#6B7280")
+      .font("Helvetica")
+      .fontSize(5)
+      .text(`${m}m`, x + 6, py(m) - 2.5, { width: 16, align: "right", lineBreak: false });
+  }
+  // Floor line
+  doc.lineWidth(1.2).strokeColor("#111827").moveTo(px(0) - 6, floorY).lineTo(px(axisLength) + 6, floorY).stroke();
+  if (!plan.room.openSky) {
+    doc.save();
+    doc.lineWidth(0.7).strokeColor("#7E6D55").dash(4, { space: 2 });
+    doc.moveTo(px(0) - 4, py(ceilingH)).lineTo(px(axisLength) + 4, py(ceilingH)).stroke();
+    doc.undash().restore();
+    doc
+      .fillColor("#7E6D55")
+      .font("Helvetica")
+      .fontSize(5.2)
+      .text(`Ceiling ${ceilingH}m`, px(axisLength) - 50, py(ceilingH) - 7, { width: 50, align: "right", lineBreak: false });
+  } else {
+    doc
+      .fillColor("#6B7280")
+      .font("Helvetica")
+      .fontSize(5.2)
+      .text("Open sky - no ceiling limit", px(axisLength) - 80, py(worldH) - 7, { width: 80, align: "right", lineBreak: false });
+  }
+  // Objects sorted back-to-front (same rule as SVG elevation)
+  const objects = [...plan.objects]
+    .filter((o) => o.type !== "standing_area" && o.type !== "dance_floor")
+    .sort((a, b) => {
+      const fa = a.x - a.width / 2;
+      const fb = b.x - b.width / 2;
+      const fay = a.y - a.depth / 2;
+      const fby = b.y - b.depth / 2;
+      return isFront ? fay - fby : fb - fa;
+    });
+  for (const obj of objects) {
+    const c = LAYER_PDF[obj.layer] ?? LAYER_PDF.equipment;
+    const hM = Math.max(0.08, obj.heightM ?? (obj.layer === "stage" ? 0.6 : obj.layer === "seating" ? 0.85 : 1));
+    const start = isFront ? obj.x - obj.width / 2 : obj.y - obj.depth / 2;
+    const span = isFront ? obj.width : obj.depth;
+    const rx = px(Math.max(0, start));
+    const rw = Math.max(1.2, span * scale);
+    const ry = py(hM);
+    doc.save();
+    doc.fillOpacity(0.5).fillColor(c.fill).strokeColor(c.stroke).lineWidth(0.6).rect(rx, ry, rw, floorY - ry).fillAndStroke(c.fill, c.stroke);
+    doc.restore();
+    if (rw > 26 && floorY - ry > 8) {
+      doc
+        .fillColor("#111827")
+        .font("Helvetica")
+        .fontSize(4.6)
+        .text(pdfSafe(obj.label.replace(/\s*\(.*?\)\s*/g, "")).slice(0, 14), rx + 1, ry - 6, {
+          width: rw - 2,
+          align: "center",
+          lineBreak: false,
+        });
+    }
+  }
+  // 1.7 m human scale figure
+  const fx = px(Math.min(0.55, axisLength * 0.1));
+  doc.save();
+  doc.lineWidth(0.8).strokeColor("#5C5346").fillColor("#5C5346");
+  doc.circle(fx, floorY - 1.58 * scale, Math.max(1.6, 0.105 * scale)).fill();
+  doc
+    .moveTo(fx, floorY - 1.48 * scale).lineTo(fx, floorY - 0.86 * scale)
+    .moveTo(fx, floorY - 1.32 * scale).lineTo(fx - 0.18 * scale, floorY - 0.98 * scale)
+    .moveTo(fx, floorY - 1.32 * scale).lineTo(fx + 0.18 * scale, floorY - 0.98 * scale)
+    .moveTo(fx, floorY - 0.86 * scale).lineTo(fx - 0.14 * scale, floorY)
+    .moveTo(fx, floorY - 0.86 * scale).lineTo(fx + 0.14 * scale, floorY)
+    .stroke();
+  doc.restore();
+  // Dimension line on top
+  const dimY = py(worldH) - 9;
+  doc.save();
+  doc.lineWidth(0.6).strokeColor("#374151");
+  doc.moveTo(px(0), dimY).lineTo(px(axisLength), dimY).stroke();
+  doc.moveTo(px(0), dimY - 3).lineTo(px(0), dimY + 3).stroke();
+  doc.moveTo(px(axisLength), dimY - 3).lineTo(px(axisLength), dimY + 3).stroke();
+  doc.restore();
+  doc
+    .fillColor("#111827")
+    .font("Helvetica-Bold")
+    .fontSize(5.6)
+    .text(`${axisLength}m`, px(0), dimY - 7, { width: axisLength * scale, align: "center", lineBreak: false });
+  doc.restore();
+}
+
+/** Second PDF sheet: isometric preview plus front and side elevations. */
+function drawPdfViewsPage(doc: any, plan: DesignPlan, isoPng: Buffer): void {
+  const pageW = doc.page.width;
+  const pageH = doc.page.height;
+  const margin = 30;
+  doc
+    .fillColor("#111827")
+    .font("Helvetica-Bold")
+    .fontSize(15)
+    .text("Elevations & Isometric Views", margin, margin, { width: pageW - margin * 2 });
+  doc
+    .font("Helvetica")
+    .fontSize(8)
+    .fillColor("#4B5563")
+    .text(
+      pdfSafe(
+        `${plan.eventTitle || plan.eventTypeLabel} | Version ${plan.version} / Revision ${plan.revision} | ${plan.room.widthM}m x ${plan.room.lengthM}m | Preliminary planning views - not construction or fabrication drawings`
+      ),
+      margin,
+      margin + 21,
+      { width: pageW - margin * 2 }
+    );
+
+  doc.save();
+  doc.lineWidth(0.7).strokeColor("#D1D5DB").rect(margin, 76, pageW * 0.5, 282).stroke();
+  doc.restore();
+  doc
+    .fillColor("#111827")
+    .font("Helvetica-Bold")
+    .fontSize(8)
+    .text("ISOMETRIC PREVIEW", margin + 8, 82, { width: 220, lineBreak: false });
+  const isoImgW = Math.min(pageW * 0.5 - 16, (282 - 28) * (1120 / 760));
+  doc.image(isoPng, margin + 8, 94, { width: isoImgW });
+  doc
+    .fillColor("#6B7280")
+    .font("Helvetica")
+    .fontSize(6.4)
+    .text(
+      "Isometric projection generated from the saved layout geometry (not a perspective render). Heights in metres.",
+      margin,
+      366,
+      { width: pageW * 0.5 }
+    );
+
+  const rightX = margin + pageW * 0.5 + 14;
+  const rightW = pageW - margin - rightX;
+  drawPdfElevation(doc, plan, "front", rightX, 76, rightW, 192);
+  drawPdfElevation(doc, plan, "side", rightX, 280, rightW, 200);
+
+  // Notes panel (bottom-left) + title block (bottom-right)
+  const notesY = 396;
+  doc
+    .fillColor("#111827")
+    .font("Helvetica-Bold")
+    .fontSize(8)
+    .text("DRAWING NOTES", margin, notesY, { width: pageW * 0.5 - 8 });
+  doc.fillColor("#374151").font("Helvetica").fontSize(6.8);
+  const notes = [
+    "All dimensions derive from the user-entered room and saved 3D layout; verify on site.",
+    plan.room.openSky
+      ? "Open ground / open sky: no ceiling limit assumed; check anchoring, wind and ground support."
+      : "Ceiling height is the entered room value; verify beams, rigging points and clearances on site.",
+    "Exits and clearance zones are preliminary planning aids, not code compliance approval.",
+    "CC0 and AI custom planning visuals never add prices; only verified catalog equipment is billable.",
+  ];
+  let ny = notesY + 13;
+  for (const note of notes) {
+    doc.text(pdfSafe(`- ${note}`), margin, ny, { width: pageW * 0.5 - 8 });
+    ny = doc.y + 2;
+  }
+  drawPdfTitleBlock(doc, plan, pageW - margin - 374, 493, 374, 74, "A-201 / A-301", "ELEVATIONS & ISOMETRIC");
+  doc
+    .fillColor("#7C2D12")
+    .font("Helvetica")
+    .fontSize(6.4)
+    .text(pdfSafe(`PRELIMINARY - ${plan.disclaimer}`), margin, pageH - 22, {
+      width: pageW - margin * 2,
+      lineBreak: false,
+      ellipsis: true,
+    });
 }
 
 function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
@@ -108,7 +394,7 @@ function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
   const viewX = margin;
   const viewY = 76;
   const viewW = pageW * 0.62;
-  const viewH = pageH - viewY - 58;
+  const viewH = pageH - viewY - 112;
   const pad = 20;
   const scale = Math.min((viewW - pad * 2) / Math.max(room.widthM, 1), (viewH - pad * 2) / Math.max(room.lengthM, 1));
   const ox = viewX + pad + ((viewW - pad * 2) - room.widthM * scale) / 2;
@@ -234,17 +520,52 @@ function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
     }
   }
 
-  // Dimensions
+  // Engineering dimensions (overall width below, length on left)
   doc.save();
   doc.lineWidth(0.6).strokeColor("#374151");
   doc.moveTo(X(0), Y(room.lengthM) + 13).lineTo(X(room.widthM), Y(room.lengthM) + 13).stroke();
   doc.moveTo(X(0), Y(room.lengthM) + 9).lineTo(X(0), Y(room.lengthM) + 17).stroke();
   doc.moveTo(X(room.widthM), Y(room.lengthM) + 9).lineTo(X(room.widthM), Y(room.lengthM) + 17).stroke();
+  const dimX = X(0) - 14;
+  doc.moveTo(dimX, Y(0)).lineTo(dimX, Y(room.lengthM)).stroke();
+  doc.moveTo(dimX - 4, Y(0)).lineTo(dimX + 4, Y(0)).stroke();
+  doc.moveTo(dimX - 4, Y(room.lengthM)).lineTo(dimX + 4, Y(room.lengthM)).stroke();
   doc.restore();
-  doc.font("Helvetica").fontSize(7).fillColor("#374151").text(`${room.widthM}m x ${room.lengthM}m`, X(0), Y(room.lengthM) + 16, {
+  doc.font("Helvetica-Bold").fontSize(7.5).fillColor("#374151").text(`${room.widthM} m`, X(0), Y(room.lengthM) + 16, {
     width: room.widthM * scale,
     align: "center",
   });
+  doc.save();
+  doc.translate(dimX - 5, (Y(0) + Y(room.lengthM)) / 2);
+  doc.rotate(-Math.PI / 2);
+  doc.font("Helvetica-Bold").fontSize(7.5).fillColor("#374151").text(`${room.lengthM} m`, -40, 0, {
+    width: 80,
+    align: "center",
+  });
+  doc.restore();
+
+  // North arrow + scale bar inside the plan panel
+  const nx = X(room.widthM) + 4;
+  const ny = Y(0) + 10;
+  doc.save();
+  doc.lineWidth(0.6).strokeColor("#374151").circle(nx, ny, 11).stroke();
+  doc.fillColor("#374151").moveTo(nx, ny - 9).lineTo(nx + 5, ny + 6).lineTo(nx, ny + 3).lineTo(nx - 5, ny + 6).closePath().fill();
+  doc.restore();
+  doc.font("Helvetica-Bold").fontSize(6).fillColor("#374151").text("N", nx - 4, ny + 12, { width: 8, align: "center", lineBreak: false });
+  const barM = room.widthM >= 30 ? 10 : room.widthM >= 15 ? 5 : room.widthM >= 8 ? 2 : 1;
+  const barX = viewX + 12;
+  const barY = viewY + viewH - 14;
+  const barW = barM * scale;
+  doc.save();
+  doc.fillColor("#263238").rect(barX, barY, barW / 2, 4).fill();
+  doc.lineWidth(0.6).strokeColor("#263238").rect(barX, barY, barW, 4).stroke();
+  doc.rect(barX + barW / 2, barY, barW / 2, 4).stroke();
+  doc.restore();
+  doc
+    .font("Helvetica")
+    .fontSize(6)
+    .fillColor("#374151")
+    .text(`Scale bar ${barM} m`, barX, barY - 9, { width: 120, lineBreak: false });
 
   // Sidebar
   const sx = viewX + viewW + 14;
@@ -281,7 +602,7 @@ function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
       doc.fillColor(issue.severity === "error" ? "#B91C1C" : "#92400E");
       doc.text(pdfSafe(`${issue.severity.toUpperCase()}: ${issue.message}`), sx, sy, { width: sw });
       sy = doc.y + 1;
-      if (sy > viewY + viewH - 40) break;
+      if (sy > pageH - 150) break;
     }
   }
 
@@ -292,12 +613,16 @@ function drawPdfPlanPage(doc: any, plan: DesignPlan): void {
   doc.font("Helvetica").fontSize(7).fillColor("#374151");
   doc.text(pdfSafe(`Priced total: ${inr(priced)}${unpriced ? ` (${unpriced} unpriced line(s))` : ""}`), sx, doc.y + 2, { width: sw });
 
-  // Footer disclaimer
+  // Bottom band: disclaimer (left) + gridded engineering title block (right)
+  drawPdfTitleBlock(doc, plan, pageW - margin - 374, 485, 374, 80, "A-101", "TOP FLOOR PLAN");
   doc
     .font("Helvetica")
     .fontSize(6.8)
     .fillColor("#7C2D12")
-    .text(pdfSafe(`PRELIMINARY - ${plan.disclaimer}`), margin, pageH - 44, { width: pageW - margin * 2, align: "left" });
+    .text(pdfSafe(`PRELIMINARY - ${plan.disclaimer}`), margin, pageH - 52, {
+      width: pageW - margin * 2 - 386,
+      align: "left",
+    });
 }
 
 function drawPdfSchedulePage(doc: any, plan: DesignPlan): void {
@@ -877,7 +1202,7 @@ export function renderDesignDxf(plan: DesignPlan): string {
     line(x2, y2, x, y2, layer);
     line(x, y2, x, y, layer);
   };
-  const text = (x: number, y: number, height: number, value: string, layer = "TEXT") => {
+  const text = (x: number, y: number, height: number, value: string, layer = "TEXT", rotation = 0) => {
     g(0, "TEXT");
     g(8, layer);
     g(10, round3(x));
@@ -885,6 +1210,7 @@ export function renderDesignDxf(plan: DesignPlan): string {
     g(30, 0);
     g(40, round3(height));
     g(1, ascii(value).slice(0, 120));
+    if (rotation) g(50, round3(rotation));
   };
   const circle = (x: number, y: number, r: number, layer: string) => {
     g(0, "CIRCLE");
@@ -957,10 +1283,146 @@ export function renderDesignDxf(plan: DesignPlan): string {
     }
   }
 
-  // Disclaimer text near floor
-  text(0, -0.35, 0.16, "PRELIMINARY - NOT FOR CONSTRUCTION OR FIRE APPROVAL - VERIFY ON SITE", "TEXT");
+  // Engineering dimensions (metres)
+  const W = plan.room.widthM;
+  const L = plan.room.lengthM;
+  line(0, -1.2, W, -1.2, "DIM");
+  line(0, -1.4, 0, -1.0, "DIM");
+  line(W, -1.4, W, -1.0, "DIM");
+  text(Math.max(0, W / 2 - 1.7), -1.75, 0.28, `OVERALL WIDTH ${W} m`, "DIM");
+  line(-1.2, 0, -1.2, L, "DIM");
+  line(-1.4, 0, -1.0, 0, "DIM");
+  line(-1.4, L, -1.0, L, "DIM");
+  text(-1.95, Math.max(0, L / 2 - 1.7), 0.28, `OVERALL LENGTH ${L} m`, "DIM", 90);
 
-  const layers = ["ROOM", "AISLE", "EXIT", "STAGE", "SEATING", "FOH", "CIRCULATION", "DECOR", "CATERING", "EQUIPMENT", "POWER", "RIGGING", "ANNOTATION", "TEXT"];
+  // Isometric wireframe view to the right of the plan
+  const isoScene = buildDesignScene3d(plan);
+  const isoMaxZ = Math.max(
+    plan.room.openSky ? 3.5 : plan.room.ceilingHeightM ?? 0,
+    ...isoScene.boxes.map((b) => b.height),
+    1
+  );
+  const isoProj = (x: number, y: number, z: number): [number, number] => [
+    (x - y) * 0.866,
+    (x + y) * 0.5 - z * 0.72,
+  ];
+  const isoProbes: Array<[number, number]> = [
+    isoProj(0, 0, 0),
+    isoProj(W, 0, 0),
+    isoProj(W, L, 0),
+    isoProj(0, L, 0),
+    isoProj(0, 0, isoMaxZ),
+    isoProj(W, 0, isoMaxZ),
+    isoProj(W, L, isoMaxZ),
+    isoProj(0, L, isoMaxZ),
+  ];
+  const minIx = Math.min(...isoProbes.map((p) => p[0]));
+  const maxIx = Math.max(...isoProbes.map((p) => p[0]));
+  const minIy = Math.min(...isoProbes.map((p) => p[1]));
+  const maxIy = Math.max(...isoProbes.map((p) => p[1]));
+  const isoOffX = W + 4 - minIx;
+  const isoOffY = -minIy;
+  const isoP = (x: number, y: number, z: number): [number, number] => {
+    const [ix, iy] = isoProj(x, y, z);
+    return [isoOffX + ix, isoOffY + iy];
+  };
+  const isoLine = (a: [number, number, number], b: [number, number, number], layer = "ISO") => {
+    const pa = isoP(a[0], a[1], a[2]);
+    const pb = isoP(b[0], b[1], b[2]);
+    line(pa[0], pa[1], pb[0], pb[1], layer);
+  };
+  if (dxfSpaces.length > 0) {
+    for (const space of dxfSpaces) {
+      const wallH = space.kind === "outdoor" ? 0.55 : space.ceilingHeightM ?? isoMaxZ;
+      for (let i = 0; i < space.points.length; i++) {
+        const a = space.points[i];
+        const b = space.points[(i + 1) % space.points.length];
+        isoLine([a.x, a.y, 0], [b.x, b.y, 0]);
+        isoLine([a.x, a.y, 0], [a.x, a.y, wallH]);
+        isoLine([a.x, a.y, wallH], [b.x, b.y, wallH]);
+      }
+    }
+  } else {
+    const corners: Array<[number, number]> = [
+      [0, 0],
+      [W, 0],
+      [W, L],
+      [0, L],
+    ];
+    for (let i = 0; i < corners.length; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % corners.length];
+      isoLine([a[0], a[1], 0], [b[0], b[1], 0]);
+      if (!plan.room.openSky && plan.room.ceilingHeightM) {
+        isoLine([a[0], a[1], 0], [a[0], a[1], plan.room.ceilingHeightM]);
+        isoLine([a[0], a[1], plan.room.ceilingHeightM], [b[0], b[1], plan.room.ceilingHeightM]);
+      }
+    }
+  }
+  for (const b of isoScene.boxes) {
+    const x0 = b.x;
+    const x1 = b.x + b.width;
+    const y0 = b.y;
+    const y1 = b.y + b.depth;
+    const z1 = b.height;
+    const c: Array<[number, number, number]> = [
+      [x0, y0, 0],
+      [x1, y0, 0],
+      [x1, y1, 0],
+      [x0, y1, 0],
+      [x0, y0, z1],
+      [x1, y0, z1],
+      [x1, y1, z1],
+      [x0, y1, z1],
+    ];
+    for (let i = 0; i < 4; i++) {
+      isoLine(c[i], c[(i + 1) % 4]);
+      isoLine(c[i + 4], c[((i + 1) % 4) + 4]);
+      isoLine(c[i], c[i + 4]);
+    }
+  }
+  const isoMaxX = W + 4 + (maxIx - minIx);
+  const isoMaxY = maxIy - minIy;
+  text(W + 4, isoMaxY + 0.4, 0.26, "ISOMETRIC VIEW - PROJECTED FROM SAVED LAYOUT (NOT PERSPECTIVE)", "ISO");
+
+  // Engineering title block + disclaimer below the plan
+  const dxfDateRaw = (plan as any).updatedAt || (plan as any).createdAt || "";
+  const dxfDateObj = new Date(dxfDateRaw);
+  const dxfDate = Number.isNaN(dxfDateObj.getTime()) ? "UNDATED" : dxfDateObj.toISOString().slice(0, 10);
+  const ceilingText = plan.room.openSky
+    ? "OPEN GROUND / NO CEILING LIMIT"
+    : `CEILING ${plan.room.ceilingHeightM} m`;
+  const tbX = 0;
+  const tbY = -5.1;
+  const tbW = 14;
+  const tbH = 2.4;
+  rect(tbX, tbY, tbW, tbH, "TITLE");
+  line(tbX + 10.2, tbY, tbX + 10.2, tbY + tbH, "TITLE");
+  line(tbX, tbY + 0.8, tbX + tbW, tbY + 0.8, "TITLE");
+  line(tbX, tbY + 1.6, tbX + tbW, tbY + 1.6, "TITLE");
+  text(
+    tbX + 0.15,
+    tbY + 2.05,
+    0.2,
+    `PROJECT: ${String(plan.eventTitle || plan.eventTypeLabel).slice(0, 46)}`,
+    "TITLE"
+  );
+  text(tbX + 10.35, tbY + 2.05, 0.2, "DWG A-101", "TITLE");
+  text(
+    tbX + 0.15,
+    tbY + 1.25,
+    0.19,
+    `ROOM: ${W} x ${L} m | AREA ${plan.room.areaM2} m2 | ${ceilingText}`,
+    "TITLE"
+  );
+  text(tbX + 10.35, tbY + 1.25, 0.19, `v${plan.version} / r${plan.revision}`, "TITLE");
+  text(tbX + 0.15, tbY + 0.45, 0.17, "TOP FLOOR PLAN - PRELIMINARY - VERIFY ON SITE", "TITLE");
+  text(tbX + 10.35, tbY + 0.45, 0.17, dxfDate, "TITLE");
+  text(0, tbY - 0.35, 0.16, "PRELIMINARY - NOT FOR CONSTRUCTION OR FIRE APPROVAL - VERIFY ON SITE", "TEXT");
+
+  const dxfMaxX = Math.max(W + 2, isoMaxX + 2, tbW + 2, 16);
+  const dxfMaxY = Math.max(L + 2, isoMaxY + 2, 2);
+  const layers = ["ROOM", "AISLE", "EXIT", "STAGE", "SEATING", "FOH", "CIRCULATION", "DECOR", "CATERING", "EQUIPMENT", "POWER", "RIGGING", "ANNOTATION", "ISO", "DIM", "TITLE", "TEXT"];
   const out: string[] = [];
   const push = (code: number, value: string | number) => out.push(String(code), String(value));
   push(0, "SECTION");
@@ -971,11 +1433,11 @@ export function renderDesignDxf(plan: DesignPlan): string {
   push(70, 6); // metres
   push(9, "$EXTMIN");
   push(10, -2);
-  push(20, -2);
+  push(20, -6);
   push(30, 0);
   push(9, "$EXTMAX");
-  push(10, plan.room.widthM + 2);
-  push(20, plan.room.lengthM + 2);
+  push(10, round3(dxfMaxX));
+  push(20, round3(dxfMaxY));
   push(30, 6);
   push(0, "ENDSEC");
   push(0, "SECTION");

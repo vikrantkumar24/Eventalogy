@@ -88,6 +88,182 @@ function shortRowLabel(obj: DesignObject): string {
   return obj.label.slice(0, 20);
 }
 
+function planDate(plan: DesignPlan): string {
+  const raw = (plan as any).updatedAt || (plan as any).createdAt || "";
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return "Undated";
+  return date.toISOString().slice(0, 10);
+}
+
+function engineeringRoomSummary(plan: DesignPlan): string {
+  const room = plan.room;
+  const spaces =
+    room.shape === "custom" && Array.isArray(room.spaces) && room.spaces.length > 0 ? room.spaces : [];
+  if (spaces.length > 0) {
+    return `Custom outline · ${spaces.length} space${spaces.length === 1 ? "" : "s"} · ${n(room.areaM2)} m2 floor area (bounding box ${n(room.widthM)} x ${n(room.lengthM)} m)`;
+  }
+  if (room.shape === "l_shape" && room.notch) {
+    return `L-shape ${n(room.widthM)} x ${n(room.lengthM)} m (cut-out ${n(room.notch.widthM)} x ${n(room.notch.depthM)} m) · ${n(room.areaM2)} m2`;
+  }
+  return `${n(room.widthM)} x ${n(room.lengthM)} m · ${n(room.areaM2)} m2`;
+}
+
+function svgEngineeringTitleBlock(
+  plan: DesignPlan,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  drawingNo: string,
+  drawingTitle: string
+): string {
+  const lines: string[] = [];
+  const compactHeader = w < 360;
+  lines.push(
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="6" fill="#ffffff" stroke="#263238" stroke-width="1.4"/>`
+  );
+  lines.push(
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="24" rx="6" fill="#263238"/>`,
+    `<rect x="${n(x)}" y="${n(y + 12)}" width="${n(w)}" height="12" fill="#263238"/>`,
+    `<text x="${n(x + 10)}" y="${n(y + 16)}" class="small" font-size="${compactHeader ? 8.5 : 10}" font-weight="700" fill="#ffffff" letter-spacing="${compactHeader ? 0.3 : 0.8}">${compactHeader ? "EVENTALOGY" : "EVENTALOGY · PRELIMINARY DRAWING"}</text>`,
+    `<text x="${n(x + w - 10)}" y="${n(y + 16)}" class="small" font-size="${compactHeader ? 8.5 : 10}" text-anchor="end" font-weight="700" fill="#ffffff">DWG ${esc(drawingNo)}</text>`
+  );
+  const ceiling = plan.room.openSky
+    ? "Open ground / no ceiling limit"
+    : `Ceiling ${n(plan.room.ceilingHeightM ?? 0)}m`;
+  const rows: Array<[string, string, string?]> = [
+    ["PROJECT", plan.eventTitle || `${plan.eventTypeLabel} - Event plan`],
+    ["DRAWING", `${drawingNo} · ${drawingTitle}`],
+    ["ROOM", engineeringRoomSummary(plan)],
+    [
+      "INFO / REVISION",
+      `${plan.guestCount} guests · ${plan.seatedCapacity} seats planned · ${ceiling} · v${plan.version} / r${plan.revision} · ${planDate(plan)}`,
+    ],
+    ["STATUS", "PRELIMINARY - verify dimensions, exits, clearances and structure on site before use."],
+  ];
+  const rowH = (h - 24) / rows.length;
+  const maxChars = Math.max(18, Math.floor((w - 20) / 5.3));
+  rows.forEach(([label, value], index) => {
+    const ry = y + 24 + index * rowH;
+    if (index > 0) {
+      lines.push(
+        `<line x1="${n(x)}" y1="${n(ry)}" x2="${n(x + w)}" y2="${n(ry)}" stroke="#cfd8dc" stroke-width="0.8"/>`
+      );
+    }
+    const labelY = ry + Math.min(13, rowH * 0.3);
+    const valueY = ry + Math.min(27, rowH * 0.58);
+    lines.push(
+      `<text x="${n(x + 10)}" y="${n(labelY)}" class="small" font-size="8" font-weight="700" fill="#607d8b" letter-spacing="0.6">${esc(label)}</text>`
+    );
+    const wrapped = wrapText(value, maxChars, 2);
+    wrapped.forEach((ln, li) => {
+      lines.push(
+        `<text x="${n(x + 10)}" y="${n(valueY + li * 11)}" font-size="9.5" font-weight="${index === 4 ? 700 : 500}" fill="${index === 4 ? "#b71c1c" : "#263238"}">${esc(ln)}</text>`
+      );
+    });
+  });
+  return lines.join("\n");
+}
+
+function isoShade(hex: string, factor: number): string {
+  const clean = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.slice(1) : "66bb6a";
+  const channel = (offset: number) =>
+    Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(offset, offset + 2), 16) * factor)));
+  return `rgb(${channel(0)},${channel(2)},${channel(4)})`;
+}
+
+/** Isometric preview inset drawn directly into the 2D sheet (SVG/PNG). */
+function buildIsoInset(plan: DesignPlan, x: number, y: number, w: number, h: number): string {
+  const scene = buildDesignScene3d(plan);
+  const { widthM, lengthM, ceilingHeightM, openSky } = scene.room;
+  const maxZ = Math.max(openSky ? 3.5 : ceilingHeightM ?? 0, ...scene.boxes.map((b) => b.height), 1);
+  const iso = (px: number, py: number, pz: number): [number, number] => [
+    (px - py) * 0.866,
+    (px + py) * 0.5 - pz * 0.72,
+  ];
+  const probes: Array<[number, number]> = [
+    iso(0, 0, 0),
+    iso(widthM, 0, 0),
+    iso(widthM, lengthM, 0),
+    iso(0, lengthM, 0),
+    iso(0, 0, maxZ),
+    iso(widthM, 0, maxZ),
+    iso(widthM, lengthM, maxZ),
+    iso(0, lengthM, maxZ),
+  ];
+  const minX = Math.min(...probes.map((p) => p[0]));
+  const maxX = Math.max(...probes.map((p) => p[0]));
+  const minY = Math.min(...probes.map((p) => p[1]));
+  const maxY = Math.max(...probes.map((p) => p[1]));
+  const pad = 8;
+  const scale = Math.min(
+    (w - pad * 2) / Math.max(0.1, maxX - minX),
+    (h - pad * 2) / Math.max(0.1, maxY - minY)
+  );
+  const offX = x + pad + (w - pad * 2 - (maxX - minX) * scale) / 2 - minX * scale;
+  const offY = y + pad + (h - pad * 2 - (maxY - minY) * scale) / 2 - minY * scale;
+  const P = (px: number, py: number, pz: number): string => {
+    const [ix, iy] = iso(px, py, pz);
+    return `${n(offX + ix * scale)},${n(offY + iy * scale)}`;
+  };
+  const pts = (list: Array<[number, number, number]>) => list.map(([px, py, pz]) => P(px, py, pz)).join(" ");
+  const parts: string[] = [];
+  const customSpaces: DesignRoomSpace[] =
+    plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
+  if (customSpaces.length > 0) {
+    for (const space of customSpaces) {
+      const floorPts = space.points.map((p) => P(p.x, p.y, 0)).join(" ");
+      parts.push(
+        `<polygon points="${floorPts}" fill="${space.kind === "outdoor" ? "#eef7e8" : "#f7f3ea"}" stroke="${space.kind === "outdoor" ? "#2e7d32" : "#8f8069"}" stroke-width="1.1"${space.kind === "outdoor" ? ' stroke-dasharray="5 3"' : ""}/>`
+      );
+      const wallH = space.kind === "outdoor" ? 0.55 : space.ceilingHeightM ?? (openSky ? 0 : ceilingHeightM ?? 4.5);
+      if (wallH > 0) {
+        parts.push(
+          `<polygon points="${space.points.map((p) => P(p.x, p.y, wallH)).join(" ")}" fill="none" stroke="#b0bec5" stroke-width="0.9" stroke-dasharray="4 3"/>`
+        );
+        for (const p of space.points) {
+          parts.push(
+            `<line x1="${P(p.x, p.y, 0).split(",")[0]}" y1="${P(p.x, p.y, 0).split(",")[1]}" x2="${P(p.x, p.y, wallH).split(",")[0]}" y2="${P(p.x, p.y, wallH).split(",")[1]}" stroke="#b0bec5" stroke-width="0.8" stroke-dasharray="3 3"/>`
+          );
+        }
+      }
+    }
+  } else {
+    parts.push(
+      `<polygon points="${pts([[0, 0, 0], [widthM, 0, 0], [widthM, lengthM, 0], [0, lengthM, 0]])}" fill="#f7f3ea" stroke="#8f8069" stroke-width="1.2"/>`
+    );
+    if (!openSky && ceilingHeightM !== null) {
+      parts.push(
+        `<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [widthM, 0, ceilingHeightM], [widthM, 0, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1" stroke-dasharray="4 3"/>`,
+        `<polyline points="${pts([[0, 0, 0], [0, 0, ceilingHeightM], [0, lengthM, ceilingHeightM], [0, lengthM, 0]])}" fill="none" stroke="#b0bec5" stroke-width="1" stroke-dasharray="4 3"/>`
+      );
+    }
+  }
+  const boxes = [...scene.boxes].sort(
+    (a, b) => a.x + a.width / 2 + a.y + a.depth / 2 - (b.x + b.width / 2 + b.y + b.depth / 2)
+  );
+  for (const b of boxes) {
+    const x0 = b.x;
+    const x1 = b.x + b.width;
+    const y0 = b.y;
+    const y1 = b.y + b.depth;
+    const z1 = b.height;
+    const c = b.color;
+    parts.push(
+      `<polygon points="${pts([[x0, y1, 0], [x1, y1, 0], [x1, y1, z1], [x0, y1, z1]])}" fill="${isoShade(c, 0.8)}" stroke="${isoShade(c, 0.58)}" stroke-width="0.6"/>`,
+      `<polygon points="${pts([[x1, y0, 0], [x1, y1, 0], [x1, y1, z1], [x1, y0, z1]])}" fill="${isoShade(c, 0.64)}" stroke="${isoShade(c, 0.48)}" stroke-width="0.6"/>`,
+      `<polygon points="${pts([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]])}" fill="${isoShade(c, 1.04)}" stroke="${isoShade(c, 0.6)}" stroke-width="0.6"/>`
+    );
+    if (b.type === "stage" || b.type === "foh_desk") {
+      const [ix, iy] = iso((x0 + x1) / 2, (y0 + y1) / 2, z1);
+      parts.push(
+        `<text x="${n(offX + ix * scale)}" y="${n(offY + iy * scale - 4)}" class="tiny" font-weight="700" style="paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round">${esc(b.type === "stage" ? "MAIN STAGE" : "FOH")}</text>`
+      );
+    }
+  }
+  return `<g data-iso-preview="true">${parts.join("\n")}</g>`;
+}
+
 /** Exact 2D floorplan SVG built from the saved design geometry. */
 export function renderDesignSvg2d(plan: DesignPlan): string {
   const { lengthM, widthM } = plan.room;
@@ -99,7 +275,11 @@ export function renderDesignSvg2d(plan: DesignPlan): string {
   const drawW = Math.round(widthM * scale);
   const drawH = Math.round(lengthM * scale);
   const svgW = Math.round(padL + drawW + 24 + legendW + 24);
-  const svgH = Math.round(padT + drawH + padB);
+  const bandTop = Math.round(padT + drawH + 64);
+  const isoPanelH = 270;
+  const contentWidthTotal = svgW - padL - 24;
+  const isoPanelW = Math.max(200, Math.min(640, Math.round(contentWidthTotal * 0.58)));
+  const svgH = Math.round(bandTop + isoPanelH + 52);
   const X = (m: number) => padL + m * scale;
   const Y = (m: number) => padT + m * scale;
 
@@ -109,6 +289,8 @@ export function renderDesignSvg2d(plan: DesignPlan): string {
   );
   parts.push(
     `<rect width="${svgW}" height="${svgH}" fill="#f7f6f2"/>`,
+    `<rect x="6" y="6" width="${svgW - 12}" height="${svgH - 12}" fill="none" stroke="#263238" stroke-width="2"/>`,
+    `<rect x="12" y="12" width="${svgW - 24}" height="${svgH - 24}" fill="none" stroke="#b0bec5" stroke-width="0.8"/>`,
     `<style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.small{font-size:11px;fill:#5f6368}.label{font-size:11px;font-weight:600;fill:#263238;text-anchor:middle}.tiny{font-size:9.5px;fill:#455a64;text-anchor:middle}.h1{font-size:21px;font-weight:700;fill:#1f2937}.h2{font-size:12px;font-weight:700;fill:#37474f;letter-spacing:.4px}</style>`
   );
   // Header
@@ -358,17 +540,33 @@ export function renderDesignSvg2d(plan: DesignPlan): string {
     }
   }
 
-  // Footer disclaimer
+  // Engineering bottom band: isometric preview inset + gridded title block
+  const contentRight = svgW - 24;
+  const isoX = padL;
+  const titleX = padL + isoPanelW + 12;
+  const titleW = contentRight - titleX;
+  parts.push(
+    `<rect x="${n(isoX)}" y="${n(bandTop)}" width="${n(isoPanelW)}" height="${n(isoPanelH)}" rx="8" fill="#ffffff" stroke="#cfd8dc"/>`,
+    `<text x="${n(isoX + 14)}" y="${n(bandTop + 20)}" class="h2">ISOMETRIC PREVIEW</text>`,
+    `<text x="${n(isoX + isoPanelW - 14)}" y="${n(bandTop + 20)}" class="small" text-anchor="end" fill="#78909c">Projected from saved layout — not perspective</text>`,
+    buildIsoInset(plan, isoX + 8, bandTop + 26, isoPanelW - 16, isoPanelH - 32),
+    svgEngineeringTitleBlock(plan, titleX, bandTop, titleW, isoPanelH, "A-101", "TOP FLOOR PLAN")
+  );
+
+  // Footer disclaimer band
   const disclaimerLines = wrapText(
     `PRELIMINARY — ${plan.disclaimer}`,
-    Math.floor((svgW - 2 * padL) / 5.8),
-    3
+    Math.floor((svgW - 2 * padL - 24) / 5.8),
+    2
   );
-  let dy = svgH - 42;
-  parts.push(`<rect x="${padL}" y="${dy - 14}" width="${svgW - 2 * padL}" height="46" rx="6" fill="#fff8e1" stroke="#ffe082"/>`);
+  const footerY = bandTop + isoPanelH + 12;
+  parts.push(
+    `<rect x="${padL}" y="${footerY}" width="${svgW - 2 * padL}" height="34" rx="6" fill="#fff8e1" stroke="#ffe082"/>`
+  );
+  let dy = footerY + 14;
   for (const line of disclaimerLines) {
     parts.push(`<text x="${padL + 10}" y="${dy}" class="small" fill="#6d4c00">${esc(line)}</text>`);
-    dy += 13;
+    dy += 12;
   }
   parts.push(`</svg>`);
   return parts.join("\n");
@@ -478,7 +676,9 @@ export function renderDesignSvg3d(plan: DesignPlan): string {
   const parts: string[] = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${viewW}" height="${viewH}" viewBox="0 0 ${viewW} ${viewH}" role="img" aria-label="Preliminary 3D isometric event visualization">`);
   parts.push(`<rect width="${viewW}" height="${viewH}" fill="#f2f4f7"/>`);
+  parts.push(`<rect x="6" y="6" width="${viewW - 12}" height="${viewH - 12}" fill="none" stroke="#263238" stroke-width="2"/>`);
   parts.push(`<style>text{font-family:Inter,Segoe UI,Arial,sans-serif}.h1{font-size:21px;font-weight:700;fill:#1f2937}.small{font-size:11px;fill:#546e7a}.lbl{font-size:11px;font-weight:600;fill:#263238;text-anchor:middle}</style>`);
+  parts.push(`<g><rect x="${viewW - 256}" y="18" width="232" height="62" rx="6" fill="#ffffff" stroke="#cfd8dc"/><text x="${viewW - 244}" y="35" class="small" font-weight="700">DWG A-301 · ISOMETRIC</text><text x="${viewW - 244}" y="50" class="small">v${plan.version} / r${plan.revision} · ${planDate(plan)}</text><text x="${viewW - 244}" y="65" class="small" fill="#b71c1c">PRELIMINARY — VERIFY ON SITE</text></g>`);
   parts.push(`<text x="48" y="38" class="h1">${esc(plan.eventTitle || `${plan.eventTypeLabel} — Preliminary 3D Snapshot`)}</text>`);
   const headerHeight = openSky
     ? "open ground — no ceiling limit"
