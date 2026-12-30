@@ -37,6 +37,11 @@ import {
   runPlannerHelp,
 } from "../services/design/design_ai_plan_service";
 import {
+  deleteCustomComponent,
+  generateCustomComponent,
+  listCustomComponents,
+} from "../services/design/design_components_service";
+import {
   buildDesignLogisticsDraft,
   syncDesignTechnicalReviews,
   syncDesignOperationalLinks,
@@ -296,6 +301,36 @@ designRouter.post("/planner-help", aiLimiter, async (req: Request, res: Response
     res.json(result);
   } catch (err) {
     sendError(res, err, "Could not run the planning helper.");
+  }
+});
+
+designRouter.get("/components", async (req: Request, res: Response) => {
+  try {
+    const components = await listCustomComponents((req as any).user?.uid ?? "");
+    res.json({ components });
+  } catch (err) {
+    sendError(res, err, "Could not load your custom components.");
+  }
+});
+
+designRouter.post("/components/generate", aiLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await generateCustomComponent((req as any).user, req.body ?? {});
+    res.json(result);
+  } catch (err) {
+    sendError(res, err, "Could not create the custom component.");
+  }
+});
+
+designRouter.delete("/components/:componentId", mutationLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await deleteCustomComponent(
+      String(req.params.componentId || ""),
+      (req as any).user
+    );
+    res.json({ success: true, ...result });
+  } catch (err) {
+    sendError(res, err, "Could not remove the custom component.");
   }
 });
 
