@@ -105,6 +105,16 @@ export interface DesignStyle {
   mood?: ThemeId;
 }
 
+export interface DesignAiBrief {
+  summary: string;
+  venueNotes: string[];
+  mode: "vision" | "unavailable";
+  sourcePhotoCount: number;
+  createdAt: string;
+  appliedPieces?: string[];
+  skippedPieces?: string[];
+}
+
 export interface DesignPlan {
   designId?: string;
   schemaVersion: string;
@@ -115,6 +125,7 @@ export interface DesignPlan {
   eventTypeLabel: string;
   layoutMode: string;
   style?: DesignStyle;
+  aiBrief?: DesignAiBrief;
   guestCount: number;
   seatedCapacity: number;
   room: DesignRoom;
@@ -227,6 +238,8 @@ export interface CreatePlanInput {
   openSky: boolean;
   layoutMode: string;
   eventType: string;
+  shape?: "rect" | "l_shape";
+  notch?: { widthM: number; depthM: number };
 }
 
 export interface ValidationResult {

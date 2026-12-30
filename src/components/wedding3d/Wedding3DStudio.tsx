@@ -58,6 +58,8 @@ import {
   getEquipment,
   getPlanDetails,
   listDesigns,
+  plannerHelp,
+  requestAiPlanBrief,
   reviseDesign,
   StudioApiError,
   uploadVenuePhoto,
@@ -98,6 +100,7 @@ import { AmbientSoundPreview, soundProfileFor } from "./soundPreview";
 import type {
   ChatMessage,
   CreatePlanInput,
+  DesignAiBrief,
   DesignObject,
   DesignPlan,
   LibraryItem,
@@ -132,6 +135,27 @@ function makeMessage(role: "user" | "assistant", text: string): ChatMessage {
   };
 }
 
+function formatAiBriefChat(brief: DesignAiBrief, skippedPieces?: string[]): string {
+  const lines = [
+    `AI venue brief (AI estimate — verify on site, from ${brief.sourcePhotoCount} photo${
+      brief.sourcePhotoCount === 1 ? "" : "s"
+    }):`,
+    brief.summary,
+  ];
+  if (brief.venueNotes.length > 0) {
+    lines.push("", "What the photos suggest:");
+    for (const note of brief.venueNotes.slice(0, 4)) lines.push(`- ${note}`);
+  }
+  if (brief.appliedPieces && brief.appliedPieces.length > 0) {
+    lines.push("", `Applied to your plan: ${brief.appliedPieces.join(", ")}.`);
+  }
+  if (skippedPieces && skippedPieces.length > 0) {
+    lines.push(`Skipped: ${skippedPieces.slice(0, 2).join(" ")}`);
+  }
+  lines.push("", "Your entered dimensions stay the source of truth. Adjust anything in the Studio.");
+  return lines.join("\n");
+}
+
 function greetingForPlan(plan: DesignPlan): string {
   const examples =
     plan.eventType === "corporate_conference"
@@ -143,9 +167,15 @@ function greetingForPlan(plan: DesignPlan): string {
           : plan.eventType === "campus_event"
             ? "“add a registration desk near the entrance”, “add a festival banner near the stage”"
             : "“add a mehendi swing on the left side”, “make the stage feel more premium”";
+  const brief =
+    plan.aiBrief?.mode === "vision" && plan.aiBrief.summary
+      ? `AI venue brief (AI estimate — verify on site, from ${plan.aiBrief.sourcePhotoCount} photo${
+          plan.aiBrief.sourcePhotoCount === 1 ? "" : "s"
+        }):\n${plan.aiBrief.summary}\n\n`
+      : "";
   return `Opened "${plan.eventTitle || "your event plan"}" (v${plan.version}, rev ${plan.revision}) with ${plan.objects.length} pieces for ${plan.guestCount} guests.
 
-I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. Ask naturally, like ${examples}, or “review my plan”.`;
+${brief}I can add, move, rotate or remove pieces, change the lighting mood, or review the plan. Ask naturally, like ${examples}, or “review my plan”.`;
 }
 
 function formatPlanDetails(data: any, plan: DesignPlan): string {
@@ -826,6 +856,48 @@ export default function Wedding3DStudio() {
     [switchingPlan, showToast]
   );
 
+  const runAiBriefForPlan = useCallback(
+    async (token: string, designId: string) => {
+      try {
+        const ai = await requestAiPlanBrief(token, designId);
+        if (ai.design) {
+          if (planRef.current?.designId === designId) {
+            planRef.current = ai.design;
+            setPlan(ai.design);
+          }
+          setDesigns((prev) => [
+            ai.design!,
+            ...prev.filter((d) => d.designId !== ai.design!.designId),
+          ]);
+        }
+        if (ai.mode === "vision" && ai.brief) {
+          if (planRef.current?.designId === designId) {
+            appendChat("assistant", formatAiBriefChat(ai.brief, ai.skippedPieces));
+          }
+          const applied =
+            ai.appliedOperations > 0
+              ? ` - ${ai.appliedOperations} suggestion${ai.appliedOperations === 1 ? "" : "s"} applied`
+              : "";
+          showToast(`AI venue brief ready (AI estimate)${applied}`, "success");
+        } else if (planRef.current?.designId === designId) {
+          appendChat(
+            "assistant",
+            `AI venue brief unavailable: ${ai.reason || "no changes were made"}. Your plan is unchanged.`
+          );
+        }
+      } catch (error) {
+        if (planRef.current?.designId === designId) {
+          appendChat(
+            "assistant",
+            `AI venue brief unavailable: ${errorMessage(error)}. Your plan is unchanged.`
+          );
+        }
+        showToast(`AI venue brief skipped - ${errorMessage(error)}`, "info");
+      }
+    },
+    [appendChat, showToast]
+  );
+
   const handleCreatePlan = useCallback(
     async (input: CreatePlanInput, venuePhotos: File[] = []) => {
       const currentUser = userRef.current;
@@ -862,6 +934,9 @@ export default function Wedding3DStudio() {
         setSelectedId(null);
         planRef.current = finalPlan;
         setPlan(finalPlan);
+        if (uploadedPhotos > 0 && created.designId) {
+          void runAiBriefForPlan(token, created.designId);
+        }
         setNewPlanOpen(false);
         setTheme("reception");
         setRightTab("chat");
@@ -885,7 +960,7 @@ export default function Wedding3DStudio() {
         setCreatingPlan(false);
       }
     },
-    [creatingPlan, showToast]
+    [creatingPlan, runAiBriefForPlan, showToast]
   );
 
   const getStudioToken = useCallback(async () => {
@@ -893,6 +968,14 @@ export default function Wedding3DStudio() {
     if (!currentUser) throw new Error("Sign in again to continue.");
     return getIdTokenSafe(currentUser);
   }, []);
+
+  const handlePlannerHelp = useCallback(
+    async (payload: Parameters<typeof plannerHelp>[1]) => {
+      const token = await getStudioToken();
+      return plannerHelp(token, payload);
+    },
+    [getStudioToken]
+  );
 
   const applyVenuePhotos = useCallback((venuePhotos: VenuePhotoRef[]) => {
     const current = planRef.current;
@@ -2498,6 +2581,7 @@ export default function Wedding3DStudio() {
           if (!creatingPlan) setNewPlanOpen(false);
         }}
         onCreate={(input, venuePhotos) => void handleCreatePlan(input, venuePhotos)}
+        onPlannerHelp={handlePlannerHelp}
       />
 
       {/* Toast */}

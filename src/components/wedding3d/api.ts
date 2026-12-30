@@ -1,4 +1,4 @@
-import type { CatalogEquipmentItem, CreatePlanInput, DesignPlan, RevisionOp, VenuePhotoRef } from "./types";
+import type { CatalogEquipmentItem, CreatePlanInput, DesignAiBrief, DesignPlan, RevisionOp, VenuePhotoRef } from "./types";
 
 export class StudioApiError extends Error {
   status: number;
@@ -73,6 +73,9 @@ export async function generateDesign(token: string, input: CreatePlanInput): Pro
       lengthM: input.lengthM,
       widthM: input.widthM,
       ...(input.openSky ? { openSky: true } : { ceilingHeightM: input.ceilingHeightM }),
+      ...(input.shape === "l_shape" && input.notch
+        ? { shape: "l_shape", notch: { widthM: input.notch.widthM, depthM: input.notch.depthM } }
+        : {}),
     },
   };
   const data = await studioRequest<{ design: DesignPlan }>(token, "/generate", {
@@ -80,6 +83,67 @@ export async function generateDesign(token: string, input: CreatePlanInput): Pro
     body: JSON.stringify(body),
   });
   return data.design;
+}
+
+export interface PlannerHelpContext {
+  eventType?: string;
+  title?: string;
+  guestCount?: number;
+  layoutMode?: string;
+  widthM?: number;
+  lengthM?: number;
+  ceilingHeightM?: number;
+  openSky?: boolean;
+  step?: number;
+}
+
+export interface PlannerHelpUpdates {
+  title?: string;
+  eventType?: string;
+  guestCount?: number;
+  layoutMode?: string;
+  widthM?: number;
+  lengthM?: number;
+  ceilingHeightM?: number;
+  openSky?: boolean;
+}
+
+export interface PlannerHelpResponse {
+  success: boolean;
+  mode: "llm" | "unavailable";
+  reply: string;
+  updates: PlannerHelpUpdates;
+}
+
+export async function plannerHelp(
+  token: string,
+  payload: {
+    message: string;
+    history: Array<{ role: "user" | "assistant"; content: string }>;
+    current: PlannerHelpContext;
+  }
+): Promise<PlannerHelpResponse> {
+  return studioRequest<PlannerHelpResponse>(token, "/planner-help", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export interface AiBriefResponse {
+  success: boolean;
+  mode: "vision" | "unavailable";
+  reason?: string;
+  brief?: DesignAiBrief;
+  design: DesignPlan;
+  appliedOperations: number;
+  skippedPieces?: string[];
+}
+
+export async function requestAiPlanBrief(token: string, designId: string): Promise<AiBriefResponse> {
+  return studioRequest<AiBriefResponse>(token, `/${encodeURIComponent(designId)}/ai-brief`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }
 
 export async function reviseDesign(
