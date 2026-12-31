@@ -25,7 +25,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
   return (
     <>
       <Navbar />
-      <main className="flex-1 pb-[96px] md:pb-0">{children}</main>
+      <main className="flex-1">{children}</main>
       <Footer />
       <ConciergeBar />
     </>
