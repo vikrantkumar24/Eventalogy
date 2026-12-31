@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import PageHero from "@/components/PageHero";
+import AmbientVideoCard from "@/components/AmbientVideoCard";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");
 
@@ -288,7 +289,26 @@ export default function AboutPage() {
             From cricket league matchdays to comedy festivals and national summits — a snapshot of
             on-ground operations and production work across India.
           </p>
-          <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+            <AmbientVideoCard
+              src="/videos/wedding-stage-pyro.mp4"
+              poster="/videos/wedding-stage-pyro-poster.jpg"
+              badge="Live production"
+              title="Stage, LED & cold-pyro setups"
+              subtitle="Real Eventalogy event production running lighting, truss and stage effects."
+              aspectClass="aspect-video"
+            />
+            <AmbientVideoCard
+              src="/videos/wedding-decor-stage.mp4"
+              poster="/videos/wedding-decor-stage-poster.jpg"
+              badge="Decor & styling"
+              title="Floral & mandap setups"
+              subtitle="End-to-end staging, draping and hospitality coordination."
+              aspectClass="aspect-video"
+            />
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
             {PAST_WORK.map((event) => (
               <div key={event.title} className="border-t border-ink/10 pt-5">
                 <span className="inline-block rounded-full border border-ink/10 bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-dark">

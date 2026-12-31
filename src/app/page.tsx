@@ -49,6 +49,7 @@ import { PlanningRoadmap, TrustFaq } from "@/components/TrustExtras";
 import WhyChooseEventalogy from "@/components/WhyChooseEventalogy";
 import ProductMotionReel from "@/components/ProductMotionReel";
 import FeaturedPartnersShowcase from "@/components/FeaturedPartnersShowcase";
+import LiveEventReels from "@/components/LiveEventReels";
 
 const PARTNER_LOGOS = [
   { name: "NIT Raipur", src: "/partners/nitrr.jpg" },
@@ -899,6 +900,8 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+
+          <LiveEventReels />
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-6">
             <p className="text-xs text-white/55">
