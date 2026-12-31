@@ -121,7 +121,6 @@ const PAST_EVENTS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const [searchTab, setSearchTab] = useState<"partners" | "venues" | "vendors">("partners");
   const [heroRadius, setHeroRadius] = useState<number>(150);
   const [heroQuery, setHeroQuery] = useState("");
   const [previewTab, setPreviewTab] = useState<"plan" | "venues" | "budget">("plan");
@@ -195,8 +194,7 @@ export default function HomePage() {
   const handleHeroSearch = (event: React.FormEvent) => {
     event.preventDefault();
     const q = heroQuery.trim();
-    const tabParam = searchTab === "partners" ? "" : `tab=${searchTab}&`;
-    router.push(`/browse?${tabParam}radiusKm=${heroRadius}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    router.push(`/browse?radiusKm=${heroRadius}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   };
 
   const statVenues = counts.venues ? counts.venues.toLocaleString("en-IN") : "31,000+";
@@ -274,44 +272,12 @@ export default function HomePage() {
 
             {/* Unified Geo-Locked Partners Search Panel */}
             <div className="max-w-2xl rounded-[1.4rem] border border-ink/10 bg-white p-2.5 shadow-card">
-              <div className="flex flex-nowrap items-center justify-between gap-0.5 overflow-x-auto border-b border-borderLight px-0.5 pb-2 sm:justify-start sm:gap-1 sm:px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <button
-                  type="button"
-                  onClick={() => setSearchTab("partners")}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
-                    searchTab === "partners"
-                      ? "bg-ink text-white shadow-sm"
-                      : "text-textSecondary hover:bg-background hover:text-textPrimary"
-                  }`}
-                >
-                  <BadgeCheck className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
-                  <span>All Partners</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSearchTab("venues")}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
-                    searchTab === "venues"
-                      ? "bg-ink text-white shadow-sm"
-                      : "text-textSecondary hover:bg-background hover:text-textPrimary"
-                  }`}
-                >
-                  <Building2 className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
-                  <span>Venue Partners</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSearchTab("vendors")}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
-                    searchTab === "vendors"
-                      ? "bg-ink text-white shadow-sm"
-                      : "text-textSecondary hover:bg-background hover:text-textPrimary"
-                  }`}
-                >
-                  <Users className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
-                  <span>Vendor Partners</span>
-                </button>
-                <span className="ml-auto hidden shrink-0 items-center gap-1 pr-2 text-[11px] font-semibold whitespace-nowrap text-textMuted md:inline-flex">
+              <div className="flex items-center justify-between border-b border-borderLight px-1.5 pb-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm sm:text-sm">
+                  <BadgeCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <span>Partners</span>
+                </span>
+                <span className="inline-flex items-center gap-1 pr-1.5 text-[11px] font-semibold whitespace-nowrap text-textMuted">
                   <MapPin className="h-3.5 w-3.5 text-accent" />
                   Near you
                 </span>
