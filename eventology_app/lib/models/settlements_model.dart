@@ -380,6 +380,14 @@ class VendorSettlementCalculationBreakdownModel {
   final String currency;
   final bool isAvailable;
 
+  // 80/20 Margin Guardian split (vendor pool vs Eventalogy margin)
+  final int? vendorPoolPaise;
+  final int? vendorPoolBps;
+  final int? platformMarginPaise;
+  final String? splitLabel;
+  final bool? marginGuardDefaultApplied;
+  final bool? marginGuardOverrideUsed;
+
   const VendorSettlementCalculationBreakdownModel({
     required this.grossAmountPaise,
     required this.platformFeeBps,
@@ -389,6 +397,12 @@ class VendorSettlementCalculationBreakdownModel {
     required this.netAmountPaise,
     this.currency = 'INR',
     this.isAvailable = true,
+    this.vendorPoolPaise,
+    this.vendorPoolBps,
+    this.platformMarginPaise,
+    this.splitLabel,
+    this.marginGuardDefaultApplied,
+    this.marginGuardOverrideUsed,
   });
 
   factory VendorSettlementCalculationBreakdownModel.fromMap(Map<String, dynamic> map) {
@@ -401,15 +415,37 @@ class VendorSettlementCalculationBreakdownModel {
       netAmountPaise: (map['netAmountPaise'] as num?)?.toInt() ?? 0,
       currency: (map['currency'] as String?) ?? 'INR',
       isAvailable: (map['isAvailable'] as bool?) ?? true,
+      vendorPoolPaise: (map['vendorPoolPaise'] as num?)?.toInt(),
+      vendorPoolBps: (map['vendorPoolBps'] as num?)?.toInt(),
+      platformMarginPaise: (map['platformMarginPaise'] as num?)?.toInt(),
+      splitLabel: map['splitLabel'] as String?,
+      marginGuardDefaultApplied: map['marginGuardDefaultApplied'] as bool?,
+      marginGuardOverrideUsed: map['marginGuardOverrideUsed'] as bool?,
     );
   }
 
   static final NumberFormat _inrFormatter = NumberFormat('#,##,##0.00', 'en_IN');
 
+  static String _formatPct(int bps) {
+    final pct = bps / 100.0;
+    return pct == pct.roundToDouble()
+        ? pct.toStringAsFixed(0)
+        : pct.toStringAsFixed(2);
+  }
+
   double get grossAmountINR => grossAmountPaise / 100.0;
   double get platformFeeINR => platformFeePaise / 100.0;
   double get withholdingTaxINR => withholdingTaxPaise / 100.0;
   double get netAmountINR => netAmountPaise / 100.0;
+
+  int get effectiveVendorPoolPaise =>
+      vendorPoolPaise ?? (grossAmountPaise - platformFeePaise);
+  int get effectivePlatformMarginPaise => platformMarginPaise ?? platformFeePaise;
+  int get effectiveVendorPoolBps =>
+      vendorPoolBps ?? (10000 - platformFeeBps);
+
+  double get vendorPoolINR => effectiveVendorPoolPaise / 100.0;
+  double get platformMarginINR => effectivePlatformMarginPaise / 100.0;
 
   String get formattedGross => '₹${_inrFormatter.format(grossAmountINR)}';
   String get formattedPlatformFee =>
@@ -417,6 +453,13 @@ class VendorSettlementCalculationBreakdownModel {
   String get formattedWithholdingTax =>
       '₹${_inrFormatter.format(withholdingTaxINR)} (${(withholdingTaxBps / 100.0).toStringAsFixed(1)}%)';
   String get formattedNet => '₹${_inrFormatter.format(netAmountINR)}';
+  String get formattedVendorPool => '₹${_inrFormatter.format(vendorPoolINR)}';
+  String get formattedPlatformMargin =>
+      '₹${_inrFormatter.format(platformMarginINR)}';
+  String get vendorPoolPctLabel => '${_formatPct(effectiveVendorPoolBps)}%';
+  String get marginPctLabel => '${_formatPct(platformFeeBps)}%';
+  String get effectiveSplitLabel =>
+      splitLabel ?? '${_formatPct(effectiveVendorPoolBps)}/${_formatPct(platformFeeBps)}';
 }
 
 class VendorSettlementItemModel {
@@ -567,6 +610,8 @@ class VendorSettlementSummaryModel {
   final int reconciledPaidNetPaise;
   final int rejectedGrossPaise;
   final int totalPlatformFeePaise;
+  final int? totalVendorPoolPaise;
+  final int? totalPlatformMarginPaise;
   final int totalWithholdingTaxPaise;
   final int totalDeductionsPaise;
   final int netDisbursablePaise;
@@ -581,6 +626,8 @@ class VendorSettlementSummaryModel {
     required this.reconciledPaidNetPaise,
     required this.rejectedGrossPaise,
     required this.totalPlatformFeePaise,
+    this.totalVendorPoolPaise,
+    this.totalPlatformMarginPaise,
     required this.totalWithholdingTaxPaise,
     required this.totalDeductionsPaise,
     required this.netDisbursablePaise,
@@ -597,6 +644,8 @@ class VendorSettlementSummaryModel {
       reconciledPaidNetPaise: (map['reconciledPaidNetPaise'] as num?)?.toInt() ?? 0,
       rejectedGrossPaise: (map['rejectedGrossPaise'] as num?)?.toInt() ?? 0,
       totalPlatformFeePaise: (map['totalPlatformFeePaise'] as num?)?.toInt() ?? 0,
+      totalVendorPoolPaise: (map['totalVendorPoolPaise'] as num?)?.toInt(),
+      totalPlatformMarginPaise: (map['totalPlatformMarginPaise'] as num?)?.toInt(),
       totalWithholdingTaxPaise: (map['totalWithholdingTaxPaise'] as num?)?.toInt() ?? 0,
       totalDeductionsPaise: (map['totalDeductionsPaise'] as num?)?.toInt() ?? 0,
       netDisbursablePaise: (map['netDisbursablePaise'] as num?)?.toInt() ?? 0,
@@ -627,23 +676,45 @@ class VendorSettlementSummaryModel {
   String get formattedTotalWithholdingTax => '₹${_inrFormatter.format(totalWithholdingTaxINR)}';
   String get formattedTotalDeductions => '₹${_inrFormatter.format(totalDeductionsINR)}';
   String get formattedNetDisbursable => '₹${_inrFormatter.format(netDisbursableINR)}';
+
+  bool get hasMarginBreakdown =>
+      totalVendorPoolPaise != null && totalPlatformMarginPaise != null;
+
+  double get totalVendorPoolINR => (totalVendorPoolPaise ?? 0) / 100.0;
+  double get totalPlatformMarginINR => (totalPlatformMarginPaise ?? 0) / 100.0;
+
+  String get formattedVendorPool =>
+      '₹${_inrFormatter.format(totalVendorPoolINR)}';
+  String get formattedPlatformMargin =>
+      '₹${_inrFormatter.format(totalPlatformMarginINR)}';
 }
 
 class VendorSettlementHistoryResponseModel {
   final String vendorId;
   final List<VendorSettlementItemModel> settlements;
   final VendorSettlementSummaryModel summary;
+  final String? marginPolicySplitLabel;
+  final int? marginPolicyPlatformFeeBps;
+  final int? marginPolicyVendorPoolBps;
+  final String? marginPolicyDescription;
 
   const VendorSettlementHistoryResponseModel({
     required this.vendorId,
     required this.settlements,
     required this.summary,
+    this.marginPolicySplitLabel,
+    this.marginPolicyPlatformFeeBps,
+    this.marginPolicyVendorPoolBps,
+    this.marginPolicyDescription,
   });
 
   factory VendorSettlementHistoryResponseModel.fromMap(Map<String, dynamic> map) {
     final list = map['settlements'] as List<dynamic>? ?? [];
     final summaryMap = map['summary'] is Map
         ? Map<String, dynamic>.from(map['summary'] as Map)
+        : <String, dynamic>{};
+    final policyMap = map['marginPolicy'] is Map
+        ? Map<String, dynamic>.from(map['marginPolicy'] as Map)
         : <String, dynamic>{};
 
     return VendorSettlementHistoryResponseModel(
@@ -654,6 +725,29 @@ class VendorSettlementHistoryResponseModel {
               ))
           .toList(),
       summary: VendorSettlementSummaryModel.fromMap(summaryMap),
+      marginPolicySplitLabel: policyMap['splitLabel'] as String?,
+      marginPolicyPlatformFeeBps:
+          (policyMap['platformFeeBps'] as num?)?.toInt(),
+      marginPolicyVendorPoolBps: (policyMap['vendorPoolBps'] as num?)?.toInt(),
+      marginPolicyDescription: policyMap['description'] as String?,
     );
+  }
+
+  String get marginPolicySplitLabelOrDefault => marginPolicySplitLabel ?? '80/20';
+  int get marginPolicyPlatformFeeBpsOrDefault =>
+      marginPolicyPlatformFeeBps ?? 2000;
+  int get marginPolicyVendorPoolBpsOrDefault =>
+      marginPolicyVendorPoolBps ?? 8000;
+
+  String get marginPolicyPctLabels {
+    String fmt(int bps) {
+      final pct = bps / 100.0;
+      return pct == pct.roundToDouble()
+          ? pct.toStringAsFixed(0)
+          : pct.toStringAsFixed(2);
+    }
+
+    return '${fmt(marginPolicyVendorPoolBpsOrDefault)}% vendor pool / '
+        '${fmt(marginPolicyPlatformFeeBpsOrDefault)}% Eventalogy margin';
   }
 }

@@ -36,6 +36,8 @@ export interface GroupChatParticipant {
 
 export interface EventGroupChatRoom {
   eventId: string;
+  /** Response-only enrichment when the linked event document exists. */
+  eventTitle?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -270,6 +272,49 @@ export class EventGroupChatService {
     };
     await this.saveRoom(room);
     return room;
+  }
+
+  /**
+   * Lists event group chat rooms visible to the authenticated actor (host,
+   * vendor participant, coordinator or admin). Most recently updated first.
+   */
+  static async listRoomsForActor(actor: GroupChatActor): Promise<EventGroupChatRoom[]> {
+    if (!actor?.uid) {
+      throw new GroupChatError(
+        "Authenticated user required.",
+        "GROUP_CHAT_AUTH_REQUIRED",
+        401
+      );
+    }
+    let rooms: EventGroupChatRoom[] = [];
+    if (this.shouldUseFirestore()) {
+      try {
+        const snap = await db.collection(ROOMS_COLLECTION).limit(200).get();
+        rooms = (snap.docs ?? []).map((d: any) => asRecord(d.data()) as EventGroupChatRoom);
+      } catch {
+        rooms = [];
+      }
+    } else {
+      rooms = Array.from(this.memoryRooms.values()).map((r) => this.clone(r));
+    }
+
+    const visible = rooms.filter((room) => this.canAccessRoom(room, actor));
+    const enriched: EventGroupChatRoom[] = [];
+    for (const room of visible) {
+      const eventDoc = await this.readEvent(room.eventId);
+      const title = eventDoc?.title ?? eventDoc?.eventName ?? eventDoc?.name;
+      enriched.push(
+        this.clone({
+          ...room,
+          ...(title ? { eventTitle: String(title) } : {}),
+        })
+      );
+    }
+    enriched.sort((a, b) => {
+      const byUpdated = String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+      return byUpdated !== 0 ? byUpdated : String(a.eventId).localeCompare(String(b.eventId));
+    });
+    return enriched;
   }
 
   /** Reads an existing room; throws 404/403 according to access rules. */

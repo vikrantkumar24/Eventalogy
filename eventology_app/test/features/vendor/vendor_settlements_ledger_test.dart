@@ -486,5 +486,184 @@ void main() {
       expect(find.text('Gross Amount'), findsOneWidget);
       expect(find.text('Net Statement Amount'), findsOneWidget);
     });
+
+    test('11. Parses Margin Guardian 80/20 fields from vendor-history response', () {
+      final response = VendorSettlementHistoryResponseModel.fromMap({
+        'vendorId': 'vnd_royal_catering',
+        'marginPolicy': {
+          'platformFeeBps': 2000,
+          'vendorPoolBps': 8000,
+          'splitLabel': '80/20',
+          'description': '80% vendor pool / 20% Eventalogy margin by default',
+        },
+        'summary': {
+          'currency': 'INR',
+          'totalGrossPaise': 350000,
+          'pendingApprovalGrossPaise': 100000,
+          'approvedReservedNetPaise': 180000,
+          'reconciledPaidNetPaise': 45000,
+          'rejectedGrossPaise': 30000,
+          'totalPlatformFeePaise': 20000,
+          'totalVendorPoolPaise': 80000,
+          'totalPlatformMarginPaise': 20000,
+          'totalWithholdingTaxPaise': 0,
+          'totalDeductionsPaise': 20000,
+          'netDisbursablePaise': 80000,
+          'disbursementConfigured': false,
+          'systemLimitationNotice': 'Automated payouts are currently unconfigured.',
+        },
+        'settlements': [
+          {
+            'settlementId': 'stl_margin_01',
+            'proposalReference': 'PROP_MARGIN_01',
+            'eventId': 'evt_1',
+            'vendorId': 'vnd_royal_catering',
+            'allocationId': 'alloc_1',
+            'grossAmountPaise': 100000,
+            'deductionsPaise': 20000,
+            'netAmountPaise': 80000,
+            'status': 'approved',
+            'calculationBreakdown': {
+              'grossAmountPaise': 100000,
+              'platformFeeBps': 2000,
+              'platformFeePaise': 20000,
+              'withholdingTaxBps': 0,
+              'withholdingTaxPaise': 0,
+              'netAmountPaise': 80000,
+              'currency': 'INR',
+              'isAvailable': true,
+              'vendorPoolBps': 8000,
+              'vendorPoolPaise': 80000,
+              'platformMarginPaise': 20000,
+              'splitLabel': '80/20',
+              'marginGuardDefaultApplied': true,
+            },
+          },
+        ],
+      });
+
+      expect(response.marginPolicySplitLabel, '80/20');
+      expect(response.marginPolicyPctLabels, '80% vendor pool / 20% Eventalogy margin');
+      final summary = response.summary;
+      expect(summary.hasMarginBreakdown, isTrue);
+      expect(summary.totalVendorPoolPaise, 80000);
+      expect(summary.totalPlatformMarginPaise, 20000);
+      expect(summary.formattedVendorPool, '₹800.00');
+      expect(summary.formattedPlatformMargin, '₹200.00');
+      final breakdown = response.settlements.single.calculationBreakdown!;
+      expect(breakdown.vendorPoolBps, 8000);
+      expect(breakdown.vendorPoolPaise, 80000);
+      expect(breakdown.platformMarginPaise, 20000);
+      expect(breakdown.effectiveSplitLabel, '80/20');
+      expect(breakdown.vendorPoolPctLabel, '80%');
+      expect(breakdown.marginPctLabel, '20%');
+      expect(breakdown.formattedVendorPool, '₹800.00');
+      expect(breakdown.formattedPlatformMargin, '₹200.00');
+    });
+
+    testWidgets('12. Shows 80% vendor pool / 20% Eventalogy margin breakdown on settlements screen', (tester) async {
+      configureViewport(tester);
+
+      final marginSummary = VendorSettlementSummaryModel(
+        totalGrossPaise: 100000,
+        pendingApprovalGrossPaise: 0,
+        approvedReservedNetPaise: 80000,
+        reconciledPaidNetPaise: 0,
+        rejectedGrossPaise: 0,
+        totalPlatformFeePaise: 20000,
+        totalVendorPoolPaise: 80000,
+        totalPlatformMarginPaise: 20000,
+        totalWithholdingTaxPaise: 0,
+        totalDeductionsPaise: 20000,
+        netDisbursablePaise: 80000,
+        disbursementConfigured: false,
+        systemLimitationNotice: 'Automated payouts are currently unconfigured.',
+      );
+      final marginSettlement = VendorSettlementItemModel(
+        settlementId: 'stl_margin_01',
+        proposalReference: 'PROP_MARGIN_01',
+        eventId: 'evt_margin',
+        eventTitle: 'Margin Gala',
+        vendorId: 'vnd_royal_catering',
+        allocationId: 'alloc_margin',
+        grossAmountPaise: 100000,
+        deductionsPaise: 20000,
+        netAmountPaise: 80000,
+        status: 'approved',
+        calculationBreakdown: const VendorSettlementCalculationBreakdownModel(
+          grossAmountPaise: 100000,
+          platformFeeBps: 2000,
+          platformFeePaise: 20000,
+          withholdingTaxBps: 0,
+          withholdingTaxPaise: 0,
+          netAmountPaise: 80000,
+          isAvailable: true,
+          vendorPoolBps: 8000,
+          vendorPoolPaise: 80000,
+          platformMarginPaise: 20000,
+          splitLabel: '80/20',
+          marginGuardDefaultApplied: true,
+        ),
+        proposedAt: DateTime(2026, 12, 31, 10),
+        approvedAt: DateTime(2026, 12, 31, 11),
+        disbursementStatus: 'payout_not_configured',
+      );
+      final mockApi = MockSettlementApiService(
+        onFetchHistory: ({status, limit}) async {
+          return VendorSettlementHistoryResponseModel(
+            vendorId: 'vnd_royal_catering',
+            settlements: [marginSettlement],
+            summary: marginSummary,
+            marginPolicySplitLabel: '80/20',
+            marginPolicyPlatformFeeBps: 2000,
+            marginPolicyVendorPoolBps: 8000,
+            marginPolicyDescription: '80% vendor pool / 20% Eventalogy margin by default',
+          );
+        },
+      );
+
+      await tester.pumpWidget(buildTestWidget(apiService: mockApi));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Margin Guardian Split'), findsOneWidget);
+      expect(find.text('80% Vendor Pool / 20% Eventalogy Margin'), findsOneWidget);
+      expect(find.text('Vendor Pool (80%)'), findsWidgets);
+      expect(find.text('Eventalogy Margin (20%)'), findsOneWidget);
+      expect(find.text('₹800.00'), findsWidgets);
+      expect(find.text('- ₹200.00'), findsWidgets);
+      expect(
+        find.textContaining('Margin split 80/20: Vendor pool ₹800.00 • Eventalogy margin ₹200.00'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('PROP_MARGIN_01'));
+      await tester.pumpAndSettle();
+      expect(find.text('Statement #PROP_MARGIN_01'), findsOneWidget);
+      expect(find.text('Vendor Pool (80%)'), findsWidgets);
+      expect(find.text('Eventalogy Margin (20%)'), findsWidgets);
+    });
+
+    testWidgets('13. Shows planned 80/20 note when backend lacks margin breakdown fields', (tester) async {
+      configureViewport(tester);
+      final mockApi = MockSettlementApiService(
+        onFetchHistory: ({status, limit}) async {
+          return VendorSettlementHistoryResponseModel(
+            vendorId: 'vnd_royal_catering',
+            settlements: sampleSettlements,
+            summary: sampleSummary,
+          );
+        },
+      );
+
+      await tester.pumpWidget(buildTestWidget(apiService: mockApi));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Margin Guardian Split'), findsOneWidget);
+      expect(find.text('80% Vendor Pool / 20% Eventalogy Margin'), findsOneWidget);
+      expect(
+        find.textContaining('Detailed vendor pool and Eventalogy margin figures will appear here'),
+        findsOneWidget,
+      );
+    });
   });
 }

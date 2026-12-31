@@ -1645,6 +1645,45 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
       expect(s2.disbursementStatus).toBe("payout_not_configured");
     });
 
+    it("exposes the default 80/20 Margin Guardian breakdown on vendor-history", async () => {
+      currentTestUser = { uid: "admin_super_1", email: "admin@eventology.in", role: "admin" };
+      const p = await axios.post(
+        `${baseURL}/api/settlements/propose`,
+        {
+          paymentId: "pay_captured_01",
+          allocationId: "alloc_catering_01",
+          proposedAmountPaise: 100000,
+          proposalReference: "PROP_MARGIN_80_20",
+        },
+        { headers: { Authorization: "Bearer token" } }
+      );
+      expect(p.status).toBe(200);
+      const s = p.data.settlement;
+      await axios.post(`${baseURL}/api/settlements/${s.settlementId}/approve`, {}, {
+        headers: { Authorization: "Bearer token" },
+      });
+
+      currentTestUser = { uid: "vendor_user_1", email: "royal@cater.in", role: "vendor" };
+      const res = await axios.get(`${baseURL}/api/settlements/vendor-history`, {
+        headers: { Authorization: "Bearer vendor1_token" },
+      });
+      expect(res.status).toBe(200);
+      expect(res.data.marginPolicy.splitLabel).toBe("80/20");
+      expect(res.data.marginPolicy.platformFeeBps).toBe(2000);
+      expect(res.data.marginPolicy.vendorPoolBps).toBe(8000);
+
+      const item = res.data.settlements.find((x: any) => x.settlementId === s.settlementId);
+      expect(item).toBeDefined();
+      expect(item.calculationBreakdown.platformFeeBps).toBe(2000);
+      expect(item.calculationBreakdown.vendorPoolBps).toBe(8000);
+      expect(item.calculationBreakdown.vendorPoolPaise).toBe(80000);
+      expect(item.calculationBreakdown.platformMarginPaise).toBe(20000);
+      expect(item.calculationBreakdown.splitLabel).toBe("80/20");
+      expect(item.calculationBreakdown.marginGuardDefaultApplied).toBe(true);
+      expect(res.data.summary.totalPlatformMarginPaise).toBe(20000);
+      expect(res.data.summary.totalVendorPoolPaise).toBe(80000);
+    });
+
     it("supports status filtering (e.g. ?status=approved and ?status=paid)", async () => {
       currentTestUser = { uid: "vendor_user_1", email: "royal@cater.in", role: "vendor" };
 

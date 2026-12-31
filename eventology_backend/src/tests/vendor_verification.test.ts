@@ -251,6 +251,35 @@ describe("Vendor 24-hour verification + deny-and-swap", () => {
     ).rejects.toThrow(/Cannot deny/);
   });
 
+  it("lists requests for a single vendor and auto-expires overdue ones", async () => {
+    const v1Req = await VendorVerificationService.createVerificationRequest({
+      vendorId: "v1",
+      category: "Audio",
+      requestedBy: "user_1",
+      now: T0,
+    });
+    const v2Req = await VendorVerificationService.createVerificationRequest({
+      vendorId: "v2",
+      category: "Audio",
+      requestedBy: "user_1",
+      now: T0,
+    });
+    const v1Pending = await VendorVerificationService.listRequestsForVendor("v1", "2026-12-31T11:00:00.000Z");
+    expect(v1Pending.map((r) => r.requestId)).toEqual([v1Req.requestId]);
+    expect(v1Pending[0].status).toBe("pending");
+
+    const v1Expired = await VendorVerificationService.listRequestsForVendor("v1", "2027-01-02T10:00:00.000Z");
+    expect(v1Expired).toHaveLength(1);
+    expect(v1Expired[0].status).toBe("expired");
+    expect(v1Expired[0].swapTriggered).toBe(true);
+    expect(v1Expired[0].backupRecommendations.some((b) => b.vendorId === "v1")).toBe(false);
+    // Other vendor's request stays scoped to that vendor and pending before expiry
+    const v2StillPending = await VendorVerificationService.listRequestsForVendor("v2", "2026-12-31T11:00:00.000Z");
+    expect(v2StillPending).toHaveLength(1);
+    expect(v2StillPending[0].status).toBe("pending");
+    expect(v2StillPending[0].requestId).toBe(v2Req.requestId);
+  });
+
   it("allows a user to add a preferred vendor with a 24h verification request", async () => {
     const { preference, verificationRequest } = await VendorVerificationService.addPreferredVendor({
       userId: "user_1",
@@ -333,6 +362,104 @@ describe("Vendor verification & preferred vendor routes (/api/rfq)", () => {
     } catch (err: any) {
       expect(err.response.status).toBe(403);
     }
+  });
+
+  it("lets an addressed vendor list, verify and deny their own requests but blocks other vendors", async () => {
+    // Link vendor v1 to vendor user vendor_u1; v2 to vendor_u2
+    store.vendors.v1.userId = "vendor_u1";
+    store.vendors.v2.userId = "vendor_u2";
+
+    mockUser = { uid: "host_1", role: "user", email: "host@example.com" };
+    const createRes = await axios.post(`${baseUrl}/api/rfq/verifications/request`, {
+      vendorId: "v1",
+      category: "Audio",
+      vendorName: "Denied Audio Co",
+    });
+    const requestId = createRes.data.request.requestId;
+
+    // Vendor owner can list own requests
+    mockUser = { uid: "vendor_u1", role: "vendor", vendorId: "v1", email: "v1@example.com" };
+    const listRes = await axios.get(`${baseUrl}/api/rfq/vendor/v1/verifications`, {
+      headers: { Authorization: "Bearer token" },
+    });
+    expect(listRes.status).toBe(200);
+    expect(listRes.data.vendorId).toBe("v1");
+    expect(listRes.data.requests).toHaveLength(1);
+    expect(listRes.data.requests[0].requestId).toBe(requestId);
+
+    // Another vendor cannot list or respond to v1's requests
+    mockUser = { uid: "vendor_u2", role: "vendor", vendorId: "v2", email: "v2@example.com" };
+    try {
+      await axios.get(`${baseUrl}/api/rfq/vendor/v1/verifications`, {
+        headers: { Authorization: "Bearer token" },
+      });
+      throw new Error("Should have failed with 403");
+    } catch (err: any) {
+      expect(err.response.status).toBe(403);
+    }
+    try {
+      await axios.post(
+        `${baseUrl}/api/rfq/verifications/${requestId}/verify`,
+        { note: "not mine" },
+        { headers: { Authorization: "Bearer token" } }
+      );
+      throw new Error("Should have failed with 403");
+    } catch (err: any) {
+      expect(err.response.status).toBe(403);
+    }
+    try {
+      await axios.get(`${baseUrl}/api/rfq/verifications/${requestId}`, {
+        headers: { Authorization: "Bearer token" },
+      });
+      throw new Error("Should have failed with 403");
+    } catch (err: any) {
+      expect(err.response.status).toBe(403);
+    }
+
+    // Addressed vendor can verify their own request with a note
+    mockUser = { uid: "vendor_u1", role: "vendor", vendorId: "v1", email: "v1@example.com" };
+    const verifyRes = await axios.post(
+      `${baseUrl}/api/rfq/verifications/${requestId}/verify`,
+      { note: "Documents uploaded" },
+      { headers: { Authorization: "Bearer token" } }
+    );
+    expect(verifyRes.status).toBe(200);
+    expect(verifyRes.data.request.status).toBe("verified");
+    expect(verifyRes.data.request.decisionNote).toBe("Documents uploaded");
+    expect(verifyRes.data.request.decidedBy).toBe("vendor_u1");
+
+    // Addressed vendor can deny their own request with a reason and gets backups
+    mockUser = { uid: "host_1", role: "user", email: "host@example.com" };
+    const createRes2 = await axios.post(`${baseUrl}/api/rfq/verifications/request`, {
+      vendorId: "v1",
+      category: "Audio",
+    });
+    const requestId2 = createRes2.data.request.requestId;
+    mockUser = { uid: "vendor_u1", role: "vendor", vendorId: "v1", email: "v1@example.com" };
+    const denyRes = await axios.post(
+      `${baseUrl}/api/rfq/verifications/${requestId2}/deny`,
+      {
+        reason: "Not available on event date",
+        backupCandidates: [{ vendorId: "v_injected", name: "Injected", rating: 5 }],
+      },
+      { headers: { Authorization: "Bearer token" } }
+    );
+    expect(denyRes.status).toBe(200);
+    expect(denyRes.data.request.status).toBe("denied");
+    expect(denyRes.data.request.denyReason).toBe("Not available on event date");
+    expect(denyRes.data.swapTriggered).toBe(true);
+    expect(denyRes.data.backupRecommendations.length).toBeGreaterThan(0);
+    // Vendor-supplied backupCandidates are ignored; automatic backups exclude the denied vendor
+    expect(denyRes.data.backupRecommendations.some((b: any) => b.vendorId === "v_injected")).toBe(false);
+    expect(denyRes.data.backupRecommendations.some((b: any) => b.vendorId === "v1")).toBe(false);
+
+    // Admin behavior preserved: admin can still list any vendor's requests
+    mockUser = { uid: "admin_1", role: "admin", email: "admin@example.com" };
+    const adminList = await axios.get(`${baseUrl}/api/rfq/vendor/v1/verifications`, {
+      headers: { Authorization: "Bearer token" },
+    });
+    expect(adminList.status).toBe(200);
+    expect(adminList.data.requests).toHaveLength(2);
   });
 
   it("lets a user add and list their preferred vendor with a 24h verification request", async () => {

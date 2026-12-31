@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/rfq_model.dart';
 import '../../../services/rfq_api_service.dart';
+import '../../../services/vendor_verification_api_service.dart';
 import '../vendor_session.dart';
+import '../verification/vendor_verification_panel.dart';
 import 'widgets/vendor_quotation_submission_dialog.dart';
 import 'widgets/vendor_rfq_card.dart';
 
@@ -11,12 +13,14 @@ class VendorRfqInboxView extends StatefulWidget {
   final String? vendorId;
   final String? vendorName;
   final RfqApiService? apiService;
+  final VendorVerificationApiService? verificationApiService;
 
   const VendorRfqInboxView({
     super.key,
     this.vendorId,
     this.vendorName,
     this.apiService,
+    this.verificationApiService,
   });
 
   @override
@@ -25,10 +29,13 @@ class VendorRfqInboxView extends StatefulWidget {
 
 class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
   late final RfqApiService _apiService;
+  final GlobalKey<VendorVerificationPanelState> _verificationKey =
+      GlobalKey<VendorVerificationPanelState>();
   List<RfqPackageModel> _packages = [];
   bool _isLoading = true;
   String? _errorMessage;
   String? _processingPackageId;
+  String _activeTab = 'quotes';
 
   String _selectedCategory = 'All';
   String _selectedStatus = 'All';
@@ -244,9 +251,9 @@ class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Quote requests',
-              style: TextStyle(
+            Text(
+              _activeTab == 'quotes' ? 'Quote requests' : 'Verification',
+              style: const TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -264,13 +271,41 @@ class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
           ],
         ),
         actions: [
+          if (_activeTab == 'quotes')
+            TextButton.icon(
+              key: const Key('vendor_rfq_tab_verification'),
+              onPressed: () => setState(() => _activeTab = 'verification'),
+              icon: const Icon(Icons.verified_user_outlined, size: 17),
+              label: const Text('Verification'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+              ),
+            )
+          else
+            TextButton.icon(
+              key: const Key('vendor_rfq_tab_quotes'),
+              onPressed: () => setState(() => _activeTab = 'quotes'),
+              icon: const Icon(Icons.inbox_outlined, size: 17),
+              label: const Text('RFQs'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+              ),
+            ),
           IconButton(
             icon: const Icon(
               Icons.refresh_rounded,
               color: AppColors.textPrimary,
             ),
-            onPressed: _loadPackages,
-            tooltip: 'Refresh quote requests',
+            onPressed: () {
+              if (_activeTab == 'quotes') {
+                _loadPackages();
+              } else {
+                _verificationKey.currentState?.refresh();
+              }
+            },
+            tooltip: _activeTab == 'quotes'
+                ? 'Refresh quote requests'
+                : 'Refresh verification requests',
           ),
           const SizedBox(width: 4),
         ],
@@ -279,62 +314,74 @@ class _VendorRfqInboxViewState extends State<VendorRfqInboxView> {
           child: Divider(color: AppColors.glassBorder, height: 1),
         ),
       ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            )
-          : _errorMessage != null
-          ? _buildErrorView()
-          : RefreshIndicator(
-              color: AppColors.primary,
-              backgroundColor: AppColors.surface,
-              onRefresh: _loadPackages,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  isDesktop ? 28 : 16,
-                  isDesktop ? 24 : 16,
-                  isDesktop ? 28 : 16,
-                  40,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1040),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildSummaryMetrics(),
-                        const SizedBox(height: 18),
-                        _buildCategoryFilter(),
-                        const SizedBox(height: 10),
-                        _buildStatusFilter(),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Requests (${_filteredPackages.length})',
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_filteredPackages.isEmpty)
-                          _buildEmptyState()
-                        else
-                          ..._filteredPackages.map(
-                            (pkg) => VendorRfqCard(
-                              package: pkg,
-                              isProcessing: _processingPackageId == pkg.id,
-                              onAcknowledge: _handleAcknowledge,
-                              onQuote: _handleQuote,
-                            ),
-                          ),
-                      ],
-                    ),
+      body: _activeTab == 'quotes'
+          ? _buildQuotesBody(isDesktop)
+          : VendorVerificationPanel(
+              key: _verificationKey,
+              vendorId: _resolveVendorId(),
+              apiService: widget.verificationApiService,
+            ),
+    );
+  }
+
+  Widget _buildQuotesBody(bool isDesktop) {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+    if (_errorMessage != null) {
+      return _buildErrorView();
+    }
+    return RefreshIndicator(
+      color: AppColors.primary,
+      backgroundColor: AppColors.surface,
+      onRefresh: _loadPackages,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          isDesktop ? 28 : 16,
+          isDesktop ? 24 : 16,
+          isDesktop ? 28 : 16,
+          40,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1040),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSummaryMetrics(),
+                const SizedBox(height: 18),
+                _buildCategoryFilter(),
+                const SizedBox(height: 10),
+                _buildStatusFilter(),
+                const SizedBox(height: 20),
+                Text(
+                  'Requests (${_filteredPackages.length})',
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                if (_filteredPackages.isEmpty)
+                  _buildEmptyState()
+                else
+                  ..._filteredPackages.map(
+                    (pkg) => VendorRfqCard(
+                      package: pkg,
+                      isProcessing: _processingPackageId == pkg.id,
+                      onAcknowledge: _handleAcknowledge,
+                      onQuote: _handleQuote,
+                    ),
+                  ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 

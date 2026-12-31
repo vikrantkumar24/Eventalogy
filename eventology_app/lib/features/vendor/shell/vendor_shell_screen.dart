@@ -24,6 +24,7 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
     Icons.request_quote_outlined,
     Icons.event_available_outlined,
     Icons.account_balance_wallet_outlined,
+    Icons.chat_bubble_outline_rounded,
     Icons.person_outline_rounded,
   ];
 
@@ -32,6 +33,7 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
     'Quote requests',
     'Bookings',
     'Payments',
+    'Event chat',
     'Profile',
   ];
 
@@ -40,6 +42,7 @@ class _VendorShellScreenState extends State<VendorShellScreen> {
     'Quotes',
     'Bookings',
     'Payments',
+    'Chat',
     'Profile',
   ];
 

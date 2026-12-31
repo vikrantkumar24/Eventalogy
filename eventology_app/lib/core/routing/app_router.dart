@@ -43,6 +43,7 @@ import '../../features/user/operations/screens/live_run_of_show_screen.dart';
 import '../../features/user/operations/screens/live_ros_picker_screen.dart';
 import '../../features/user/operations/screens/crew_station_screen.dart';
 import '../../features/vendor/rfq/vendor_rfq_inbox_view.dart';
+import '../../features/vendor/chat/vendor_event_chat_view.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/user/ai/screens/ai_workspace_screen.dart';
 import '../../features/user/design/design_studio_screen.dart';
@@ -201,6 +202,14 @@ final appRouter = GoRouter(
             GoRoute(
               path: '/vendor/settlements',
               builder: (context, state) => const VendorSettlementsLedgerView(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/vendor/chat',
+              builder: (context, state) => const VendorEventChatView(),
             ),
           ],
         ),

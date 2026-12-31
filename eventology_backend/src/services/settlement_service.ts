@@ -163,6 +163,20 @@ export interface VendorSettlementCalculationBreakdown {
   netAmountPaise: number;
   currency: string;
   isAvailable: boolean;
+  /** 80/20 Margin Guardian split (vendor pool vs Eventalogy margin). */
+  vendorPoolBps?: number;
+  vendorPoolPaise?: number;
+  platformMarginPaise?: number;
+  marginGuardDefaultApplied?: boolean;
+  marginGuardOverrideUsed?: boolean;
+  splitLabel?: string;
+}
+
+function formatVendorSplitLabel(platformFeeBps: number): string {
+  const vendorPct = (10000 - platformFeeBps) / 100;
+  const marginPct = platformFeeBps / 100;
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
+  return `${fmt(vendorPct)}/${fmt(marginPct)}`;
 }
 
 export interface VendorSettlementHistoryItem {
@@ -207,6 +221,10 @@ export interface VendorSettlementSummary {
   reconciledPaidNetPaise: number;
   rejectedGrossPaise: number;
   totalPlatformFeePaise: number;
+  /** Vendor pool share (gross minus Eventalogy margin) for approved/processing/paid settlements. */
+  totalVendorPoolPaise: number;
+  /** Eventalogy margin share for approved/processing/paid settlements. */
+  totalPlatformMarginPaise: number;
   totalWithholdingTaxPaise: number;
   totalDeductionsPaise: number;
   netDisbursablePaise: number;
@@ -1483,6 +1501,8 @@ export class SettlementService {
     let reconciledPaidNetPaise = 0;
     let rejectedGrossPaise = 0;
     let totalPlatformFeePaise = 0;
+    let totalVendorPoolPaise = 0;
+    let totalPlatformMarginPaise = 0;
     let totalWithholdingTaxPaise = 0;
     let totalDeductionsPaise = 0;
     let netDisbursablePaise = 0;
@@ -1494,15 +1514,44 @@ export class SettlementService {
 
       let calculationBreakdown: VendorSettlementCalculationBreakdown;
       if (s.calculationInputs && typeof s.calculationInputs.grossAmountPaise === "number") {
+        const calcGross = Math.round(s.calculationInputs.grossAmountPaise);
+        const platformFeeBps = s.calculationInputs.platformFeeBps ?? 0;
+        const platformFeePaise = Math.round(s.calculationInputs.platformFeePaise ?? 0);
+        const vendorPoolBps =
+          typeof s.calculationInputs.vendorPoolBps === "number"
+            ? s.calculationInputs.vendorPoolBps
+            : Math.max(0, 10000 - platformFeeBps);
+        const vendorPoolPaise =
+          typeof s.calculationInputs.vendorPoolPaise === "number"
+            ? Math.round(s.calculationInputs.vendorPoolPaise)
+            : Math.max(0, calcGross - platformFeePaise);
+        const defaultApplied =
+          typeof s.calculationInputs.marginGuardDefaultApplied === "boolean"
+            ? s.calculationInputs.marginGuardDefaultApplied
+            : typeof s.marginGuard?.defaultApplied === "boolean"
+            ? s.marginGuard.defaultApplied
+            : undefined;
+        const overrideUsed =
+          typeof s.calculationInputs.marginGuardOverrideUsed === "boolean"
+            ? s.calculationInputs.marginGuardOverrideUsed
+            : typeof s.marginGuard?.overrideUsed === "boolean"
+            ? s.marginGuard.overrideUsed
+            : undefined;
         calculationBreakdown = {
-          grossAmountPaise: Math.round(s.calculationInputs.grossAmountPaise),
-          platformFeeBps: s.calculationInputs.platformFeeBps ?? 0,
-          platformFeePaise: Math.round(s.calculationInputs.platformFeePaise ?? 0),
+          grossAmountPaise: calcGross,
+          platformFeeBps,
+          platformFeePaise,
           withholdingTaxBps: s.calculationInputs.withholdingTaxBps ?? 0,
           withholdingTaxPaise: Math.round(s.calculationInputs.withholdingTaxPaise ?? 0),
           netAmountPaise: Math.round(s.calculationInputs.netAmountPaise ?? net),
           currency: s.currency || "INR",
           isAvailable: true,
+          vendorPoolBps,
+          vendorPoolPaise,
+          platformMarginPaise: platformFeePaise,
+          ...(defaultApplied !== undefined ? { marginGuardDefaultApplied: defaultApplied } : {}),
+          ...(overrideUsed !== undefined ? { marginGuardOverrideUsed: overrideUsed } : {}),
+          splitLabel: formatVendorSplitLabel(platformFeeBps),
         };
       } else {
         calculationBreakdown = {
@@ -1526,12 +1575,16 @@ export class SettlementService {
         netDisbursablePaise += net;
         totalGrossPaise += gross;
         totalPlatformFeePaise += (s.calculationInputs?.platformFeePaise || 0);
+        totalPlatformMarginPaise += calculationBreakdown.platformMarginPaise ?? 0;
+        totalVendorPoolPaise += calculationBreakdown.vendorPoolPaise ?? 0;
         totalWithholdingTaxPaise += (s.calculationInputs?.withholdingTaxPaise || 0);
         totalDeductionsPaise += deductions;
       } else if (s.status === "paid") {
         reconciledPaidNetPaise += net;
         totalGrossPaise += gross;
         totalPlatformFeePaise += (s.calculationInputs?.platformFeePaise || 0);
+        totalPlatformMarginPaise += calculationBreakdown.platformMarginPaise ?? 0;
+        totalVendorPoolPaise += calculationBreakdown.vendorPoolPaise ?? 0;
         totalWithholdingTaxPaise += (s.calculationInputs?.withholdingTaxPaise || 0);
         totalDeductionsPaise += deductions;
       } else if (s.status === "rejected") {
@@ -1576,6 +1629,8 @@ export class SettlementService {
       reconciledPaidNetPaise,
       rejectedGrossPaise,
       totalPlatformFeePaise,
+      totalVendorPoolPaise,
+      totalPlatformMarginPaise,
       totalWithholdingTaxPaise,
       totalDeductionsPaise,
       netDisbursablePaise,

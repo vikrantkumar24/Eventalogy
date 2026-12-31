@@ -142,8 +142,32 @@ vendorRfqRouter.post("/verifications/expire", verifyFirebaseToken, async (req: R
 });
 
 /**
+ * GET /api/rfq/vendor/:vendorId/verifications
+ * Lists verification requests addressed to a vendor (admin or that vendor only).
+ * Overdue pending requests are auto-expired with backup recommendations.
+ */
+vendorRfqRouter.get("/vendor/:vendorId/verifications", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const vendorId = String(req.params.vendorId);
+    if (!(await isAdminOrVendorOwner(user, vendorId))) {
+      return res.status(403).json({
+        error: `Forbidden: Not authorized to view verification requests for vendor '${vendorId}'.`,
+      });
+    }
+    // Time override is an admin/test affordance; vendors always use server time.
+    const now =
+      isAdminUser(user) && typeof req.query.now === "string" ? req.query.now : undefined;
+    const requests = await VendorVerificationService.listRequestsForVendor(vendorId, now);
+    return res.status(200).json({ success: true, vendorId, requests });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Could not load vendor verification requests." });
+  }
+});
+
+/**
  * GET /api/rfq/verifications/:requestId
- * Request owner, workflow owner, or admin can view a verification request.
+ * Request owner, addressed vendor, workflow owner, or admin can view a verification request.
  */
 vendorRfqRouter.get("/verifications/:requestId", verifyFirebaseToken, async (req: Request, res: Response) => {
   try {
@@ -155,7 +179,8 @@ vendorRfqRouter.get("/verifications/:requestId", verifyFirebaseToken, async (req
     const allowed =
       isAdminUser(user) ||
       request.requestedBy === user.uid ||
-      (request.workflowId ? await isAdminOrWorkflowOwner(user, request.workflowId) : false);
+      (request.workflowId ? await isAdminOrWorkflowOwner(user, request.workflowId) : false) ||
+      (await isAdminOrVendorOwner(user, request.vendorId));
     if (!allowed) {
       return res.status(403).json({ error: "Forbidden: Not authorized to view this verification request." });
     }
@@ -167,16 +192,25 @@ vendorRfqRouter.get("/verifications/:requestId", verifyFirebaseToken, async (req
 
 /**
  * POST /api/rfq/verifications/:requestId/verify
- * Body: { note? } — admin verifies a pending vendor request.
+ * Body: { note? } — admin or the addressed vendor verifies a pending request.
  */
 vendorRfqRouter.post("/verifications/:requestId/verify", verifyFirebaseToken, async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
-    if (!isAdminUser(user)) {
-      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    const requestId = String(req.params.requestId);
+    const existing = await VendorVerificationService.getRequest(requestId);
+    if (!existing) {
+      return res.status(404).json({ error: `Verification request '${requestId}' not found.` });
+    }
+    const isAdmin = isAdminUser(user);
+    const isAddressedVendor = await isAdminOrVendorOwner(user, existing.vendorId);
+    if (!isAdmin && !isAddressedVendor) {
+      return res.status(403).json({
+        error: "Forbidden: Only the addressed vendor or an admin can respond to this verification request.",
+      });
     }
     const request = await VendorVerificationService.verifyRequest(
-      String(req.params.requestId),
+      requestId,
       user.uid,
       typeof req.body?.note === "string" ? req.body.note : undefined
     );
@@ -190,19 +224,30 @@ vendorRfqRouter.post("/verifications/:requestId/verify", verifyFirebaseToken, as
 
 /**
  * POST /api/rfq/verifications/:requestId/deny
- * Body: { reason?, backupCandidates? } — denies request and returns automatic backup vendors.
+ * Body: { reason?, backupCandidates? } — admin or addressed vendor denies request and returns automatic backup vendors.
  */
 vendorRfqRouter.post("/verifications/:requestId/deny", verifyFirebaseToken, async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
-    if (!isAdminUser(user)) {
-      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    const requestId = String(req.params.requestId);
+    const existing = await VendorVerificationService.getRequest(requestId);
+    if (!existing) {
+      return res.status(404).json({ error: `Verification request '${requestId}' not found.` });
     }
-    const backupCandidates: BackupVendorRecommendation[] | undefined = Array.isArray(req.body?.backupCandidates)
-      ? req.body.backupCandidates
-      : undefined;
+    const isAdmin = isAdminUser(user);
+    const isAddressedVendor = await isAdminOrVendorOwner(user, existing.vendorId);
+    if (!isAdmin && !isAddressedVendor) {
+      return res.status(403).json({
+        error: "Forbidden: Only the addressed vendor or an admin can respond to this verification request.",
+      });
+    }
+    // Only admins may supply pre-resolved backup candidates; vendors always get server-side backups.
+    const backupCandidates: BackupVendorRecommendation[] | undefined =
+      isAdmin && Array.isArray(req.body?.backupCandidates)
+        ? req.body.backupCandidates
+        : undefined;
     const request = await VendorVerificationService.denyRequest(
-      String(req.params.requestId),
+      requestId,
       user.uid,
       {
         reason: typeof req.body?.reason === "string" ? req.body.reason : undefined,

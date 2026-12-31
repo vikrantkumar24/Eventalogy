@@ -469,6 +469,7 @@ settlementRoutes.get("/vendor-history", verifyFirebaseToken, async (req: Request
       vendorId: result.vendorId,
       settlements: result.settlements,
       summary: result.summary,
+      marginPolicy: MarginGuardianService.getPolicyMetadata().defaults,
     });
   } catch (error: any) {
     console.error("[SettlementRoutes] Vendor history error:", error);

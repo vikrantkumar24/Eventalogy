@@ -216,6 +216,41 @@ describe("Event Group Chat service", () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it("lists only rooms visible to the actor (host, vendor, admin) with event titles", async () => {
+    store.events.evt_2 = { eventId: "evt_2", customerId: "host_2", title: "Summit" };
+    await EventGroupChatService.getOrCreateRoom("evt_1", HOST);
+    await EventGroupChatService.addParticipant("evt_1", HOST, {
+      role: "vendor",
+      vendorId: "vnd_1",
+      userId: "vendor_1",
+      displayName: "Royal Catering",
+    });
+    await EventGroupChatService.getOrCreateRoom("evt_2", { uid: "host_2", role: "user", displayName: "Host Two" });
+    await EventGroupChatService.addParticipant("evt_2", { uid: "host_2", role: "user" }, {
+      role: "vendor",
+      vendorId: "vnd_2",
+      userId: "vendor_2",
+      displayName: "Other Vendor",
+    });
+
+    const vendorRooms = await EventGroupChatService.listRoomsForActor(VENDOR);
+    expect(vendorRooms.map((r) => r.eventId)).toEqual(["evt_1"]);
+    expect(vendorRooms[0].eventTitle).toBe("Grand Gala");
+
+    // Vendor resolved by userId even without vendorId
+    const vendorByUid = await EventGroupChatService.listRoomsForActor({ uid: "vendor_2", role: "vendor" });
+    expect(vendorByUid.map((r) => r.eventId)).toEqual(["evt_2"]);
+
+    const hostRooms = await EventGroupChatService.listRoomsForActor(HOST);
+    expect(hostRooms.map((r) => r.eventId)).toEqual(["evt_1"]);
+
+    const outsiderRooms = await EventGroupChatService.listRoomsForActor(OUTSIDER);
+    expect(outsiderRooms).toEqual([]);
+
+    const adminRooms = await EventGroupChatService.listRoomsForActor({ uid: "admin_1", role: "admin" });
+    expect(adminRooms.map((r) => r.eventId).sort()).toEqual(["evt_1", "evt_2"]);
+  });
+
   it("supports internal Stud message creating the room if missing", async () => {
     store.events.evt_2 = { eventId: "evt_2", customerId: "host_2", title: "Summit" };
     const msg = await EventGroupChatService.postStudMessage(
@@ -290,6 +325,71 @@ describe("Group chat routes (/api/group-chat)", () => {
     } catch (err: any) {
       expect(err.response.status).toBe(403);
     }
+  });
+
+  it("lists vendor rooms and lets the vendor read/send messages in their room only", async () => {
+    // Host opens room and adds vendor
+    await axios.get(`${baseUrl}/api/group-chat/evt_route`);
+    await axios.post(`${baseUrl}/api/group-chat/evt_route/participants`, {
+      role: "vendor",
+      vendorId: "vnd_vendor_1",
+      userId: "vendor_user_1",
+      displayName: "Royal Catering",
+    });
+
+    // Another event with a different vendor
+    store.events.evt_other = { eventId: "evt_other", customerId: "host_2", title: "Other Event" };
+    mockUser = { uid: "host_2", role: "user", name: "Host Two", email: "h2@example.com" };
+    await axios.get(`${baseUrl}/api/group-chat/evt_other`);
+    await axios.post(`${baseUrl}/api/group-chat/evt_other/participants`, {
+      role: "vendor",
+      vendorId: "vnd_vendor_2",
+      userId: "vendor_user_2",
+      displayName: "Other Vendor",
+    });
+
+    // Vendor lists rooms (only their event)
+    mockUser = {
+      uid: "vendor_user_1",
+      role: "vendor",
+      vendorId: "vnd_vendor_1",
+      name: "Royal Catering User",
+      email: "vendor@example.com",
+    };
+    const listRes = await axios.get(`${baseUrl}/api/group-chat`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.data.rooms).toHaveLength(1);
+    expect(listRes.data.rooms[0].eventId).toBe("evt_route");
+    expect(listRes.data.rooms[0].eventTitle).toBe("Route Event");
+
+    const postRes = await axios.post(`${baseUrl}/api/group-chat/evt_route/messages`, {
+      text: "Vendor load-in at 6 AM",
+    });
+    expect(postRes.status).toBe(201);
+    expect(postRes.data.message.senderRole).toBe("vendor");
+    expect(postRes.data.message.senderName).toBe("Royal Catering");
+
+    const msgs = await axios.get(`${baseUrl}/api/group-chat/evt_route/messages`);
+    expect(msgs.status).toBe(200);
+    expect(msgs.data.messages.map((m: any) => m.text)).toContain("Vendor load-in at 6 AM");
+
+    // Vendors cannot read/post in another vendor's room
+    const otherRead = await axios.get(`${baseUrl}/api/group-chat/evt_other/messages`).catch((e: any) => e);
+    expect(otherRead.response.status).toBe(403);
+    const otherPost = await axios
+      .post(`${baseUrl}/api/group-chat/evt_other/messages`, { text: "intrusion" })
+      .catch((e: any) => e);
+    expect(otherPost.response.status).toBe(403);
+
+    // Vendor with no vendorId claim resolves vendorId from the server-side vendor doc
+    store.vendors = {
+      vnd_resolved: { vendorId: "vnd_resolved", userId: "vendor_resolved" },
+    };
+    mockUser = { uid: "vendor_resolved", role: "vendor", name: "Resolved Vendor" };
+    // Vendor id resolution only scopes access; they still see only rooms they belong to
+    const resolvedList = await axios.get(`${baseUrl}/api/group-chat`);
+    expect(resolvedList.status).toBe(200);
+    expect(resolvedList.data.rooms).toEqual([]);
   });
 
   it("adds a vendor participant via route", async () => {

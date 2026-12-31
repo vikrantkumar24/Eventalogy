@@ -178,6 +178,8 @@ class _VendorSettlementsLedgerViewState
                 _buildOverviewCards(summary),
                 const SizedBox(height: 16),
                 _buildDeductionsTransparencyCard(summary),
+                const SizedBox(height: 16),
+                _buildMarginGuardianCard(data),
                 const SizedBox(height: 20),
                 _buildFilterChips(),
                 const SizedBox(height: 16),
@@ -417,6 +419,93 @@ class _VendorSettlementsLedgerViewState
             isBold: true,
             highlightColor: AppColors.primary,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMarginGuardianCard(VendorSettlementHistoryResponseModel data) {
+    final summary = data.summary;
+    final hasBreakdown = summary.hasMarginBreakdown;
+    String fmtPct(int bps) {
+      final pct = bps / 100.0;
+      return pct == pct.roundToDouble()
+          ? '${pct.toInt()}%'
+          : '${pct.toStringAsFixed(2)}%';
+    }
+
+    final vendorPoolPct = fmtPct(data.marginPolicyVendorPoolBpsOrDefault);
+    final marginPct = fmtPct(data.marginPolicyPlatformFeeBpsOrDefault);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLighter,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.balance_rounded,
+                size: 17,
+                color: AppColors.primary,
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Margin Guardian Split',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$vendorPoolPct Vendor Pool / $marginPct Eventalogy Margin',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (hasBreakdown) ...[
+            _buildBreakdownRow(
+              'Vendor Pool ($vendorPoolPct)',
+              summary.formattedVendorPool,
+              isBold: true,
+            ),
+            const SizedBox(height: 6),
+            _buildBreakdownRow(
+              'Eventalogy Margin ($marginPct)',
+              '- ${summary.formattedPlatformMargin}',
+              isDeduction: true,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              data.marginPolicyDescription ??
+                  'Applied to approved and paid statements. Standard 80/20 split; explicit overrides are shown where used.',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ] else
+            Text(
+              'Detailed vendor pool and Eventalogy margin figures will appear here once settlement statements carry the margin breakdown. Standard split: $vendorPoolPct vendor pool / $marginPct Eventalogy margin.',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
         ],
       ),
     );
@@ -719,6 +808,19 @@ class _VendorSettlementsLedgerViewState
                   ],
                 ),
 
+                if (item.calculationBreakdown != null &&
+                    item.calculationBreakdown!.isAvailable) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Margin split ${item.calculationBreakdown!.effectiveSplitLabel}: '
+                    'Vendor pool ${item.calculationBreakdown!.formattedVendorPool} • '
+                    'Eventalogy margin ${item.calculationBreakdown!.formattedPlatformMargin}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1090,10 +1192,22 @@ class _VendorSettlementsLedgerViewState
       child: Column(
         children: [
           _buildModalRow('Gross Proposed', breakdown.formattedGross),
+          const SizedBox(height: 6),
+          _buildModalRow(
+            'Vendor Pool (${breakdown.vendorPoolPctLabel})',
+            breakdown.formattedVendorPool,
+            highlightColor: AppColors.success,
+          ),
           const Divider(color: AppColors.glassBorder, height: 14),
           _buildModalRow(
             'Platform Service Fee',
             '- ${breakdown.formattedPlatformFee}',
+            isDeduction: true,
+          ),
+          const SizedBox(height: 4),
+          _buildModalRow(
+            'Eventalogy Margin (${breakdown.marginPctLabel})',
+            breakdown.formattedPlatformMargin,
             isDeduction: true,
           ),
           const SizedBox(height: 6),

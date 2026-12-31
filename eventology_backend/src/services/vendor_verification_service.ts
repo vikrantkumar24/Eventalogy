@@ -349,6 +349,52 @@ export class VendorVerificationService {
     return results;
   }
 
+  /**
+   * Lists every verification request addressed to a specific vendor
+   * (pending, verified, denied and expired). Overdue pending requests are
+   * auto-expired with backup recommendations before returning.
+   */
+  static async listRequestsForVendor(
+    vendorId: string,
+    now?: Date | string
+  ): Promise<VendorVerificationRequest[]> {
+    const id = String(vendorId ?? "").trim();
+    if (!id) return [];
+    const nowMs = new Date(toIso(now)).getTime();
+
+    let requests: VendorVerificationRequest[] = [];
+    if (this.shouldUseFirestore()) {
+      try {
+        const snap = await db
+          .collection(REQUESTS_COLLECTION)
+          .where("vendorId", "==", id)
+          .limit(200)
+          .get();
+        requests = (snap.docs ?? []).map((d: any) =>
+          asRecord(d.data()) as VendorVerificationRequest
+        );
+      } catch {
+        requests = [];
+      }
+    } else {
+      requests = Array.from(this.memoryRequests.values())
+        .filter((r) => r.vendorId === id)
+        .map((r) => this.clone(r));
+    }
+
+    const results: VendorVerificationRequest[] = [];
+    for (const request of requests) {
+      results.push(await this.refreshExpiry(request, nowMs));
+    }
+    results.sort((a, b) => {
+      const aPending = a.status === "pending" ? 0 : 1;
+      const bPending = b.status === "pending" ? 0 : 1;
+      if (aPending !== bPending) return aPending - bPending;
+      return String(b.requestedAt).localeCompare(String(a.requestedAt));
+    });
+    return results;
+  }
+
   /** Expires all overdue pending requests and returns them (with backup recommendations). */
   static async expireOverdueRequests(
     now?: Date | string
