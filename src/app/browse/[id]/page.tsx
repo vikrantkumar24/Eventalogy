@@ -360,7 +360,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                 </p>
                 <div className="pt-1">
                   <Link
-                    href="/refund-policy"
+                    href="/terms#refund-policy"
                     className="text-xs font-bold text-brand-goldDark underline underline-offset-2 hover:text-textPrimary"
                   >
                     Read full Refund Policy →

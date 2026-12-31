@@ -218,7 +218,7 @@ export function TrustFaq() {
             Straight details on the 4 payment models, partner listings, spam protection and event-day support.
           </p>
           <Link
-            href="/faqs"
+            href="/support#faqs"
             className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-accent-dark hover:text-textPrimary"
           >
             View all FAQs <ArrowRight className="h-4 w-4" />

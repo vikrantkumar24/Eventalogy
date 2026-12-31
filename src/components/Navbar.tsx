@@ -58,9 +58,9 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Resources",
     items: [
-      { label: "Planning notes", href: "/resources/blog", desc: "Practical notes for planning events" },
-      { label: "How teams plan", href: "/resources/case-studies", desc: "Ways teams use Eventalogy" },
-      { label: "Checklists", href: "/resources/templates", desc: "What to include in a brief or schedule" },
+      { label: "Planning notes", href: "/resources#blog", desc: "Practical notes for planning events" },
+      { label: "How teams plan", href: "/resources#case-studies", desc: "Ways teams use Eventalogy" },
+      { label: "Checklists", href: "/resources#templates", desc: "What to include in a brief or schedule" },
       { label: "How payments work", href: "/escrow", desc: "Milestone payments and settlements" },
       { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
       { label: "Web Studio & Partner app", href: "/app", desc: "Browser Studio for clients & admins; Android app for vendors & venues" },
@@ -69,20 +69,20 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Company",
     items: [
-      { label: "About Us", href: "/about", desc: "What Eventalogy does and how it works" },
-      { label: "Our Team", href: "/team", desc: "How Eventalogy is built" },
-      { label: "Careers", href: "/careers", desc: "Work with Eventalogy" },
+      { label: "About Us", href: "/about#story", desc: "What Eventalogy does and how it works" },
+      { label: "Our Team", href: "/about#team", desc: "How Eventalogy is built" },
+      { label: "Careers", href: "/about#careers", desc: "Work with Eventalogy" },
       { label: "Partner With Us", href: "/partner", desc: "Onboard your venue or vendor team" },
-      { label: "Reviews", href: "/testimonials", desc: "Customer reviews and feedback" },
+      { label: "Reviews", href: "/about#reviews", desc: "Customer reviews and feedback" },
     ],
   },
   {
     title: "Support",
     items: [
-      { label: "Helpdesk", href: "/support", desc: "WhatsApp support and help" },
-      { label: "FAQs", href: "/faqs", desc: "Answers on planning, quotes and payments" },
+      { label: "Helpdesk", href: "/support#helpdesk", desc: "WhatsApp support and help" },
+      { label: "FAQs", href: "/support#faqs", desc: "Answers on planning, quotes and payments" },
       { label: "Privacy Policy", href: "/privacy", desc: "How we handle your data" },
-      { label: "Terms of Service", href: "/terms", desc: "Rules for using Eventalogy" },
+      { label: "Terms of Service", href: "/terms", desc: "Rules & refund policy for Eventalogy" },
     ],
   },
 ];

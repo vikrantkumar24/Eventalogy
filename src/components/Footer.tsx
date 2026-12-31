@@ -18,28 +18,28 @@ const FOOTER_LINKS = [
   {
     title: "Resources",
     links: [
-      { label: "Blog & Newsroom", href: "/resources/blog" },
-      { label: "Case Studies", href: "/resources/case-studies" },
-      { label: "Event Templates", href: "/resources/templates" },
+      { label: "Blog & Newsroom", href: "/resources#blog" },
+      { label: "Case Studies", href: "/resources#case-studies" },
+      { label: "Event Templates", href: "/resources#templates" },
       { label: "How payments work", href: "/escrow" },
-      { label: "Refund Policy", href: "/refund-policy" },
+      { label: "Refund Policy", href: "/terms#refund-policy" },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "About Us", href: "/about" },
-      { label: "Our Team", href: "/team" },
-      { label: "Careers", href: "/careers" },
+      { label: "About Us", href: "/about#story" },
+      { label: "Our Team", href: "/about#team" },
+      { label: "Careers", href: "/about#careers" },
       { label: "Partner With Us", href: "/partner" },
-      { label: "Testimonials", href: "/testimonials" },
+      { label: "Testimonials", href: "/about#reviews" },
     ],
   },
   {
     title: "Support",
     links: [
-      { label: "Helpdesk", href: "/support" },
-      { label: "FAQs", href: "/faqs" },
+      { label: "Helpdesk", href: "/support#helpdesk" },
+      { label: "FAQs", href: "/support#faqs" },
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
     ],
@@ -156,7 +156,7 @@ export default function Footer() {
             <Link href="/partner" className="font-semibold text-[#F5D77A] transition-colors hover:text-white">
               Join as a Partner
             </Link>
-            <Link href="/refund-policy" className="text-slate-300 transition-colors hover:text-white">
+            <Link href="/terms#refund-policy" className="text-slate-300 transition-colors hover:text-white">
               Refund Policy
             </Link>
             <Link href="/privacy#grievance" className="text-slate-300 transition-colors hover:text-white">

@@ -181,7 +181,7 @@ export default function EscrowInfoPage() {
             <p className="text-sm leading-relaxed text-textSecondary">
               Once a refund is approved, credit back to the original UPI, card, or bank account
               typically takes <strong>5–7 business days</strong> depending on your bank. See our{" "}
-              <Link href="/refund-policy" className="font-semibold text-brand-goldDark hover:underline">
+              <Link href="/terms#refund-policy" className="font-semibold text-brand-goldDark hover:underline">
                 refund policy
               </Link>{" "}
               for full details — the booking record always shows the latest status.
