@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
         : Promise.resolve(null),
       needVendorDiversityFallback || needCategorySampleFallback
         ? Promise.all(
-            [12, 20, 60].map((pg) =>
+            [24, 40, 120].map((pg) =>
               fetch(`${API_BASE}/api/public/catalog?tab=vendors&page=${pg}&limit=12`, {
                 next: { revalidate: 300 },
               })
