@@ -10,12 +10,14 @@ const store: {
   payments: Record<string, any>;
   quotations: Record<string, any>;
   allocations: Record<string, any>;
+  packages: Record<string, any>;
 } = {
   events: {},
   bookings: {},
   payments: {},
   quotations: {},
   allocations: {},
+  packages: {},
 };
 
 let currentTestUser: { uid: string; email: string; role?: string } = {
@@ -59,9 +61,17 @@ function createMockDocRef(colName: string, docId: string) {
       if (!(store as any)[colName]?.[docId]) {
         throw new Error(`Doc ${docId} does not exist in ${colName}`);
       }
+      const prev = (store as any)[colName][docId];
+      const resolvedUpdates: Record<string, any> = { ...updates };
+      for (const [key, value] of Object.entries(resolvedUpdates)) {
+        if (value && typeof value === "object" && Array.isArray((value as any).elements)) {
+          const existing = Array.isArray(prev[key]) ? prev[key] : [];
+          resolvedUpdates[key] = Array.from(new Set([...existing, ...(value as any).elements]));
+        }
+      }
       (store as any)[colName][docId] = {
-        ...(store as any)[colName][docId],
-        ...updates,
+        ...prev,
+        ...resolvedUpdates,
       };
     }),
   };
@@ -175,8 +185,37 @@ describe("Customer Booking Payment Checkout & Verification Suite (STEP-DEV-CUSTO
     store.payments = {};
     store.quotations = {};
     store.allocations = {};
+    store.packages = {};
 
     currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+
+    // Seed active package catalog items used by package checkout tests
+    store.packages["pkg_wedding_photo"] = {
+      packageId: "pkg_wedding_photo",
+      name: "Wedding Photo Essential",
+      description: "Full-day photography and album",
+      price: 150000,
+      discount: 10000,
+      serviceIds: ["srv_photo_pkg", "srv_album"],
+      inclusions: ["Full-day coverage", "Premium album"],
+      active: true,
+    };
+    store.packages["pkg_inactive"] = {
+      packageId: "pkg_inactive",
+      name: "Retired Package",
+      price: 50000,
+      discount: 0,
+      serviceIds: ["srv_photo_pkg"],
+      active: false,
+    };
+    store.packages["pkg_zero_price"] = {
+      packageId: "pkg_zero_price",
+      name: "Invalid Price Package",
+      price: 0,
+      discount: 0,
+      serviceIds: ["srv_photo_pkg"],
+      active: true,
+    };
 
     // Seed Alice's event
     store.events["evt_alice_wedding"] = {
@@ -471,6 +510,456 @@ describe("Customer Booking Payment Checkout & Verification Suite (STEP-DEV-CUSTO
       const paymentDoc = Object.values(store.payments).find((p: any) => p.razorpayOrderId === orderId);
       expect(paymentDoc.status).toBe("failed");
       expect(paymentDoc.failureReason).toBe("card_declined");
+    });
+  });
+
+  describe("Four Official Payment Models (80-20, 30-50-20, 50-50, 100% at once)", () => {
+    const auth = { headers: { Authorization: "Bearer valid_token" } };
+    const secret = process.env.RAZORPAY_KEY_SECRET || "TEST_KEY_SECRET";
+
+    const resetAliceBooking = () => {
+      store.bookings["bk_alice_photo"] = {
+        bookingId: "bk_alice_photo",
+        eventId: "evt_alice_wedding",
+        userId: "cust_alice_101",
+        customerId: "cust_alice_101",
+        vendorId: "vnd_lenscraft",
+        serviceType: "photography",
+        totalAmount: 125000,
+        amountInPaise: 12500000,
+        currency: "INR",
+        quotationId: "qt_alice_lenscraft",
+        status: "confirmed",
+        paymentStatus: "unpaid",
+      };
+      store.events["evt_alice_wedding"] = {
+        eventId: "evt_alice_wedding",
+        userId: "cust_alice_101",
+        title: "Alice & Bob Royal Wedding",
+        budget: 1500000,
+        paymentStatus: "unpaid",
+      };
+      store.payments = {};
+      currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+    };
+
+    const createAndVerify = async (
+      body: Record<string, any>,
+      paymentId: string
+    ) => {
+      const orderRes = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        body,
+        auth
+      );
+      const orderId = orderRes.data.orderId;
+      const signature = crypto
+        .createHmac("sha256", secret)
+        .update(`${orderId}|${paymentId}`)
+        .digest("hex");
+      const verifyRes = await axios.post(
+        `${baseURL}/api/payments/verify`,
+        {
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: signature,
+        },
+        auth
+      );
+      expect(verifyRes.status).toBe(200);
+      return orderRes;
+    };
+
+    it("exposes the four models and defaults to 30_50_20 on the models endpoint", async () => {
+      const res = await axios.get(`${baseURL}/api/payments/models`);
+      expect(res.status).toBe(200);
+      expect(res.data.defaultPaymentModel).toBe("30_50_20");
+      expect(res.data.models.map((m: any) => m.id)).toEqual([
+        "80_20",
+        "30_50_20",
+        "50_50",
+        "full_100",
+      ]);
+      const m302 = res.data.models.find((m: any) => m.id === "30_50_20");
+      expect(m302.tranches.map((t: any) => t.key)).toEqual([
+        "booking_30",
+        "production_50",
+        "final_20",
+      ]);
+      expect(res.data.legacyTranches.map((t: any) => t.key)).toEqual([
+        "deposit_25",
+        "pre_event_50",
+        "completion_25",
+      ]);
+    });
+
+    it("calculates server-side tranche amounts for every tranche of all 4 models", async () => {
+      const cases: Array<{ model: string; tranche: string; expectedPaise: number }> = [
+        { model: "80_20", tranche: "booking_80", expectedPaise: 10000000 },
+        { model: "80_20", tranche: "final_20", expectedPaise: 2500000 },
+        { model: "30_50_20", tranche: "booking_30", expectedPaise: 3750000 },
+        { model: "30_50_20", tranche: "production_50", expectedPaise: 6250000 },
+        { model: "30_50_20", tranche: "final_20", expectedPaise: 2500000 },
+        { model: "50_50", tranche: "booking_50", expectedPaise: 6250000 },
+        { model: "50_50", tranche: "final_50", expectedPaise: 6250000 },
+        { model: "full_100", tranche: "full", expectedPaise: 12500000 },
+      ];
+
+      for (const c of cases) {
+        resetAliceBooking();
+        const res = await axios.post(
+          `${baseURL}/api/payments/create-order`,
+          {
+            bookingId: "bk_alice_photo",
+            paymentModel: c.model,
+            milestoneTranche: c.tranche,
+            amount: 1,
+            amountInPaise: 100,
+          },
+          auth
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.amount).toBe(c.expectedPaise);
+        expect(res.data.paymentModel).toBe(c.model);
+        expect(res.data.milestoneTranche).toBe(c.tranche);
+      }
+    });
+
+    it("defaults to the first tranche when paymentModel is provided without milestoneTranche", async () => {
+      const cases: Array<{ model: string; tranche: string; expectedPaise: number }> = [
+        { model: "80_20", tranche: "booking_80", expectedPaise: 10000000 },
+        { model: "30_50_20", tranche: "booking_30", expectedPaise: 3750000 },
+        { model: "50_50", tranche: "booking_50", expectedPaise: 6250000 },
+        { model: "full_100", tranche: "full", expectedPaise: 12500000 },
+      ];
+      for (const c of cases) {
+        resetAliceBooking();
+        const res = await axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", paymentModel: c.model },
+          auth
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.amount).toBe(c.expectedPaise);
+        expect(res.data.milestoneTranche).toBe(c.tranche);
+      }
+    });
+
+    it("rejects invalid paymentModel and invalid or mismatched tranche keys (HTTP 400)", async () => {
+      resetAliceBooking();
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", paymentModel: "25_75" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("Invalid paymentModel") },
+        },
+      });
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          {
+            bookingId: "bk_alice_photo",
+            paymentModel: "80_20",
+            milestoneTranche: "deposit_25",
+          },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("Invalid milestoneTranche") },
+        },
+      });
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          {
+            bookingId: "bk_alice_photo",
+            paymentModel: "30_50_20",
+            milestoneTranche: "booking_50",
+          },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("Invalid milestoneTranche") },
+        },
+      });
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", milestoneTranche: "booking_99" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("Invalid milestoneTranche") },
+        },
+      });
+    });
+
+    it("moves booking paymentStatus partial -> paid through all tranches for every model", async () => {
+      const cases: Array<{
+        model: string;
+        tranches: Array<{ key: string; expectedPaise: number; statusAfter: string }>;
+      }> = [
+        {
+          model: "80_20",
+          tranches: [
+            { key: "booking_80", expectedPaise: 10000000, statusAfter: "partial" },
+            { key: "final_20", expectedPaise: 2500000, statusAfter: "paid" },
+          ],
+        },
+        {
+          model: "30_50_20",
+          tranches: [
+            { key: "booking_30", expectedPaise: 3750000, statusAfter: "partial" },
+            { key: "production_50", expectedPaise: 6250000, statusAfter: "partial" },
+            { key: "final_20", expectedPaise: 2500000, statusAfter: "paid" },
+          ],
+        },
+        {
+          model: "50_50",
+          tranches: [
+            { key: "booking_50", expectedPaise: 6250000, statusAfter: "partial" },
+            { key: "final_50", expectedPaise: 6250000, statusAfter: "paid" },
+          ],
+        },
+        {
+          model: "full_100",
+          tranches: [
+            { key: "full", expectedPaise: 12500000, statusAfter: "paid" },
+          ],
+        },
+      ];
+
+      for (const modelCase of cases) {
+        resetAliceBooking();
+        for (let i = 0; i < modelCase.tranches.length; i++) {
+          const tranche = modelCase.tranches[i];
+          const orderRes = await createAndVerify(
+            {
+              bookingId: "bk_alice_photo",
+              paymentModel: modelCase.model,
+              milestoneTranche: tranche.key,
+            },
+            `pay_${modelCase.model}_${i}`
+          );
+          expect(orderRes.data.amount).toBe(tranche.expectedPaise);
+          expect(store.bookings["bk_alice_photo"].paymentStatus).toBe(tranche.statusAfter);
+          expect(store.bookings["bk_alice_photo"].paymentModel).toBe(modelCase.model);
+          expect(store.bookings["bk_alice_photo"].paidMilestones).toContain(tranche.key);
+        }
+        expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("paid");
+      }
+    });
+
+    it("keeps legacy 25/50/25 tranche keys working for existing bookings (partial -> paid)", async () => {
+      resetAliceBooking();
+
+      const o1 = await createAndVerify(
+        { bookingId: "bk_alice_photo", milestoneTranche: "deposit_25" },
+        "pay_legacy_1"
+      );
+      expect(o1.data.amount).toBe(3125000);
+      expect(o1.data.paymentModel).toBe("legacy_25_50_25");
+      expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("partial");
+
+      const o2 = await createAndVerify(
+        { bookingId: "bk_alice_photo", milestoneTranche: "pre_event_50" },
+        "pay_legacy_2"
+      );
+      expect(o2.data.amount).toBe(6250000);
+      expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("partial");
+
+      const o3 = await createAndVerify(
+        { bookingId: "bk_alice_photo", milestoneTranche: "completion_25" },
+        "pay_legacy_3"
+      );
+      expect(o3.data.amount).toBe(3125000);
+      expect(store.bookings["bk_alice_photo"].paymentStatus).toBe("paid");
+      expect(store.bookings["bk_alice_photo"].paidMilestones).toEqual(
+        expect.arrayContaining(["deposit_25", "pre_event_50", "completion_25"])
+      );
+      expect(store.bookings["bk_alice_photo"].paymentModel).toBe("legacy_25_50_25");
+    });
+
+    it("preserves backwards compatibility when paymentModel and milestoneTranche are omitted", async () => {
+      resetAliceBooking();
+      const res = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        { bookingId: "bk_alice_photo" },
+        auth
+      );
+      expect(res.status).toBe(200);
+      expect(res.data.amount).toBe(12500000);
+      expect(res.data.paymentModel).toBeNull();
+      expect(res.data.milestoneTranche).toBeNull();
+    });
+  });
+
+  describe("Package Checkout (server-side package pricing)", () => {
+    const auth = { headers: { Authorization: "Bearer valid_token" } };
+
+    const resetAliceBooking = () => {
+      store.bookings["bk_alice_photo"] = {
+        bookingId: "bk_alice_photo",
+        eventId: "evt_alice_wedding",
+        userId: "cust_alice_101",
+        customerId: "cust_alice_101",
+        vendorId: "vnd_lenscraft",
+        serviceType: "photography",
+        totalAmount: 125000,
+        amountInPaise: 12500000,
+        currency: "INR",
+        quotationId: "qt_alice_lenscraft",
+        status: "confirmed",
+        paymentStatus: "unpaid",
+      };
+      store.payments = {};
+      currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+    };
+
+    it("computes package payable amount server-side from package data and ignores client amounts", async () => {
+      resetAliceBooking();
+      // Admin package: price 150000 - discount 10000 = 140000 (14,000,000 paise)
+      const res = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        {
+          bookingId: "bk_alice_photo",
+          packageId: "pkg_wedding_photo",
+          paymentModel: "30_50_20",
+          milestoneTranche: "booking_30",
+          amount: 1,
+          amountInPaise: 100,
+          packagePrice: 1,
+          packageSnapshot: { packageId: "pkg_wedding_photo", effectivePrice: 1, price: 1 },
+        },
+        auth
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.data.amount).toBe(4200000); // 30% of 14,000,000 paise
+      expect(res.data.packageId).toBe("pkg_wedding_photo");
+      expect(res.data.paymentModel).toBe("30_50_20");
+
+      const booking = store.bookings["bk_alice_photo"];
+      expect(booking.packageId).toBe("pkg_wedding_photo");
+      expect(booking.packageName).toBe("Wedding Photo Essential");
+      expect(booking.packageAmountInPaise).toBe(14000000);
+      expect(booking.amountInPaise).toBe(14000000);
+      expect(booking.amount).toBe(140000);
+      expect(booking.packageSnapshot.effectivePrice).toBe(140000);
+
+      const paymentDoc = Object.values(store.payments).find(
+        (p: any) => p.bookingId === "bk_alice_photo"
+      );
+      expect(paymentDoc.metadata.packageId).toBe("pkg_wedding_photo");
+      expect(paymentDoc.metadata.packageAmountInPaise).toBe(14000000);
+      expect(paymentDoc.metadata.packageSnapshot.effectivePrice).toBe(140000);
+    });
+
+    it("uses catalog package pricing even when booking has a linked packageId and tampered amount", async () => {
+      resetAliceBooking();
+      store.bookings["bk_alice_photo"].packageId = "pkg_wedding_photo";
+      store.bookings["bk_alice_photo"].amount = 1;
+      store.bookings["bk_alice_photo"].amountInPaise = 100;
+      store.bookings["bk_alice_photo"].totalAmount = 1;
+
+      const res = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        { bookingId: "bk_alice_photo", paymentModel: "full_100", milestoneTranche: "full" },
+        auth
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.data.amount).toBe(14000000);
+    });
+
+    it("falls back to a server-stored booking packageSnapshot when the catalog doc is gone", async () => {
+      resetAliceBooking();
+      store.bookings["bk_alice_photo"].packageId = "pkg_archived_snapshot";
+      store.bookings["bk_alice_photo"].packageSnapshot = {
+        packageId: "pkg_archived_snapshot",
+        name: "Archived Package",
+        price: 40000,
+        discount: 5000,
+        effectivePrice: 35000,
+        active: true,
+        serviceIds: [],
+      };
+      const res = await axios.post(
+        `${baseURL}/api/payments/create-order`,
+        { bookingId: "bk_alice_photo", paymentModel: "50_50", milestoneTranche: "booking_50" },
+        auth
+      );
+      expect(res.status).toBe(200);
+      expect(res.data.amount).toBe(1750000); // 50% of 35,000
+    });
+
+    it("rejects inactive, missing, unpriced, or mismatched packages (HTTP 400/404)", async () => {
+      resetAliceBooking();
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", packageId: "pkg_inactive", paymentModel: "50_50" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("not active") },
+        },
+      });
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", packageId: "pkg_zero_price", paymentModel: "50_50" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("valid price") },
+        },
+      });
+
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", packageId: "pkg_missing", paymentModel: "50_50" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: { status: 404 },
+      });
+
+      store.bookings["bk_alice_photo"].packageId = "pkg_wedding_photo";
+      await expect(
+        axios.post(
+          `${baseURL}/api/payments/create-order`,
+          { bookingId: "bk_alice_photo", packageId: "pkg_inactive", paymentModel: "50_50" },
+          auth
+        )
+      ).rejects.toMatchObject({
+        response: {
+          status: 400,
+          data: { error: expect.stringContaining("does not match this booking") },
+        },
+      });
     });
   });
 

@@ -44,6 +44,118 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
   String? _checkoutError;
   String? _checkoutSuccessMessage;
 
+  // 4 official Eventalogy payment models. Default: 30-50-20.
+  static const String _defaultPaymentModel = '30_50_20';
+  static const List<Map<String, dynamic>> _paymentModels = [
+    {
+      'id': '80_20',
+      'label': '80-20',
+      'tranches': [
+        {'key': 'booking_80', 'stage': 'Booking', 'ratio': 0.80, 'pct': '80%'},
+        {'key': 'final_20', 'stage': 'Completion', 'ratio': 0.20, 'pct': '20%'},
+      ],
+    },
+    {
+      'id': '30_50_20',
+      'label': '30-50-20',
+      'tranches': [
+        {'key': 'booking_30', 'stage': 'Booking', 'ratio': 0.30, 'pct': '30%'},
+        {'key': 'production_50', 'stage': 'Production', 'ratio': 0.50, 'pct': '50%'},
+        {'key': 'final_20', 'stage': 'Completion', 'ratio': 0.20, 'pct': '20%'},
+      ],
+    },
+    {
+      'id': '50_50',
+      'label': '50-50',
+      'tranches': [
+        {'key': 'booking_50', 'stage': 'Booking', 'ratio': 0.50, 'pct': '50%'},
+        {'key': 'final_50', 'stage': 'Completion', 'ratio': 0.50, 'pct': '50%'},
+      ],
+    },
+    {
+      'id': 'full_100',
+      'label': '100% at once',
+      'tranches': [
+        {'key': 'full', 'stage': 'Full payment', 'ratio': 1.00, 'pct': '100%'},
+      ],
+    },
+  ];
+
+  static const Map<String, dynamic> _legacyPaymentModel = {
+    'id': 'legacy_25_50_25',
+    'label': '25-50-25 (legacy)',
+    'tranches': [
+      {'key': 'deposit_25', 'stage': 'Booking', 'ratio': 0.25, 'pct': '25%'},
+      {'key': 'pre_event_50', 'stage': 'Pre-event', 'ratio': 0.50, 'pct': '50%'},
+      {'key': 'completion_25', 'stage': 'Completion', 'ratio': 0.25, 'pct': '25%'},
+    ],
+  };
+
+  String _selectedPaymentModel = _defaultPaymentModel;
+  bool? _gatewayIsTestMode;
+  _CheckoutPackage? _linkedPackage;
+  _CheckoutPackage? _selectedPackage;
+  List<_CheckoutPackage> _availablePackages = const [];
+
+  List<Map<String, dynamic>> _modelsToShow(BookingModel? booking) {
+    final legacyStored =
+        booking?.paymentModel == 'legacy_25_50_25' ||
+        (booking?.paidMilestones.any(
+              (key) =>
+                  key == 'deposit_25' ||
+                  key == 'pre_event_50' ||
+                  key == 'completion_25',
+            ) ??
+            false);
+    if (legacyStored) return [..._paymentModels, _legacyPaymentModel];
+    return _paymentModels;
+  }
+
+  Map<String, dynamic> _activeModel(BookingModel? booking) {
+    final models = _modelsToShow(booking);
+    return models.firstWhere(
+      (m) => m['id'] == _selectedPaymentModel,
+      orElse: () => models.firstWhere(
+        (m) => m['id'] == _defaultPaymentModel,
+        orElse: () => models.first,
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> _activeTranches(BookingModel? booking) {
+    return (_activeModel(booking)['tranches'] as List)
+        .cast<Map<String, dynamic>>();
+  }
+
+  _CheckoutPackage? _effectivePackage(BookingModel booking) {
+    if (_selectedPackage != null) return _selectedPackage;
+    if (_linkedPackage != null) return _linkedPackage;
+    return null;
+  }
+
+  double _baseTotalAmount(BookingModel booking) {
+    final pkg = _effectivePackage(booking);
+    if (pkg != null && pkg.effectivePrice > 0) return pkg.effectivePrice;
+    return booking.amount;
+  }
+
+  Map<String, dynamic> _dueTranche(BookingModel booking) {
+    final tranches = _activeTranches(booking);
+    final paid = booking.paidMilestones.toSet();
+    return tranches.firstWhere(
+      (t) => !paid.contains(t['key'] as String),
+      orElse: () => tranches.last,
+    );
+  }
+
+  double _roundPaise(double amount) => (amount * 100).round() / 100.0;
+
+  double _dueNowAmount(BookingModel booking) {
+    if (booking.isPaid) return 0;
+    final ratio = _dueTranche(booking)['ratio'] as double;
+    return _roundPaise(_baseTotalAmount(booking) * ratio);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -91,11 +203,59 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
         } catch (_) {}
       }
 
+      bool? gatewayIsTestMode;
+      try {
+        final config = await _paymentApi.fetchPaymentConfig();
+        if (config['isTestMode'] is bool) {
+          gatewayIsTestMode = config['isTestMode'] as bool;
+        }
+        final configuredDefault = config['defaultPaymentModel'];
+        if (booking.paymentModel == null &&
+            configuredDefault is String &&
+            _paymentModels.any((m) => m['id'] == configuredDefault)) {
+          _selectedPaymentModel = configuredDefault;
+        }
+      } catch (_) {}
+
+      final storedModel = booking.paymentModel;
+      if (storedModel != null &&
+          _modelsToShow(booking).any((m) => m['id'] == storedModel)) {
+        _selectedPaymentModel = storedModel;
+      }
+
+      _CheckoutPackage? linkedPackage;
+      List<_CheckoutPackage> availablePackages = const [];
+      final bookingPackageId = booking.packageId?.trim() ?? '';
+      if (bookingPackageId.isNotEmpty) {
+        try {
+          final pkgJson = await _paymentApi.fetchPackageSummary(
+            bookingPackageId,
+          );
+          if (pkgJson != null) {
+            linkedPackage = _CheckoutPackage.fromJson(pkgJson);
+          }
+        } catch (_) {}
+      } else if (!booking.isPaid) {
+        try {
+          final pkgList = await _paymentApi.fetchPackages();
+          availablePackages = pkgList
+              .map(_CheckoutPackage.fromJson)
+              .where((pkg) => pkg.packageId.isNotEmpty && pkg.active)
+              .toList();
+        } catch (_) {}
+      }
+
       if (mounted) {
         setState(() {
           _booking = booking;
           _quotation = quotation;
           _paymentRecord = paymentRecord;
+          _gatewayIsTestMode = gatewayIsTestMode;
+          _linkedPackage = linkedPackage;
+          if (linkedPackage != null) {
+            _selectedPackage = null;
+          }
+          _availablePackages = availablePackages;
           _isLoading = false;
         });
       }
@@ -120,6 +280,18 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
       return;
     }
 
+    final dueTranche = _dueTranche(booking);
+    final selectedPackage = _effectivePackage(booking);
+    final paidBefore = booking.paidMilestones.toSet();
+    final tranchesForBooking = _activeTranches(booking);
+    final willBePaidAfter = _selectedPaymentModel == 'full_100' ||
+        dueTranche['key'] == 'full' ||
+        tranchesForBooking.every(
+          (t) =>
+              paidBefore.contains(t['key'] as String) ||
+              t['key'] == dueTranche['key'],
+        );
+
     setState(() {
       _isProcessingPayment = true;
       _checkoutError = null;
@@ -127,9 +299,12 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     });
 
     try {
-      // 1. Create order on server from trusted booking record
+      // 1. Create order on server from trusted booking record + payment model
       final orderResult = await _paymentApi.createOrder(
         bookingId: booking.bookingId,
+        paymentModel: _selectedPaymentModel,
+        milestoneTranche: dueTranche['key'] as String,
+        packageId: selectedPackage?.packageId ?? booking.packageId,
       );
       final orderId = orderResult['orderId'] as String;
       final amountPaise = (orderResult['amount'] as num).toInt();
@@ -242,17 +417,27 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
             );
           } catch (_) {}
 
+          final isNowPaid = updatedBooking?.isPaid ?? willBePaidAfter;
           if (mounted) {
             setState(() {
               _isProcessingPayment = false;
               if (updatedBooking != null) {
                 _booking = updatedBooking;
               } else {
-                _booking = booking.copyWith(paymentStatus: 'paid');
+                _booking = booking.copyWith(
+                  paymentStatus: isNowPaid ? 'paid' : 'partial',
+                  paymentModel:
+                      booking.paymentModel ?? _selectedPaymentModel,
+                  paidMilestones: [
+                    ...paidBefore,
+                    dueTranche['key'] as String,
+                  ],
+                );
               }
               _paymentRecord = paymentDoc;
-              _checkoutSuccessMessage =
-                  'Payment verified. This booking is now marked paid.';
+              _checkoutSuccessMessage = isNowPaid
+                  ? 'Payment verified. This booking is now marked paid.'
+                  : 'Payment verified. This tranche is recorded; the remaining balance is still due.';
             });
           }
         } else {
@@ -436,9 +621,24 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                         ),
                       ),
 
+                    if (_gatewayIsTestMode == true) ...[
+                      _buildTestModeNotice(),
+                      const SizedBox(height: 16),
+                    ],
+
                     // Booking Header Card
                     _buildBookingHeaderCard(booking),
                     const SizedBox(height: 16),
+
+                    // Package summary or optional package selection
+                    if (_linkedPackage != null) ...[
+                      _buildPackageSummaryCard(booking, _linkedPackage!),
+                      const SizedBox(height: 16),
+                    ] else if (_availablePackages.isNotEmpty &&
+                        !booking.isPaid) ...[
+                      _buildPackageSelectionCard(booking),
+                      const SizedBox(height: 16),
+                    ],
 
                     // Quotation Line Items Card
                     _buildLineItemsCard(booking),
@@ -706,8 +906,255 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     );
   }
 
-  Widget _buildPaymentDueCard(BookingModel booking) {
+  Widget _buildTestModeNotice() {
     return Container(
+      key: const Key('test_mode_notice'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.science_outlined, color: AppColors.warning, size: 18),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'TEST MODE — No real money will be charged. This build uses a simulated payment gateway.',
+              style: TextStyle(
+                color: AppColors.warning,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPackageSummaryCard(BookingModel booking, _CheckoutPackage pkg) {
+    final details = pkg.inclusions.isNotEmpty
+        ? pkg.inclusions.join(' • ')
+        : '${pkg.servicesCount} service${pkg.servicesCount == 1 ? '' : 's'} included';
+
+    return Container(
+      key: const Key('package_summary_card'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'EVENT PACKAGE',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.0,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            pkg.name,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (pkg.description.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              pkg.description,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Package price',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              ),
+              Text(
+                _formatAmount(pkg.price),
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          if (pkg.discount > 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Package discount',
+                  style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                ),
+                Text(
+                  '-${_formatAmount(pkg.discount)}',
+                  style: const TextStyle(
+                    color: AppColors.success,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Package total',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                _formatAmount(pkg.effectivePrice),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            details,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Final payable amount is calculated on the server from this package.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPackageSelectionCard(BookingModel booking) {
+    final selectedPkg = _selectedPackage;
+    return Container(
+      key: const Key('package_selection_card'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'SELECT A PACKAGE (OPTIONAL)',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.0,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                key: const Key('checkout_package_none'),
+                label: const Text('Booking total'),
+                selected: selectedPkg == null,
+                selectedColor: AppColors.primary,
+                backgroundColor: AppColors.surfaceLighter,
+                labelStyle: TextStyle(
+                  color: selectedPkg == null
+                      ? Colors.black
+                      : AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+                onSelected: _isProcessingPayment
+                    ? null
+                    : (_) => setState(() => _selectedPackage = null),
+              ),
+              ..._availablePackages.map((pkg) {
+                final isSelected = selectedPkg?.packageId == pkg.packageId;
+                return ChoiceChip(
+                  key: Key('checkout_package_${pkg.packageId}'),
+                  label: Text(pkg.name),
+                  selected: isSelected,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceLighter,
+                  labelStyle: TextStyle(
+                    color: isSelected
+                        ? Colors.black
+                        : AppColors.textSecondary,
+                    fontSize: 12,
+                  ),
+                  onSelected: _isProcessingPayment
+                      ? null
+                      : (_) => setState(() => _selectedPackage = pkg),
+                );
+              }),
+            ],
+          ),
+          if (selectedPkg != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${selectedPkg.name} • ${_formatAmount(selectedPkg.effectivePrice)}'
+              '${selectedPkg.discount > 0 ? ' (after ${_formatAmount(selectedPkg.discount)} discount)' : ''}',
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (selectedPkg.description.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                selectedPkg.description,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentDueCard(BookingModel booking) {
+    final totalAmount = _baseTotalAmount(booking);
+    final dueNow = _dueNowAmount(booking);
+    final activeModel = _activeModel(booking);
+    final tranches = _activeTranches(booking);
+    final paidBefore = booking.paidMilestones.toSet();
+    final dueKey = booking.isPaid ? null : _dueTranche(booking)['key'] as String;
+
+    return Container(
+      key: const Key('payment_schedule_card'),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -722,7 +1169,11 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
             children: [
               const Text(
                 'Payment Schedule',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -731,17 +1182,108 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: AppColors.glassBorder),
                 ),
-                child: const Text(
-                  'Pay in full',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
+                child: Text(
+                  activeModel['label'] as String,
+                  style: const TextStyle(
+                    color: AppColors.primary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
+          if (!booking.isPaid) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              key: const Key('payment_model_selector'),
+              spacing: 8,
+              runSpacing: 8,
+              children: _modelsToShow(booking).map((model) {
+                final modelId = model['id'] as String;
+                final isSelected = modelId == _selectedPaymentModel;
+                return ChoiceChip(
+                  key: Key('payment_model_$modelId'),
+                  label: Text(model['label'] as String),
+                  selected: isSelected,
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.surfaceLighter,
+                  labelStyle: TextStyle(
+                    color: isSelected ? Colors.black : AppColors.textSecondary,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                  side: BorderSide(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.glassBorder,
+                  ),
+                  onSelected: _isProcessingPayment
+                      ? null
+                      : (_) => setState(() => _selectedPaymentModel = modelId),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('payment_breakdown'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceLighter.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.glassBorder),
+              ),
+              child: Column(
+                children: tranches.map((tranche) {
+                  final key = tranche['key'] as String;
+                  final ratio = tranche['ratio'] as double;
+                  final isPaidTranche = paidBefore.contains(key);
+                  final isDue = key == dueKey;
+                  final suffix = isPaidTranche
+                      ? ' (Paid)'
+                      : isDue
+                      ? ' (Due now)'
+                      : ' (Remaining)';
+                  final amount = _roundPaise(totalAmount * ratio);
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${tranche['pct']} ${tranche['stage']}$suffix',
+                            style: TextStyle(
+                              color: isDue
+                                  ? AppColors.textPrimary
+                                  : AppColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: isDue
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _formatAmount(amount),
+                          key: Key('payment_tranche_${key}_amount'),
+                          style: TextStyle(
+                            color: isDue
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: isDue
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -751,7 +1293,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
               Text(
-                _formatAmount(booking.amount),
+                _formatAmount(totalAmount),
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 14,
@@ -775,7 +1317,8 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
                 ),
               ),
               Text(
-                booking.isPaid ? '₹0.00' : _formatAmount(booking.amount),
+                booking.isPaid ? '₹0.00' : _formatAmount(dueNow),
+                key: const Key('due_now_amount'),
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 20,
@@ -829,7 +1372,11 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
           const SizedBox(height: 8),
           _buildDisclosureItem(
             'Test Payment Mode',
-            'Payments in test mode do not move real money.',
+            _gatewayIsTestMode == true
+                ? 'Test mode is active: payments are simulated and no real money is charged in this build.'
+                : _gatewayIsTestMode == false
+                ? 'Live payment mode: payments are verified on the server before a booking is marked paid.'
+                : 'Payments in test mode do not move real money. The server confirms the gateway mode when checkout starts.',
           ),
           const SizedBox(height: 8),
           _buildDisclosureItem(
@@ -1159,7 +1706,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              'PAYMENT CONFIRMED (${_formatAmount(booking.amount)})',
+              'PAYMENT CONFIRMED (${_formatAmount(_baseTotalAmount(booking))})',
               style: const TextStyle(
                 color: AppColors.success,
                 fontSize: 13,
@@ -1201,7 +1748,7 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
         label: Text(
           _isProcessingPayment
               ? 'Processing Checkout...'
-              : 'Pay Now via Razorpay (${_formatAmount(booking.amount)})',
+              : 'Pay Now via Razorpay (${_formatAmount(_dueNowAmount(booking))})',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
       ),
@@ -1209,9 +1756,19 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
   }
 
   Widget _buildPaymentStatusBadge(String status) {
-    final isPaid = status.toLowerCase() == 'paid';
-    final color = isPaid ? AppColors.success : AppColors.warning;
-    final label = isPaid ? 'PAID' : 'PAYMENT DUE';
+    final normalized = status.toLowerCase();
+    final isPaid = normalized == 'paid';
+    final isPartial = normalized == 'partial';
+    final color = isPaid
+        ? AppColors.success
+        : isPartial
+        ? AppColors.primary
+        : AppColors.warning;
+    final label = isPaid
+        ? 'PAID'
+        : isPartial
+        ? 'PARTIALLY PAID'
+        : 'PAYMENT DUE';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1229,6 +1786,74 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
           letterSpacing: 0.5,
         ),
       ),
+    );
+  }
+}
+
+/// Lightweight package summary used by the checkout screen.
+class _CheckoutPackage {
+  final String packageId;
+  final String name;
+  final String description;
+  final double price;
+  final double discount;
+  final double effectivePrice;
+  final List<String> serviceIds;
+  final List<String> inclusions;
+  final int servicesCount;
+  final bool active;
+
+  const _CheckoutPackage({
+    required this.packageId,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.discount,
+    required this.effectivePrice,
+    required this.serviceIds,
+    required this.inclusions,
+    required this.servicesCount,
+    required this.active,
+  });
+
+  factory _CheckoutPackage.fromJson(Map<String, dynamic> json) {
+    double parseNum(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value.trim()) ?? 0.0;
+      return 0.0;
+    }
+
+    final price = parseNum(json['price']);
+    final discount = parseNum(json['discount']);
+    final rawEffective = json['effectivePrice'];
+    final computedEffective = price - discount > 0 ? price - discount : 0.0;
+    final effective = rawEffective != null
+        ? parseNum(rawEffective)
+        : computedEffective;
+    final serviceIds = (json['serviceIds'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final inclusions = (json['inclusions'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final servicesCountRaw = json['servicesCount'];
+    final servicesCount = servicesCountRaw is num
+        ? servicesCountRaw.toInt()
+        : serviceIds.length;
+    return _CheckoutPackage(
+      packageId:
+          (json['packageId'] ?? json['id'] ?? '').toString().trim(),
+      name: (json['name'] ?? 'Event Package').toString(),
+      description: (json['description'] ?? '').toString(),
+      price: price,
+      discount: discount > 0 ? discount : 0.0,
+      effectivePrice: effective > 0 ? effective : computedEffective,
+      serviceIds: serviceIds,
+      inclusions: inclusions,
+      servicesCount: servicesCount,
+      active: json['active'] != false,
     );
   }
 }

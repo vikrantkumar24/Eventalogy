@@ -11,14 +11,19 @@ import '../core/config/api_config.dart';
 class PaymentApiService {
   final http.Client _client;
   final String _baseUrl;
+  final String _publicBaseUrl;
   final Future<String?> Function()? tokenProvider;
 
   PaymentApiService({
     http.Client? client,
     String? baseUrl,
+    String? publicBaseUrl,
     this.tokenProvider,
   })  : _client = client ?? http.Client(),
-        _baseUrl = baseUrl ?? '${ApiConfig.baseUrl}/api/payments';
+        _baseUrl = baseUrl ?? '${ApiConfig.baseUrl}/api/payments',
+        _publicBaseUrl = publicBaseUrl ??
+            (baseUrl ?? '${ApiConfig.baseUrl}/api/payments')
+                .replaceFirst(RegExp(r'/payments/?$'), '/public');
 
   Future<String?> _getToken() async {
     if (tokenProvider != null) {
@@ -53,7 +58,9 @@ class PaymentApiService {
   Future<Map<String, dynamic>> createOrder({
     String? bookingId,
     String? eventId,
+    String? paymentModel,
     String? milestoneTranche,
+    String? packageId,
   }) async {
     final token = await _getToken();
     final url = Uri.parse('$_baseUrl/create-order');
@@ -61,7 +68,9 @@ class PaymentApiService {
     final payload = {
       'bookingId': ?bookingId,
       'eventId': ?eventId,
+      'paymentModel': ?paymentModel,
       'milestoneTranche': ?milestoneTranche,
+      'packageId': ?packageId,
     };
 
     final response = await _client.post(
@@ -77,6 +86,53 @@ class PaymentApiService {
       final error = _parseErrorMessage(response, 'Failed to create payment order (HTTP ${response.statusCode})');
       throw Exception(error);
     }
+  }
+
+  /// Fetch supported payment models, default model, and gateway test-mode status.
+  Future<Map<String, dynamic>> fetchPaymentConfig() async {
+    final url = Uri.parse('$_baseUrl/models');
+    final response = await _client.get(url);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    }
+    throw Exception(
+      _parseErrorMessage(response, 'Failed to load payment options'),
+    );
+  }
+
+  /// Fetch the public summary for a single active package.
+  Future<Map<String, dynamic>?> fetchPackageSummary(String packageId) async {
+    final url = Uri.parse(
+      '$_publicBaseUrl/packages/${Uri.encodeComponent(packageId)}',
+    );
+    final response = await _client.get(url);
+    if (response.statusCode == 404) return null;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> && decoded['package'] is Map) {
+        return Map<String, dynamic>.from(decoded['package'] as Map);
+      }
+    }
+    throw Exception(
+      _parseErrorMessage(response, 'Failed to load package details'),
+    );
+  }
+
+  /// Fetch active packages available for optional checkout selection.
+  Future<List<Map<String, dynamic>>> fetchPackages() async {
+    final url = Uri.parse('$_publicBaseUrl/packages');
+    final response = await _client.get(url);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> && decoded['packages'] is List) {
+        return (decoded['packages'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    }
+    throw Exception(_parseErrorMessage(response, 'Failed to load packages'));
   }
 
   /// Verify client-side payment completion with cryptographic HMAC signature verification.

@@ -27,7 +27,7 @@ async function verifyPayments() {
     'paymentId', 'userId', 'eventId', 'bookingId', 'allocationId', 'customerId',
     'amount', 'amountInPaise', 'currency', 'paymentMethod', 'transactionId',
     'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'status',
-    'purpose', 'failureReason', 'metadata', 'milestoneTranche', 'paidAt',
+    'purpose', 'failureReason', 'metadata', 'paymentModel', 'milestoneTranche', 'paidAt',
     'refundedAt', 'createdAt', 'updatedAt',
   ]);
 

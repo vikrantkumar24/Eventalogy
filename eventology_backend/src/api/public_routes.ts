@@ -4,6 +4,7 @@ import { db } from "../config/firebase";
 import { getLLMProvider } from "../llm/provider";
 import { createRateLimiter } from "../middleware/rateLimit";
 import { DesignPreviewShareService } from "../services/design/design_preview_share_service";
+import { mapPackageData, toPublicPackage } from "../services/package_catalog";
 
 export const publicRouter = express.Router();
 
@@ -344,15 +345,12 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     const packages = packagesSnap
       ? packagesSnap.docs
           .map((doc) => {
-            const d = doc.data();
-            if (d.active === false) return null;
+            const summary = mapPackageData(doc.id, doc.data());
+            if (!summary.active) return null;
             return {
-              id: doc.id,
-              name: String(d.name ?? "Event Package"),
-              description: String(d.description ?? "").slice(0, 220),
-              price: typeof d.price === "number" ? d.price : Number(d.price) || null,
-              discount: typeof d.discount === "number" ? d.discount : 0,
-              servicesCount: Array.isArray(d.serviceIds) ? d.serviceIds.length : 0,
+              ...toPublicPackage(summary),
+              description: summary.description.slice(0, 220),
+              price: summary.price > 0 ? summary.price : null,
             };
           })
           .filter(Boolean)
@@ -371,6 +369,51 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
   } catch (err: any) {
     console.error("[PublicCatalog] Error fetching public catalog:", err?.message);
     res.status(500).json({ success: false, error: "Catalog temporarily unavailable" });
+  }
+});
+
+/**
+ * GET /api/public/packages
+ * Public list of active event packages available for package checkout.
+ */
+publicRouter.get("/packages", async (_req: express.Request, res: express.Response) => {
+  try {
+    const snap = await db.collection("packages").limit(100).get();
+    const packages = snap.docs
+      .map((doc) => mapPackageData(doc.id, doc.data()))
+      .filter((pkg) => pkg.active)
+      .map((pkg) => toPublicPackage(pkg));
+    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
+    return res.json({ success: true, packages });
+  } catch (err: any) {
+    console.error("[PublicPackages] list error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Packages temporarily unavailable" });
+  }
+});
+
+/**
+ * GET /api/public/packages/:packageId
+ * Public detail lookup for a single active package.
+ */
+publicRouter.get("/packages/:packageId", async (req: express.Request, res: express.Response) => {
+  try {
+    const packageId = String(req.params.packageId || "").trim();
+    if (!packageId) {
+      return res.status(400).json({ success: false, error: "Package id is required." });
+    }
+    const doc = await db.collection("packages").doc(packageId).get();
+    if (!doc.exists) {
+      return res.status(404).json({ success: false, error: "Package not found." });
+    }
+    const summary = mapPackageData(doc.id, doc.data() as Record<string, any>);
+    if (!summary.active) {
+      return res.status(404).json({ success: false, error: "Package not found." });
+    }
+    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
+    return res.json({ success: true, package: toPublicPackage(summary) });
+  } catch (err: any) {
+    console.error("[PublicPackages] detail error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Package temporarily unavailable" });
   }
 });
 
@@ -441,7 +484,7 @@ publicRouter.post("/demo-chat", async (req: express.Request, res: express.Respon
 
     const systemPrompt = `You are the Eventalogy Event Concierge on the Eventalogy website.
 We have ${meta.counts.venues.toLocaleString("en-IN")} verified venues and ${meta.counts.vendors.toLocaleString("en-IN")} verified production vendors across ${meta.counts.locations} Indian cities.
-Respond concisely in 2-3 sentences with a helpful, human, luxury-hospitality tone, summarizing the recommended venue tier, core production needs, and 25/50/25 milestone escrow protection. Then ask 1 clarifying follow-up question (like target date or city/vibe).`;
+Respond concisely in 2-3 sentences with a helpful, human, luxury-hospitality tone, summarizing the recommended venue tier, core production needs, and flexible payment options (80-20, 30-50-20, 50-50, or 100% at once). Then ask 1 clarifying follow-up question (like target date or city/vibe).`;
 
     const aiMsg = await llm.invoke([
       new SystemMessage(systemPrompt),
@@ -533,7 +576,8 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
         productionAvAndDecor: Math.round(budgetInr * 0.35),
         powerLogisticsAndContingency: Math.round(budgetInr * 0.2),
       },
-      escrowSchedule: "25% Booking Lock / 50% Load-In & Soundcheck / 25% Clean Strike",
+      paymentModels: ["80-20", "30-50-20", "50-50", "100% at once"],
+      escrowSchedule: "Flexible checkout schedules: 80-20, 30-50-20, 50-50, or 100% at once",
       shortlistedVenues: matchingVenues,
       totalInventory: meta.counts,
       continueInEventalogyUrl: `https://eventology-website.vercel.app/app?brief=${briefParam}`,
@@ -555,7 +599,7 @@ publicRouter.get("/openapi.json", (_req: express.Request, res: express.Response)
       title: "Eventalogy Public Event Planning & Venue Discovery API",
       version: "1.0.0",
       description:
-        "Search 5,600+ verified Indian event venues and 3,248+ production vendors, and generate pre-plans with milestone escrow protection.",
+        "Search verified Indian event venues, production vendors, and packages, and generate pre-plans with flexible payment options (80-20, 30-50-20, 50-50, or 100% at once).",
     },
     servers: [{ url: "https://eventology-backend-kffn.onrender.com" }],
     paths: {

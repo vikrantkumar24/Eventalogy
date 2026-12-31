@@ -767,7 +767,7 @@ class _BecomeVendorScreenState extends State<BecomeVendorScreen> {
           // Step 5: Commercial Policies & Escrow Acceptance
           _buildFormStep(
             title: 'Commercial Terms & Escrow',
-            subtitle: 'Establish your day rate floor and milestone escrow settlement framework.',
+            subtitle: 'Establish your day rate floor and flexible payment settlement framework.',
             content: Form(
               key: _formKey5,
               child: Column(
@@ -839,7 +839,7 @@ class _BecomeVendorScreenState extends State<BecomeVendorScreen> {
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
-                            'I accept the Eventalogy 25% - 50% - 25% Milestone Escrow Agreement. Advance (25%) on contract, Mid-milestone (50%) on loading dock soundcheck signoff, Final release (25%) upon strike completion.',
+                            'I accept Eventalogy\'s flexible payment & settlement schedules (80-20, 30-50-20, 50-50, or 100% at once) as selected by the client at checkout, with each stage verified and logged against the booking record.',
                             style: TextStyle(
                               color: Colors.white70,
                               fontSize: 13,

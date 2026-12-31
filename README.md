@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>The Deterministic Event Production & Engineering Platform</strong><br>
-  Mathematical Spatial Solvers • NBC 2016 Life Safety Proofs • 25/50/25 Milestone Escrow • Zero AI Theater
+  Mathematical Spatial Solvers • NBC 2016 Life Safety Proofs • 4 Flexible Payment Models (80-20, 30-50-20, 50-50, 100%) • Zero AI Theater
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
   <img src="https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white" alt="Node.js"/>
   <img src="https://img.shields.io/badge/Database-Firestore-FFCA28?logo=firebase&logoColor=black" alt="Firestore"/>
-  <img src="https://img.shields.io/badge/Payments-Razorpay%20Escrow-0C2340?logo=razorpay&logoColor=white" alt="Razorpay"/>
+  <img src="https://img.shields.io/badge/Payments-Razorpay%20(4%20Models)-0C2340?logo=razorpay&logoColor=white" alt="Razorpay"/>
   <img src="https://img.shields.io/badge/Compliance-NBC%202016%20Certified-orange" alt="NBC 2016"/>
   <img src="https://img.shields.io/badge/Hosting-Firebase%20%7C%20Vercel-blue" alt="Hosting"/>
 </p>
@@ -29,7 +29,7 @@
 Unlike conversational chatbot apps or speculative LLM wrappers, Eventalogy operates exclusively on **deterministic engineering primitives**:
 * **SAT 2D Polygon Packing Solvers** that prevent equipment and guest density conflicts.
 * **NBC 2016 Life Safety Proofs** certifying emergency exit throughput and egress travel limits.
-* **Double-Entry Escrow Ledgers** enforcing India's institutional 25% / 50% / 25% milestone payouts.
+* **Double-Entry Payment Ledgers** supporting 4 flexible payment models (`80-20`, `30-50-20`, `50-50`, and `100% at once`).
 * **OpenCV Metric Vectorizers** transforming architectural paper blueprints into editable Draw.io / CAD layers.
 * **Field Radar & Curfew Sentinels** monitoring 10:00 PM municipal acoustic cutoffs and dock logistics.
 
@@ -88,10 +88,11 @@ flowchart TB
   $$\text{Score} = (0.40 \times \text{Price}) + (0.30 \times \text{Tech Spec Match}) + (0.20 \times \text{Rating}) + (0.10 \times \text{Proximity})$$
 * **Strict Confidentiality:** Quotations are cryptographically isolated so competitors cannot inspect pending bids before closing.
 
-### 4. 💳 Institutional 25% - 50% - 25% Milestone Escrow
-* **Milestone 1 (25% Advance):** Released upon mutual contract signing to fund equipment mobilization.
-* **Milestone 2 (50% Dock Signoff):** Released upon QR-code loading dock arrival and successful soundcheck.
-* **Milestone 3 (25% Final Settlement):** Released upon event strike completion and client signoff (or auto-settled after 48 hours absent dispute).
+### 4. 💳 4 Flexible Payment Models (`80-20` · `30-50-20` · `50-50` · `100% at once`)
+* **80-20:** 80% at booking lock, 20% upon event completion sign-off.
+* **30-50-20:** 30% at booking lock, 50% before production/load-in, 20% upon completion sign-off.
+* **50-50:** 50% at booking lock, 50% upon event completion sign-off.
+* **100% at once:** Full agreed amount cleared in one verified Razorpay payment.
 
 ### 5. 🛡️ 5-Tier Institutional Vendor Onboarding
 * **Tier 1 (Legal & KYC):** MCA legal entity name, 15-char GSTIN, 10-char PAN, signatory ID proof, emergency dispatch telephone.

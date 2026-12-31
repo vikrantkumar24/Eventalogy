@@ -1,35 +1,102 @@
 import { Router } from "express";
 import crypto from "crypto";
+import { Timestamp } from "firebase-admin/firestore";
 import { razorpayService } from "../services/razorpay_service";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { db } from "../config/firebase";
+import {
+  DEFAULT_PAYMENT_MODEL,
+  LEGACY_TRANCHES,
+  PAYMENT_MODELS,
+  isValidPaymentModel,
+  resolveBookingPaymentSelection,
+  computeTrancheAmountInPaise,
+} from "../services/payment_models";
+import { lookupPackageForCheckout, PackageSummary } from "../services/package_catalog";
 
 export const paymentRoutes = Router();
+
+/**
+ * GET /api/payments/models
+ * Public metadata for checkout UIs: supported payment models, tranche keys,
+ * default model (30-50-20), and whether the gateway is running in test mode.
+ */
+paymentRoutes.get("/models", (_req, res) => {
+  const isTestMode = razorpayService.isUsingTestDouble();
+  res.status(200).json({
+    success: true,
+    defaultPaymentModel: DEFAULT_PAYMENT_MODEL,
+    models: PAYMENT_MODELS.map((model) => ({
+      id: model.id,
+      label: model.label,
+      description: model.description,
+      tranches: model.tranches.map((t) => ({
+        key: t.key,
+        ratio: t.ratio,
+        percent: Math.round(t.ratio * 100),
+        label: t.label,
+        stage: t.stageLabel,
+      })),
+    })),
+    legacyTranches: LEGACY_TRANCHES.map((t) => ({
+      key: t.key,
+      ratio: t.ratio,
+      percent: Math.round(t.ratio * 100),
+      label: t.label,
+    })),
+    isTestMode,
+    gatewayMode: isTestMode ? "test" : "live",
+  });
+});
 
 /**
  * POST /api/payments/create-order
  * Create a new or idempotent payment order for a booking or canonical event.
  * Derives payable amount strictly from server-side trusted documents.
+ * Supports paymentModel: 80_20 | 30_50_20 | 50_50 | full_100 and legacy
+ * 25/50/25 tranche keys for existing bookings.
  */
 paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
   try {
     const userId = (req as any).user!.uid;
     const userRole = (req as any).user?.role;
     const isAdmin = userRole === "admin";
-    const { bookingId, eventId, milestoneTranche } = req.body as {
+    const body = req.body || {};
+    const { bookingId, eventId, paymentModel, milestoneTranche } = body as {
       bookingId?: string;
       eventId?: string;
-      milestoneTranche?: "deposit_25" | "pre_event_50" | "completion_25" | "full";
+      packageId?: string;
+      paymentModel?: string;
+      milestoneTranche?: string;
     };
+    const requestedPackageId =
+      typeof body.packageId === "string" && body.packageId.trim() !== ""
+        ? body.packageId.trim()
+        : undefined;
 
     if (!bookingId && !eventId) {
       return res.status(400).json({ error: "Either bookingId or eventId is required." });
+    }
+
+    if (
+      paymentModel !== undefined &&
+      paymentModel !== null &&
+      paymentModel !== "" &&
+      !isValidPaymentModel(paymentModel)
+    ) {
+      return res.status(400).json({
+        error: "Invalid paymentModel. Allowed values: 80_20, 30_50_20, 50_50, full_100.",
+      });
     }
 
     let amountInPaise = 0;
     let purpose = "";
     let resolvedEventId = eventId;
     let resolvedBookingId = bookingId;
+    let selectedPackage: PackageSummary | null = null;
+    let selectionModel: string | undefined;
+    let selectionTrancheKey: string | undefined;
+    let bookingPackageUpdate: Record<string, any> | null = null;
 
     if (bookingId) {
       // 1. Retrieve booking to derive trusted amount and verify ownership
@@ -49,9 +116,34 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
         return res.status(400).json({ error: "Booking is already paid." });
       }
 
-      // Prioritize exact integer paise if present, otherwise calculate from whole/fractional rupees
-      if (typeof bookingData.amountInPaise === "number" && bookingData.amountInPaise > 0) {
-        amountInPaise = Math.round(bookingData.amountInPaise);
+      // Resolve package pricing strictly from the packages catalog (or a
+      // server-stored booking snapshot), never from client-supplied amounts.
+      const bookingPackageIdRaw =
+        typeof bookingData.packageId === "string" && bookingData.packageId.trim() !== ""
+          ? bookingData.packageId.trim()
+          : typeof bookingData.packageSnapshot?.packageId === "string" &&
+              bookingData.packageSnapshot.packageId.trim() !== ""
+          ? bookingData.packageSnapshot.packageId.trim()
+          : undefined;
+      const bookingPackageId = bookingPackageIdRaw;
+      if (requestedPackageId && bookingPackageId && requestedPackageId !== bookingPackageId) {
+        return res.status(400).json({ error: "Selected package does not match this booking." });
+      }
+      const resolvedPackageId = requestedPackageId || bookingPackageId;
+
+      let trustedTotalInPaise = 0;
+      if (resolvedPackageId) {
+        const lookup = await lookupPackageForCheckout(resolvedPackageId, bookingData);
+        if (!lookup.package) {
+          return res.status(lookup.status || 400).json({
+            error: lookup.error || "Selected package is invalid.",
+          });
+        }
+        selectedPackage = lookup.package;
+        trustedTotalInPaise = Math.round(selectedPackage.effectivePrice * 100);
+      } else if (typeof bookingData.amountInPaise === "number" && bookingData.amountInPaise > 0) {
+        // Prioritize exact integer paise if present, otherwise calculate from whole/fractional rupees
+        trustedTotalInPaise = Math.round(bookingData.amountInPaise);
       } else {
         const rawAmount = bookingData.amount ?? bookingData.totalAmount;
         const bookingAmount = typeof rawAmount === "number"
@@ -62,20 +154,47 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
           return res.status(400).json({ error: "Invalid booking amount." });
         }
 
-        amountInPaise = Math.round(bookingAmount * 100);
+        trustedTotalInPaise = Math.round(bookingAmount * 100);
       }
 
-      purpose = `Booking Payment - ${String(bookingId).substring(0, 8)}`;
-      if (milestoneTranche === "deposit_25") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.25));
-        purpose = `25% Mobilization Deposit - ${String(bookingId).substring(0, 8)}`;
-      } else if (milestoneTranche === "pre_event_50") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.50));
-        purpose = `50% Pre-Event Dock Escrow - ${String(bookingId).substring(0, 8)}`;
-      } else if (milestoneTranche === "completion_25") {
-        amountInPaise = Math.max(100, Math.round(amountInPaise * 0.25));
-        purpose = `25% Final Settlement - ${String(bookingId).substring(0, 8)}`;
+      const paidMilestones = Array.isArray(bookingData.paidMilestones)
+        ? bookingData.paidMilestones.map(String)
+        : [];
+      const selection = resolveBookingPaymentSelection({
+        paymentModel,
+        milestoneTranche,
+        bookingPaymentModel: bookingData.paymentModel,
+        paidMilestones,
+      });
+      if (!selection.ok || !selection.tranche) {
+        return res.status(400).json({
+          error: selection.error || "Invalid payment schedule selection.",
+        });
       }
+
+      selectionModel = selection.model;
+      selectionTrancheKey = selection.model ? selection.tranche.key : undefined;
+      amountInPaise = computeTrancheAmountInPaise(trustedTotalInPaise, selection.tranche.ratio);
+
+      const shortBookingId = String(bookingId).substring(0, 8);
+      purpose = selection.model === undefined
+        ? `Booking Payment - ${shortBookingId}`
+        : `${selection.tranche.label} - ${shortBookingId}`;
+
+      if (selectedPackage) {
+        bookingPackageUpdate = {
+          packageId: selectedPackage.packageId,
+          packageName: selectedPackage.name,
+          packagePrice: selectedPackage.price,
+          packageDiscount: selectedPackage.discount,
+          packageAmountInPaise: trustedTotalInPaise,
+          packageSnapshot: { ...selectedPackage },
+          amount: selectedPackage.effectivePrice,
+          amountInPaise: trustedTotalInPaise,
+          updatedAt: Timestamp.now(),
+        };
+      }
+
       resolvedEventId = bookingData.eventId || eventId;
     } else {
       // 2. Retrieve event to derive trusted amount and verify ownership
@@ -126,21 +245,56 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       return res.status(400).json({ error: "Payable amount must be at least ₹1.00." });
     }
 
+    if (!bookingId && isValidPaymentModel(paymentModel)) {
+      selectionModel = paymentModel;
+    }
+
+    const effectiveTrancheKey = bookingId
+      ? selectionTrancheKey
+      : typeof milestoneTranche === "string" && milestoneTranche.trim() !== ""
+      ? milestoneTranche.trim()
+      : undefined;
+
+    const orderMetadata: {
+      bookingId?: string;
+      eventId?: string;
+      paymentModel?: string;
+      milestoneTranche?: string;
+      packageId?: string;
+      packageName?: string;
+      packageAmountInPaise?: number;
+      packageSnapshot?: Record<string, any>;
+    } = {
+      bookingId: resolvedBookingId,
+      eventId: resolvedEventId,
+      paymentModel: selectionModel,
+      milestoneTranche: effectiveTrancheKey,
+    };
+    if (selectedPackage) {
+      orderMetadata.packageId = selectedPackage.packageId;
+      orderMetadata.packageName = selectedPackage.name;
+      orderMetadata.packageAmountInPaise = Math.round(selectedPackage.effectivePrice * 100);
+      orderMetadata.packageSnapshot = { ...selectedPackage };
+    }
+
     const orderResult = await razorpayService.createOrder(
       userId,
       amountInPaise,
       purpose,
-      {
-        bookingId: resolvedBookingId,
-        eventId: resolvedEventId,
-        milestoneTranche,
-      }
+      orderMetadata
     );
+
+    if (bookingId && bookingPackageUpdate) {
+      await db.collection("bookings").doc(bookingId).update(bookingPackageUpdate);
+    }
 
     res.status(200).json({
       ...orderResult,
       keyId: razorpayService.getPublicKeyId(),
       isTestMode: razorpayService.isUsingTestDouble(),
+      paymentModel: selectionModel ?? null,
+      milestoneTranche: effectiveTrancheKey ?? null,
+      packageId: selectedPackage?.packageId ?? null,
     });
   } catch (error: any) {
     console.error("[PaymentRoutes] Create Order Error:", error?.message || error);

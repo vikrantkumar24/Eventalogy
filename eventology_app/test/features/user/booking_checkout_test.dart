@@ -163,11 +163,19 @@ void main() {
         // Invariant: Inclusions rendered
         expect(find.textContaining('Raw high-res footage'), findsOneWidget);
 
-        // Invariant: Agreed total and amount due match quotation
+        // Invariant: Agreed total matches quotation; default 30-50-20 due now is 30%
         expect(
           find.text('₹1,25,000.00'),
           findsAtLeast(2),
-        ); // Subtotal, Total and Due
+        ); // Subtotal and Total Agreed Amount
+        expect(
+          find.byKey(const Key('due_now_amount')),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹37,500.00',
+        );
 
         // Invariant: Accurate payment & settlement disclosure is displayed
         expect(find.text('Payment & Settlement Disclosure'), findsOneWidget);
@@ -186,7 +194,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('Pay Now via Razorpay (₹1,25,000.00)'),
+          find.textContaining('Pay Now via Razorpay (₹37,500.00)'),
           findsOneWidget,
         );
       },
@@ -244,6 +252,390 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('initiate_checkout_button')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '2b. Defaults to 30-50-20 with due-now and remaining rupee breakdown for all 4 models',
+      (tester) async {
+        final mockQuotationClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({'quotation': sampleQuotationJson()}),
+            200,
+          );
+        });
+        final mockPaymentClient = MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/api/payments/models')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'defaultPaymentModel': '30_50_20',
+                'isTestMode': true,
+              }),
+              200,
+            );
+          }
+          if (path.endsWith('/api/public/packages')) {
+            return http.Response(
+              jsonEncode({'success': true, 'packages': []}),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({}), 200);
+        });
+        final quotationApi = QuotationApiService(
+          client: mockQuotationClient,
+          tokenProvider: () async => 'test_token',
+        );
+        final paymentApi = PaymentApiService(
+          client: mockPaymentClient,
+          tokenProvider: () async => 'test_token',
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(
+            booking: sampleBooking,
+            paymentApi: paymentApi,
+            quotationApi: quotationApi,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        ChoiceChip chipFor(String id) =>
+            tester.widget<ChoiceChip>(find.byKey(Key('payment_model_$id')));
+
+        expect(chipFor('30_50_20').selected, isTrue);
+        expect(chipFor('80_20').selected, isFalse);
+        expect(chipFor('50_50').selected, isFalse);
+        expect(chipFor('full_100').selected, isFalse);
+
+        expect(
+          find.textContaining('TEST MODE'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹37,500.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_booking_30_amount')))
+              .data,
+          '₹37,500.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_production_50_amount')))
+              .data,
+          '₹62,500.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_final_20_amount')))
+              .data,
+          '₹25,000.00',
+        );
+
+        // 80-20: 80% due now, 20% remaining
+        final chip8020 = find.byKey(const Key('payment_model_80_20'));
+        await tester.ensureVisible(chip8020);
+        await tester.tap(chip8020);
+        await tester.pumpAndSettle();
+        expect(chipFor('80_20').selected, isTrue);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹1,00,000.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_final_20_amount')))
+              .data,
+          '₹25,000.00',
+        );
+
+        // 50-50: 50% due now, 50% remaining
+        final chip5050 = find.byKey(const Key('payment_model_50_50'));
+        await tester.ensureVisible(chip5050);
+        await tester.tap(chip5050);
+        await tester.pumpAndSettle();
+        expect(chipFor('50_50').selected, isTrue);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹62,500.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_booking_50_amount')))
+              .data,
+          '₹62,500.00',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('payment_tranche_final_50_amount')))
+              .data,
+          '₹62,500.00',
+        );
+
+        // 100% at once: full amount due now
+        final chipFull = find.byKey(const Key('payment_model_full_100'));
+        await tester.ensureVisible(chipFull);
+        await tester.tap(chipFull);
+        await tester.pumpAndSettle();
+        expect(chipFor('full_100').selected, isTrue);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹1,25,000.00',
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('payment_tranche_full_amount'))).data,
+          '₹1,25,000.00',
+        );
+        expect(
+          find.byKey(const Key('payment_tranche_production_50_amount')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      '2c. Shows package summary and sends packageId, model and tranche to server',
+      (tester) async {
+        final packageBooking = sampleBooking.copyWith(
+          packageId: 'pkg_wedding_photo',
+        );
+        Map<String, dynamic>? capturedOrderBody;
+
+        final mockQuotationClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({'quotation': sampleQuotationJson()}),
+            200,
+          );
+        });
+        final mockPaymentClient = MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/api/payments/models')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'defaultPaymentModel': '30_50_20',
+                'isTestMode': true,
+              }),
+              200,
+            );
+          }
+          if (path.endsWith('/api/public/packages/pkg_wedding_photo')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'package': {
+                  'packageId': 'pkg_wedding_photo',
+                  'name': 'Wedding Photo Essential',
+                  'description': 'Full-day photography and album',
+                  'price': 150000,
+                  'discount': 10000,
+                  'effectivePrice': 140000,
+                  'serviceIds': ['srv_photo_pkg'],
+                  'servicesCount': 1,
+                  'inclusions': ['Full-day coverage', 'Premium album'],
+                  'active': true,
+                },
+              }),
+              200,
+            );
+          }
+          if (path.endsWith('/create-order')) {
+            capturedOrderBody = jsonDecode(request.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({
+                'orderId': 'order_pkg_mock',
+                'paymentId': 'pay_pkg_doc',
+                'amount': 7000000,
+                'currency': 'INR',
+                'isTestMode': true,
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({}), 200);
+        });
+        final quotationApi = QuotationApiService(
+          client: mockQuotationClient,
+          tokenProvider: () async => 'test_token',
+        );
+        final paymentApi = PaymentApiService(
+          client: mockPaymentClient,
+          tokenProvider: () async => 'test_token',
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(
+            booking: packageBooking,
+            paymentApi: paymentApi,
+            quotationApi: quotationApi,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('package_summary_card')), findsOneWidget);
+        expect(find.text('Wedding Photo Essential'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('package_summary_card')),
+            matching: find.text('₹1,40,000.00'),
+          ),
+          findsOneWidget,
+        );
+        // Default 30-50-20 due now is 30% of package effective price 1,40,000
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹42,000.00',
+        );
+        expect(find.byKey(const Key('test_mode_notice')), findsOneWidget);
+
+        final chip5050 = find.byKey(const Key('payment_model_50_50'));
+        await tester.ensureVisible(chip5050);
+        await tester.tap(chip5050);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹70,000.00',
+        );
+
+        await tester.tap(find.byKey(const Key('initiate_checkout_button')));
+        await tester.pumpAndSettle();
+
+        expect(capturedOrderBody, isNotNull);
+        expect(capturedOrderBody!['bookingId'], 'bk_photo_123');
+        expect(capturedOrderBody!['paymentModel'], '50_50');
+        expect(capturedOrderBody!['milestoneTranche'], 'booking_50');
+        expect(capturedOrderBody!['packageId'], 'pkg_wedding_photo');
+
+        // Close modal cleanly
+        final cancelBtn = find.byKey(const Key('cancel_checkout_btn'));
+        if (cancelBtn.evaluate().isNotEmpty) {
+          await tester.tap(cancelBtn);
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
+    testWidgets(
+      '2d. Shows partially paid booking with the next due tranche',
+      (tester) async {
+        final partialBooking = sampleBooking.copyWith(
+          paymentStatus: 'partial',
+          paymentModel: '30_50_20',
+          paidMilestones: const ['booking_30'],
+        );
+        final mockQuotationClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({'quotation': sampleQuotationJson()}),
+            200,
+          );
+        });
+        final mockPaymentClient = MockClient((request) async {
+          return http.Response(jsonEncode({}), 200);
+        });
+        final quotationApi = QuotationApiService(
+          client: mockQuotationClient,
+          tokenProvider: () async => 'test_token',
+        );
+        final paymentApi = PaymentApiService(
+          client: mockPaymentClient,
+          tokenProvider: () async => 'test_token',
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(
+            booking: partialBooking,
+            paymentApi: paymentApi,
+            quotationApi: quotationApi,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('PARTIALLY PAID'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹62,500.00',
+        );
+        expect(
+          find.textContaining('production_50'),
+          findsNothing,
+        );
+        expect(find.textContaining('50% Production (Due now)'), findsOneWidget);
+        expect(
+          find.textContaining('Pay Now via Razorpay (₹62,500.00)'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      '2e. Allows selecting a package when booking has none',
+      (tester) async {
+        final mockQuotationClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({'quotation': sampleQuotationJson()}),
+            200,
+          );
+        });
+        final mockPaymentClient = MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/api/public/packages')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'packages': [
+                  {
+                    'packageId': 'pkg_celebration',
+                    'name': 'Celebration Package',
+                    'description': 'Decor and lighting',
+                    'price': 80000,
+                    'discount': 0,
+                    'effectivePrice': 80000,
+                    'serviceIds': ['srv_decor'],
+                    'servicesCount': 1,
+                    'inclusions': ['Decor'],
+                    'active': true,
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response(jsonEncode({}), 200);
+        });
+        final quotationApi = QuotationApiService(
+          client: mockQuotationClient,
+          tokenProvider: () async => 'test_token',
+        );
+        final paymentApi = PaymentApiService(
+          client: mockPaymentClient,
+          tokenProvider: () async => 'test_token',
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(
+            booking: sampleBooking,
+            paymentApi: paymentApi,
+            quotationApi: quotationApi,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('package_selection_card')), findsOneWidget);
+        final pkgChip = find.byKey(const Key('checkout_package_pkg_celebration'));
+        await tester.ensureVisible(pkgChip);
+        await tester.tap(pkgChip);
+        await tester.pumpAndSettle();
+
+        // 30% of 80,000 = 24,000 due now
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹24,000.00',
+        );
       },
     );
   });
@@ -332,6 +724,12 @@ void main() {
           ),
         );
 
+        await tester.pumpAndSettle();
+
+        // Select 100% at once for a single-shot paid checkout
+        final fullModelChip = find.byKey(const Key('payment_model_full_100'));
+        await tester.ensureVisible(fullModelChip);
+        await tester.tap(fullModelChip);
         await tester.pumpAndSettle();
 
         // Tap Initiate Checkout

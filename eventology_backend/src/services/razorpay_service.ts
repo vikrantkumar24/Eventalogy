@@ -2,6 +2,13 @@ import Razorpay from "razorpay";
 import crypto from "crypto";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
+import {
+  LEGACY_PAYMENT_MODEL,
+  getRequiredTrancheKeys,
+  inferModelForTranche,
+  isLegacyTrancheKey,
+  normalizeStoredPaymentModel,
+} from "./payment_models";
 
 export interface PaymentModel {
   paymentId: string;
@@ -20,6 +27,8 @@ export interface PaymentModel {
   razorpaySignature?: string;
   status: "pending" | "paid" | "failed" | "refunded";
   purpose: string;
+  paymentModel?: string;
+  milestoneTranche?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   paidAt?: Timestamp;
@@ -121,7 +130,17 @@ export class RazorpayService {
     userId: string,
     amountInPaise: number,
     purpose: string,
-    metadata: { eventId?: string; bookingId?: string; allocationId?: string; milestoneTranche?: string }
+    metadata: {
+      eventId?: string;
+      bookingId?: string;
+      allocationId?: string;
+      paymentModel?: string;
+      milestoneTranche?: string;
+      packageId?: string;
+      packageName?: string;
+      packageAmountInPaise?: number;
+      packageSnapshot?: Record<string, any>;
+    }
   ): Promise<CreateOrderResult> {
     if (amountInPaise < 100) {
       throw new Error("Payable amount must be at least ₹1.00 (100 paise).");
@@ -137,9 +156,10 @@ export class RazorpayService {
 
     const existingSnap = await query.limit(50).get();
     if (!existingSnap.empty) {
-      // If milestoneTranche is specified, scope paid check to that tranche (enables 25/50/25 milestones)
+      // If milestoneTranche is specified, scope paid check to that tranche
+      // (supports 80-20, 30-50-20, 50-50, 100% and legacy 25/50/25 keys).
       const paidDoc = existingSnap.docs.find((d) => {
-        const data = d.data() as PaymentModel & { milestoneTranche?: string };
+        const data = d.data() as PaymentModel;
         if (data.status !== "paid") return false;
         const tranche = data.milestoneTranche ?? data.metadata?.milestoneTranche;
         if (metadata.milestoneTranche) {
@@ -154,12 +174,16 @@ export class RazorpayService {
       // Check for active pending payment with matching amount, tranche, and order ID
       const expectedAmountINR = amountInPaise / 100;
       const pendingDoc = existingSnap.docs.find(d => {
-        const data = d.data() as PaymentModel & { milestoneTranche?: string };
+        const data = d.data() as PaymentModel;
         const tranche = data.milestoneTranche ?? data.metadata?.milestoneTranche;
         const trancheMatches = !metadata.milestoneTranche || tranche === metadata.milestoneTranche;
+        const storedModel = data.paymentModel ?? data.metadata?.paymentModel;
+        const modelMatches =
+          !metadata.paymentModel || !storedModel || storedModel === metadata.paymentModel;
         return (data.status === "pending") &&
           !!data.razorpayOrderId &&
           trancheMatches &&
+          modelMatches &&
           Math.abs(data.amount - expectedAmountINR) < 0.01;
       });
 
@@ -185,6 +209,8 @@ export class RazorpayService {
         userId,
         eventId: metadata.eventId || "",
         bookingId: metadata.bookingId || "",
+        ...(metadata.paymentModel ? { paymentModel: metadata.paymentModel } : {}),
+        ...(metadata.milestoneTranche ? { milestoneTranche: metadata.milestoneTranche } : {}),
       },
     };
 
@@ -207,6 +233,8 @@ export class RazorpayService {
       razorpayOrderId: order.id,
       status: "pending",
       purpose,
+      ...(metadata.paymentModel ? { paymentModel: metadata.paymentModel } : {}),
+      ...(metadata.milestoneTranche ? { milestoneTranche: metadata.milestoneTranche } : {}),
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
       metadata: {
@@ -359,7 +387,9 @@ export class RazorpayService {
         ...(providerPayload?.method ? { method: providerPayload.method } : {}),
       };
 
-      const milestoneTranche = (payment.metadata?.milestoneTranche as string | undefined) || undefined;
+      const storedPaymentModel = payment.paymentModel ?? payment.metadata?.paymentModel;
+      const milestoneTranche =
+        payment.milestoneTranche ?? (payment.metadata?.milestoneTranche as string | undefined) ?? undefined;
       const existingMilestones = new Set<string>([
         ...(Array.isArray(bookingDoc?.data()?.paidMilestones)
           ? bookingDoc!.data()!.paidMilestones.map(String)
@@ -370,17 +400,36 @@ export class RazorpayService {
       ]);
       if (milestoneTranche) existingMilestones.add(milestoneTranche);
 
-      const allMilestonesPaid =
-        existingMilestones.has("deposit_25") &&
-        existingMilestones.has("pre_event_50") &&
-        existingMilestones.has("completion_25");
+      let resolvedModel = normalizeStoredPaymentModel(storedPaymentModel);
+      if (!resolvedModel && milestoneTranche) {
+        if (isLegacyTrancheKey(milestoneTranche)) {
+          resolvedModel = LEGACY_PAYMENT_MODEL;
+        } else {
+          resolvedModel = inferModelForTranche(
+            milestoneTranche,
+            bookingDoc?.data()?.paymentModel,
+            [...existingMilestones]
+          );
+        }
+      }
+      if (!resolvedModel) {
+        resolvedModel = normalizeStoredPaymentModel(bookingDoc?.data()?.paymentModel);
+      }
 
-      // Only mark the booking/event fully "paid" when paying the full amount
-      // or after all three 25/50/25 milestones have been captured.
+      const requiredTranches = resolvedModel
+        ? getRequiredTrancheKeys(resolvedModel)
+        : undefined;
+      const allMilestonesPaid = requiredTranches
+        ? requiredTranches.every((tranche) => existingMilestones.has(tranche))
+        : true;
+
+      // Only mark the booking/event fully "paid" when paying 100% at once
+      // (or the legacy full amount) or after every tranche in the selected
+      // model (80-20, 30-50-20, 50-50, or legacy 25/50/25) is captured.
       const isPartialMilestone =
-        milestoneTranche === "deposit_25" ||
-        milestoneTranche === "pre_event_50" ||
-        (milestoneTranche === "completion_25" && !allMilestonesPaid);
+        Boolean(milestoneTranche) &&
+        milestoneTranche !== "full" &&
+        !allMilestonesPaid;
       const nextPaymentStatus = isPartialMilestone ? "partial" : "paid";
 
       // 1. Update Payment Record
@@ -411,6 +460,9 @@ export class RazorpayService {
         if (milestoneTranche) {
           bookingUpdate.paidMilestones = FieldValue.arrayUnion(milestoneTranche);
         }
+        if (resolvedModel) {
+          bookingUpdate.paymentModel = resolvedModel;
+        }
         transaction.update(bookingRef, bookingUpdate);
       }
 
@@ -422,6 +474,9 @@ export class RazorpayService {
         };
         if (milestoneTranche) {
           eventUpdate.paidMilestones = FieldValue.arrayUnion(milestoneTranche);
+        }
+        if (resolvedModel) {
+          eventUpdate.paymentModel = resolvedModel;
         }
         transaction.update(eventRef, eventUpdate);
       }

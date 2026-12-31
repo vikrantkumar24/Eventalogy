@@ -14,6 +14,8 @@ class BookingModel {
   final String currency;
   final String status;
   final String paymentStatus;
+  final String? paymentModel;
+  final List<String> paidMilestones;
   final String? quotationId;
   final String? enquiryId;
   final String? allocationId;
@@ -40,6 +42,8 @@ class BookingModel {
     this.currency = 'INR',
     required this.status,
     required this.paymentStatus,
+    this.paymentModel,
+    this.paidMilestones = const [],
     this.quotationId,
     this.enquiryId,
     this.allocationId,
@@ -77,6 +81,8 @@ class BookingModel {
       currency: data['currency']?.toString() ?? 'INR',
       status: data['status']?.toString() ?? '',
       paymentStatus: data['paymentStatus']?.toString() ?? '',
+      paymentModel: data['paymentModel']?.toString(),
+      paidMilestones: FirestoreParsers.parseStringList(data['paidMilestones']),
       quotationId: data['quotationId']?.toString(),
       enquiryId: data['enquiryId']?.toString(),
       allocationId: data['allocationId']?.toString(),
@@ -107,6 +113,8 @@ class BookingModel {
       'currency': currency,
       'status': status,
       'paymentStatus': paymentStatus,
+      if (paymentModel != null) 'paymentModel': paymentModel,
+      if (paidMilestones.isNotEmpty) 'paidMilestones': paidMilestones,
       if (quotationId != null) 'quotationId': quotationId,
       if (enquiryId != null) 'enquiryId': enquiryId,
       if (allocationId != null) 'allocationId': allocationId,
@@ -135,6 +143,8 @@ class BookingModel {
     String? currency,
     String? status,
     String? paymentStatus,
+    String? paymentModel,
+    List<String>? paidMilestones,
     String? quotationId,
     String? enquiryId,
     String? allocationId,
@@ -161,6 +171,8 @@ class BookingModel {
       currency: currency ?? this.currency,
       status: status ?? this.status,
       paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentModel: paymentModel ?? this.paymentModel,
+      paidMilestones: paidMilestones ?? this.paidMilestones,
       quotationId: quotationId ?? this.quotationId,
       enquiryId: enquiryId ?? this.enquiryId,
       allocationId: allocationId ?? this.allocationId,
@@ -180,6 +192,7 @@ class BookingModel {
   double get totalAmount => amount;
   Timestamp get targetDate => bookingDate;
   bool get isPaid => paymentStatus.toLowerCase() == 'paid';
+  bool get isPartiallyPaid => paymentStatus.toLowerCase() == 'partial';
   bool get isUnpaid => !isPaid;
   bool get isRefunded => paymentStatus.toLowerCase() == 'refunded';
   bool get isCancelled => status.toLowerCase() == 'cancelled';

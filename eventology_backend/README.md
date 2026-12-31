@@ -1,6 +1,6 @@
 # Eventology Backend (`eventology_backend`)
 
-TypeScript / Node.js Express API and deterministic engineering backend for **Eventology** (LangGraph planner, spatial/egress solvers, Razorpay milestone escrow, Firebase Auth/Firestore, and WhatsApp/Instagram webhooks).
+TypeScript / Node.js Express API and deterministic engineering backend for **Eventology** (LangGraph planner, spatial/egress solvers, Razorpay payments with 4 checkout models — 80-20, 30-50-20, 50-50, 100% at once — Firebase Auth/Firestore, and WhatsApp/Instagram webhooks).
 
 ## Prerequisites
 
