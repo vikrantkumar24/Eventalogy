@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu, X, ChevronDown, ArrowRight, Sparkles } from "lucide-react";
 
+const STUDIO_APP_URL = (process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com").replace(/\/+$/, "");
+
 interface NavItem {
   label: string;
   href: string;
@@ -14,7 +16,7 @@ interface NavItem {
 const DIRECT_LINKS = [
   { label: "Partners", href: "/browse" },
   { label: "Packages", href: "/pricing" },
-  { label: "3D Studio", href: "/studio/3d" },
+  { label: "3D Studio", href: STUDIO_APP_URL },
 ];
 
 const HOW_IT_WORKS_ITEMS: NavItem[] = [
@@ -175,7 +177,7 @@ export default function Navbar() {
           </Link>
           {isOnAppPage ? (
             <a
-              href="/studio/"
+              href={STUDIO_APP_URL}
               className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-glow transition"
             >
               <Sparkles className="h-3.5 w-3.5" />

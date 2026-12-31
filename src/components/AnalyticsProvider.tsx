@@ -130,7 +130,11 @@ export function sendAnalyticsEvent(
 export default function AnalyticsProvider() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isStudio3d = pathname === "/studio/3d" || pathname?.startsWith("/studio/3d/");
+  const isStudio3d =
+    pathname === "/studio/3d" ||
+    pathname?.startsWith("/studio/3d/") ||
+    pathname === "/studio-app" ||
+    pathname?.startsWith("/studio-app/");
   const [consent, setConsent] = useState<"granted" | "denied" | null>(null);
   const [showPrefs, setShowPrefs] = useState(false);
   const [analyticsDraft, setAnalyticsDraft] = useState(true);

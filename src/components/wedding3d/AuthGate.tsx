@@ -247,7 +247,7 @@ export default function AuthGate() {
           <p className="mt-6 text-center text-xs leading-relaxed text-[#8d806c]">
             New to Eventalogy?{" "}
             <a
-              href="/studio/index.html#/signup"
+              href={`${(process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "")}/studio/index.html#/signup`}
               className="font-semibold text-[#dfbd72] underline decoration-[#8c6f36] underline-offset-4 hover:text-[#f2d593]"
             >
               Create an account in Studio

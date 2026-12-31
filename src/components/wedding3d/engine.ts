@@ -125,6 +125,7 @@ export class Wedding3DEngine {
   private theme: ThemeId;
   private paletteId: string = DEFAULT_PALETTE_ID;
   private selectedId: string | null = null;
+  private readOnly = false;
   private drag: DragState | null = null;
   private dropPreview: DropPreviewState | null = null;
   private transition: CameraTransition | null = null;
@@ -417,8 +418,8 @@ export class Wedding3DEngine {
     const obj = this.plan.objects.find((o) => o.id === objectId);
     if (!obj) return;
     this.selectObject(objectId, true);
-    if (obj.locked) {
-      // Let OrbitControls handle the drag when the selected item is locked.
+    if (this.readOnly || obj.locked) {
+      // Read-only 3D view or locked item: let OrbitControls handle the drag.
       return;
     }
     const point = this.groundPointAt(event.clientX, event.clientY);
@@ -476,7 +477,7 @@ export class Wedding3DEngine {
       if (now - this.lastHoverCheck < 70) return;
       this.lastHoverCheck = now;
       const hit = this.pickObjectAt(event.clientX, event.clientY);
-      this.renderer.domElement.style.cursor = hit ? "grab" : "default";
+      this.renderer.domElement.style.cursor = !this.readOnly && hit ? "grab" : "default";
     }
   };
 
@@ -593,6 +594,23 @@ export class Wedding3DEngine {
       this.firstFitDone = true;
       this.setCameraPreset("overview", false);
     }
+  }
+
+  /** View-only mode: orbit/walkthrough still work, but objects cannot be dragged. */
+  setReadOnly(value: boolean): void {
+    this.readOnly = value;
+    if (value && this.drag) {
+      const drag = this.drag;
+      this.drag = null;
+      this.controls.enabled = true;
+      const W = this.plan?.room.widthM ?? 0;
+      const L = this.plan?.room.lengthM ?? 0;
+      const group = this.groupsById.get(drag.objectId);
+      if (group) group.position.set(drag.originalX - W / 2, 0, drag.originalY - L / 2);
+      this.updateSelectionBox();
+      this.callbacks.onDragPreview(null);
+    }
+    if (value) this.renderer.domElement.style.cursor = "default";
   }
 
   setTheme(theme: ThemeId): void {

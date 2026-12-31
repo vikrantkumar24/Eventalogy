@@ -36,13 +36,17 @@ export const GITHUB_RELEASE_PAGE =
 export const GITHUB_LATEST_RELEASE_BASE =
   "https://github.com/DeepannkarGupta0/Eventalogy/releases/latest/download";
 
+const STUDIO_APP_URL = (
+  process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com"
+).replace(/\/+$/, "");
+
 export const MCP_ENDPOINTS = {
   streamableHttp: "https://api.eventalogy.com/mcp",
   discoveryManifest: "https://api.eventalogy.com/.well-known/mcp.json",
   legacySse: "https://api.eventalogy.com/mcp/sse",
   connectorsKeysApi: "https://api.eventalogy.com/api/connectors/keys",
-  studioConnectorsUrl: "/studio/index.html#/connectors",
-  webStudioUrl: "/studio/index.html",
+  studioConnectorsUrl: STUDIO_APP_URL,
+  webStudioUrl: STUDIO_APP_URL,
   tarballUrl: `${GITHUB_RELEASE_BASE}/eventology-mcp-1.0.0.tgz`,
 };
 
@@ -90,10 +94,10 @@ export const RELEASE_ASSETS: ReleaseAsset[] = [
     filename: "Studio Connectors",
     sizeLabel: "Zero Install",
     version: "v1.1.0",
-    downloadUrl: "/studio/index.html",
-    isExternal: false,
-    secondaryHref: "/studio/index.html#/connectors",
-    secondaryLabel: "Manage MCP Keys",
+    downloadUrl: STUDIO_APP_URL,
+    isExternal: true,
+    secondaryHref: STUDIO_APP_URL,
+    secondaryLabel: "Open Studio",
     highlights: [
       "Create, list and revoke scoped evt_mcp_... keys",
       "Copy ready MCP client configurations",

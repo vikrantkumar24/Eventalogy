@@ -170,13 +170,13 @@ export default function ReleasesClientView({
               <span>Partner Android beta (GitHub)</span>
             </a>
 
-            <Link
-              href="/studio/index.html"
+            <a
+              href={MCP_ENDPOINTS.webStudioUrl}
               className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
             >
               <Laptop className="h-4 w-4 text-[#B8860B]" />
-              <span>Open Web Studio</span>
-            </Link>
+              <span>Open Eventalogy Studio</span>
+            </a>
 
             <a
               href={GITHUB_RELEASE_PAGE}
@@ -385,9 +385,9 @@ export default function ReleasesClientView({
                 evt_mcp_YOUR_KEY
               </code>{" "}
               with your key from{" "}
-              <Link href="/studio/index.html#/connectors" className="font-semibold text-[#B8860B] hover:underline">
-                Studio Connectors
-              </Link>
+              <a href={MCP_ENDPOINTS.studioConnectorsUrl} className="font-semibold text-[#B8860B] hover:underline">
+                Eventalogy Studio
+              </a>
               .
             </p>
           </div>

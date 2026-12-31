@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   Briefcase,
   Building2,
   Cake,
@@ -46,8 +47,8 @@ import {
 } from "lucide-react";
 import AuthGate from "./AuthGate";
 import DrawingsModal from "./DrawingsModal";
-import ExportMenu from "./ExportMenu";
 import LiveStudioTour from "./LiveStudioTour";
+
 import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
@@ -69,14 +70,7 @@ import {
   uploadVenuePhoto,
 } from "./api";
 import { interpretChatCommand } from "./assistant";
-import {
-  download3dViewDataUrl,
-  downloadBackendExport,
-  downloadFloorPlanSvg,
-  downloadStyledGlbBuffer,
-  formatFileSize,
-  type BackendExportFormat,
-} from "./exports";
+import { studioHref } from "@/components/studio/studioPaths";
 import {
   Wedding3DEngine,
   type CameraPreset,
@@ -345,7 +339,7 @@ function OverlayToggle({
   );
 }
 
-export default function Wedding3DStudio() {
+export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boolean } = {}) {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<string>("");
@@ -396,9 +390,7 @@ export default function Wedding3DStudio() {
   const [drawingsOpen, setDrawingsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [exportBusy, setExportBusy] = useState<string | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [includeScreenshotOverlays, setIncludeScreenshotOverlays] = useState(false);
+
   const [welcomeEventType, setWelcomeEventType] = useState<EventTypeId>("wedding");
 
   // Refs mirror latest values for engine callbacks and async handlers.
@@ -407,7 +399,6 @@ export default function Wedding3DStudio() {
   const planRef = useRef<DesignPlan | null>(plan);
   const selectedIdRef = useRef<string | null>(selectedId);
   const savingRef = useRef(false);
-  const exportBusyRef = useRef(false);
   const chatBusyRef = useRef(false);
   const userRef = useRef<User | null>(user);
   const libraryRef = useRef<LibraryItem[]>([]);
@@ -642,7 +633,11 @@ export default function Wedding3DStudio() {
         setDataLoading(false);
         if (warning) showToast(warning, "error");
         if (initial?.designId) {
-          window.history.replaceState(null, "", `/studio/3d?designId=${encodeURIComponent(initial.designId)}`);
+          window.history.replaceState(
+            null,
+            "",
+            studioHref(`/3d?designId=${encodeURIComponent(initial.designId)}`)
+          );
         }
       } catch (error) {
         if (cancelled) return;
@@ -667,6 +662,16 @@ export default function Wedding3DStudio() {
     ): Promise<{ ok: boolean; error?: string; design?: DesignPlan }> => {
       const previous = planRef.current;
       const currentUser = userRef.current;
+      if (viewOnly) {
+        showToast("3D Studio is view-only. Edit your plan in the 2D Planner.", "info");
+        if (previous) {
+          engineRef.current?.setPlan(previous, {
+            fitCamera: false,
+            keepSelection: selectedIdRef.current,
+          });
+        }
+        return { ok: false, error: "3D Studio is view-only." };
+      }
       if (!previous?.designId || !currentUser) {
         return { ok: false, error: "Open or create an event plan first." };
       }
@@ -738,7 +743,7 @@ export default function Wedding3DStudio() {
         setSaving(false);
       }
     },
-    [showToast]
+    [showToast, viewOnly]
   );
 
   /* ------------------------------------------------------------------ */
@@ -803,6 +808,7 @@ export default function Wedding3DStudio() {
         themeRef.current
       );
       engineRef.current = engine;
+      engine.setReadOnly(!!viewOnly);
       const current = planRef.current;
       if (current) {
         engine.setPlan(current, { fitCamera: true });
@@ -827,7 +833,7 @@ export default function Wedding3DStudio() {
       engine?.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };
-  }, [user, role]);
+  }, [user, role, viewOnly]);
 
   // Apply plan revisions/new plans to the scene.
   useEffect(() => {
@@ -903,7 +909,11 @@ export default function Wedding3DStudio() {
         setNewPlanOpen(false);
         setChatBusy(false);
         chatBusyRef.current = false;
-        window.history.replaceState(null, "", `/studio/3d?designId=${encodeURIComponent(designId)}`);
+        window.history.replaceState(
+          null,
+          "",
+          studioHref(`/3d?designId=${encodeURIComponent(designId)}`)
+        );
         showToast(`Opened "${next.eventTitle || "plan"}"`, "info");
       } catch (error) {
         showToast(errorMessage(error), "error");
@@ -958,6 +968,10 @@ export default function Wedding3DStudio() {
 
   const handleCreatePlan = useCallback(
     async (input: CreatePlanInput, venuePhotos: File[] = []) => {
+      if (viewOnly) {
+        showToast("3D Studio is view-only. Create and edit plans in the 2D Planner.", "info");
+        return;
+      }
       const currentUser = userRef.current;
       if (!currentUser || creatingPlan) return;
       if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
@@ -1000,7 +1014,11 @@ export default function Wedding3DStudio() {
         setRightTab("chat");
         setMobilePanel(null);
         if (finalPlan.designId) {
-          window.history.replaceState(null, "", `/studio/3d?designId=${encodeURIComponent(finalPlan.designId)}`);
+          window.history.replaceState(
+            null,
+            "",
+            studioHref(`/3d?designId=${encodeURIComponent(finalPlan.designId)}`)
+          );
         }
         const photoNote =
           uploadedPhotos > 0
@@ -1018,7 +1036,7 @@ export default function Wedding3DStudio() {
         setCreatingPlan(false);
       }
     },
-    [creatingPlan, runAiBriefForPlan, showToast]
+    [creatingPlan, runAiBriefForPlan, showToast, viewOnly]
   );
 
   const getStudioToken = useCallback(async () => {
@@ -1058,93 +1076,6 @@ export default function Wedding3DStudio() {
     },
     [applyRevision]
   );
-
-  /* ------------------------------------------------------------------ */
-  /* Exports: backend drawings, JSON, GLB, 3D view and styled GLB        */
-  /* ------------------------------------------------------------------ */
-
-  const runExportTask = useCallback(
-    async (
-      action: string,
-      task: () => Promise<{ filename: string; message?: string }>
-    ): Promise<boolean> => {
-      if (exportBusyRef.current) return false;
-      if (savingRef.current) {
-        setExportError("A change is still saving. Try that export again in a second.");
-        return false;
-      }
-      exportBusyRef.current = true;
-      setExportBusy(action);
-      setExportError(null);
-      try {
-        const result = await task();
-        showToast(result.message || `Downloaded ${result.filename}`, "success");
-        return true;
-      } catch (error) {
-        const message = errorMessage(error);
-        setExportError(message);
-        showToast(`Export failed - ${message}`, "error");
-        return false;
-      } finally {
-        exportBusyRef.current = false;
-        setExportBusy(null);
-      }
-    },
-    [showToast]
-  );
-
-  const handleExportFloorPlanSvg = useCallback(async () => {
-    const current = planRef.current;
-    if (!current) return false;
-    return runExportTask("svg", async () => ({ filename: downloadFloorPlanSvg(current) }));
-  }, [runExportTask]);
-
-  const handleExportBackend = useCallback(
-    async (format: BackendExportFormat) => {
-      const current = planRef.current;
-      if (!current) {
-        setExportError("Open a plan first.");
-        return false;
-      }
-      return runExportTask(format, async () => {
-        const token = await getStudioToken();
-        return { filename: await downloadBackendExport(token, current, format) };
-      });
-    },
-    [getStudioToken, runExportTask]
-  );
-
-  const handleExport3dView = useCallback(async () => {
-    const current = planRef.current;
-    if (!current) return false;
-    return runExportTask("3d-view", async () => {
-      const engine = engineRef.current;
-      if (!engine) throw new Error("The 3D view is not ready yet.");
-      const dataUrl = engine.captureScreenshot({ includeOverlays: includeScreenshotOverlays });
-      if (!dataUrl) {
-        throw new Error("Could not capture the 3D view. Wait for the scene to finish loading and try again.");
-      }
-      return { filename: download3dViewDataUrl(current, dataUrl) };
-    });
-  }, [includeScreenshotOverlays, runExportTask]);
-
-  const handleExportStyledGlb = useCallback(async () => {
-    const current = planRef.current;
-    if (!current) return false;
-    return runExportTask("styled-glb", async () => {
-      const engine = engineRef.current;
-      if (!engine) throw new Error("The 3D view is not ready yet.");
-      const buffer = await engine.exportStyledGlb();
-      if (!buffer) {
-        throw new Error("Styled GLB could not be generated in this browser. Use the GLB planning model instead.");
-      }
-      const { filename, bytes } = downloadStyledGlbBuffer(current, buffer);
-      return {
-        filename,
-        message: `Downloaded ${filename} (${formatFileSize(bytes)})`,
-      };
-    });
-  }, [runExportTask]);
 
   /* ------------------------------------------------------------------ */
   /* Selection edit actions                                              */
@@ -1811,10 +1742,10 @@ export default function Wedding3DStudio() {
         return;
       }
       const selected = selectedIdRef.current;
-      if ((event.key === "r" || event.key === "R") && selected) {
+      if (!viewOnly && (event.key === "r" || event.key === "R") && selected) {
         event.preventDefault();
         rotateRef.current(event.shiftKey ? -45 : 45);
-      } else if ((event.key === "Delete" || event.key === "Backspace") && selected) {
+      } else if (!viewOnly && (event.key === "Delete" || event.key === "Backspace") && selected) {
         event.preventDefault();
         void deleteRef.current();
       } else if (event.key === "f" || event.key === "F") {
@@ -1829,7 +1760,7 @@ export default function Wedding3DStudio() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobilePanel, newPlanOpen]);
+  }, [mobilePanel, newPlanOpen, viewOnly]);
 
   const handleClose = useCallback(() => {
     try {
@@ -1901,9 +1832,9 @@ export default function Wedding3DStudio() {
     );
   }
 
-  const outputLink = plan?.designId
-    ? `/studio/index.html#/design-studio?designId=${encodeURIComponent(plan.designId)}`
-    : "/studio/index.html";
+  const plannerLink = plan?.designId
+    ? studioHref(`/workspace?designId=${encodeURIComponent(plan.designId)}`)
+    : studioHref("/workspace");
   const stats = plan ? planStats(plan) : null;
   const showWelcome = !plan && !dataLoading && !planError;
   const loadingOverlay = dataLoading || switchingPlan;
@@ -1913,14 +1844,16 @@ export default function Wedding3DStudio() {
       {/* Top bar */}
       <header className="relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[#2a231a] bg-[#100d0a] px-2.5 sm:px-3.5">
         <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMobilePanel((p) => (p === "library" ? null : "library"))}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#3a3024] text-[#d6b25e] xl:hidden"
-            aria-label="Open component library"
-          >
-            <Library className="h-4 w-4" />
-          </button>
+          {!viewOnly && (
+            <button
+              type="button"
+              onClick={() => setMobilePanel((p) => (p === "library" ? null : "library"))}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#3a3024] text-[#d6b25e] xl:hidden"
+              aria-label="Open component library"
+            >
+              <Library className="h-4 w-4" />
+            </button>
+          )}
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#2a2013] to-[#1a140d] ring-1 ring-[#4b3c23]">
               <Gem className="h-4 w-4 text-[#e4bf72]" />
@@ -1933,6 +1866,11 @@ export default function Wedding3DStudio() {
           {plan && (
             <span className="ml-2 hidden max-w-[220px] truncate rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1 text-[11px] font-semibold text-[#b8a98f] xl:inline-block" title={plan.eventTitle || "Event plan"}>
               {plan.eventTitle || "Event plan"}
+            </span>
+          )}
+          {viewOnly && (
+            <span className="ml-1 rounded-full border border-[#4a3c24] bg-[#1c160e] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#e6c37c]">
+              View-only
             </span>
           )}
         </div>
@@ -1968,7 +1906,7 @@ export default function Wedding3DStudio() {
               "No plan open"
             )}
           </span>
-          {plan && (
+          {plan && !viewOnly && (
             <button
               type="button"
               onClick={() => setPhotosOpen(true)}
@@ -1979,44 +1917,34 @@ export default function Wedding3DStudio() {
               Photos{(plan.room?.venuePhotos?.length || 0) > 0 ? ` (${plan.room.venuePhotos!.length})` : ""}
             </button>
           )}
-          <ExportMenu
-            plan={plan}
-            disabled={!!exportBusy || saving || creatingPlan || switchingPlan}
-            busyAction={exportBusy}
-            error={exportError}
-            includeOverlays={includeScreenshotOverlays}
-            onIncludeOverlaysChange={setIncludeScreenshotOverlays}
-            onExportFloorPlanSvg={handleExportFloorPlanSvg}
-            onExportBackend={handleExportBackend}
-            onExportStyledGlb={handleExportStyledGlb}
-            onExport3dView={handleExport3dView}
-          />
           <a
-            href={outputLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-3 py-2 text-xs font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white md:inline-flex"
+            href={plannerLink}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-3 py-2 text-xs font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
           >
-            Open in 2D Studio
+            Back to 2D Planner
           </a>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#5a4424] bg-[#22190e] px-3 py-2 text-xs font-bold text-[#f1d189] transition hover:border-[#d6b25e] hover:bg-[#2c2012]"
-            title="Close 3D Studio"
-          >
-            <X className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Close 3D Studio</span>
-            <span className="sm:hidden">Close</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobilePanel((p) => (p === "chat" ? null : "chat"))}
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#3a3024] text-[#d6b25e] xl:hidden"
-            aria-label="Open design chat"
-          >
-            <MessageSquare className="h-4 w-4" />
-          </button>
+          {!viewOnly && (
+            <button
+              type="button"
+              onClick={handleClose}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#5a4424] bg-[#22190e] px-3 py-2 text-xs font-bold text-[#f1d189] transition hover:border-[#d6b25e] hover:bg-[#2c2012]"
+              title="Close 3D Studio"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Close 3D Studio</span>
+              <span className="sm:hidden">Close</span>
+            </button>
+          )}
+          {!viewOnly && (
+            <button
+              type="button"
+              onClick={() => setMobilePanel((p) => (p === "chat" ? null : "chat"))}
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#3a3024] text-[#d6b25e] xl:hidden"
+              aria-label="Open design chat"
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSignOut}
@@ -2031,7 +1959,7 @@ export default function Wedding3DStudio() {
 
       <div className="relative flex min-h-0 flex-1">
         {/* Mobile panel backdrop */}
-        {mobilePanel && (
+        {!viewOnly && mobilePanel && (
           <button
             type="button"
             aria-label="Close panel"
@@ -2040,44 +1968,47 @@ export default function Wedding3DStudio() {
           />
         )}
 
-        {/* Left sidebar */}
-        <aside
-          data-tour="left-panel"
-          className={`${
-            mobilePanel === "library" ? "absolute inset-y-0 left-0 z-30 flex w-[88vw] max-w-[320px] shadow-2xl" : "hidden"
-          } shrink-0 border-r border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[300px] xl:shadow-none 2xl:w-[318px]`}
-        >
-          <div className="min-h-0 w-full">
-            <StudioLeftPanel
-              plan={plan}
-              designs={designs.filter((d) => d.designId)}
-              library={visibleLibrary}
-              search={librarySearch}
-              onSearchChange={setLibrarySearch}
-              category={libraryCategory}
-              onCategoryChange={setLibraryCategory}
-              onSelectDesign={(id) => {
-                setMobilePanel(null);
-                void handleSelectDesign(id);
-              }}
-              onNewPlan={() => {
-                if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
-                setCreateError(null);
-                setNewPlanOpen(true);
-                setMobilePanel(null);
-              }}
-              onAddItem={(item) => {
-                setMobilePanel(null);
-                void addLibraryItem(item);
-              }}
-              onDragStart={handleLibraryDragStart}
-              onDragEnd={handleLibraryDragEnd}
-              paletteId={plan?.style?.paletteId || DEFAULT_PALETTE_ID}
-              onSelectPalette={selectPalette}
-              saving={saving || creatingPlan || switchingPlan}
-            />
-          </div>
-        </aside>
+        {/* Left sidebar (editing controls hidden in view-only 3D) */}
+        {!viewOnly && (
+          <aside
+            data-tour="left-panel"
+            className={`${
+              mobilePanel === "library" ? "absolute inset-y-0 left-0 z-30 flex w-[88vw] max-w-[320px] shadow-2xl" : "hidden"
+            } shrink-0 border-r border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[300px] xl:shadow-none 2xl:w-[318px]`}
+          >
+            <div className="min-h-0 w-full">
+              <StudioLeftPanel
+                plan={plan}
+                designs={designs.filter((d) => d.designId)}
+                library={visibleLibrary}
+                search={librarySearch}
+                onSearchChange={setLibrarySearch}
+                category={libraryCategory}
+                onCategoryChange={setLibraryCategory}
+                onSelectDesign={(id) => {
+                  setMobilePanel(null);
+                  void handleSelectDesign(id);
+                }}
+                onNewPlan={() => {
+                  if (engineRef.current?.isWalkthroughActive()) engineRef.current.exitWalkthrough();
+                  setCreateError(null);
+                  setNewPlanOpen(true);
+                  setMobilePanel(null);
+                }}
+                onAddItem={(item) => {
+                  setMobilePanel(null);
+                  void addLibraryItem(item);
+                }}
+                onDragStart={handleLibraryDragStart}
+                onDragEnd={handleLibraryDragEnd}
+                paletteId={plan?.style?.paletteId || DEFAULT_PALETTE_ID}
+                onSelectPalette={selectPalette}
+                saving={saving || creatingPlan || switchingPlan}
+              />
+            </div>
+          </aside>
+        )}
+
 
         {/* Center 3D canvas + HUD */}
         <main
@@ -2128,15 +2059,17 @@ export default function Wedding3DStudio() {
                     >
                       <FileImage className="h-3.5 w-3.5 text-[#d6b25e]" /> Drawings
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPhotosOpen(true)}
-                      title="Venue photos (references only — not measurements)"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2 py-1.5 text-[11px] font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
-                    >
-                      <Images className="h-3.5 w-3.5 text-[#d6b25e]" /> Photos
-                      {(plan?.room?.venuePhotos?.length || 0) > 0 ? ` (${plan!.room.venuePhotos!.length})` : ""}
-                    </button>
+                    {!viewOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setPhotosOpen(true)}
+                        title="Venue photos (references only — not measurements)"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2 py-1.5 text-[11px] font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
+                      >
+                        <Images className="h-3.5 w-3.5 text-[#d6b25e]" /> Photos
+                        {(plan?.room?.venuePhotos?.length || 0) > 0 ? ` (${plan!.room.venuePhotos!.length})` : ""}
+                      </button>
+                    )}
                   </div>
 
                   {/* Overlay toggles */}
@@ -2191,17 +2124,20 @@ export default function Wedding3DStudio() {
                           {speakers.length === 0 ? (
                             <>
                               <p className="mt-1.5 text-[#a99b85]">
-                                No speakers in this plan yet. Add a left + right pair near the stage to see
-                                coverage and try the event-aware ambient preview.
+                                {viewOnly
+                                  ? "No speakers in this plan yet. Add speakers in the 2D Planner to see coverage here."
+                                  : "No speakers in this plan yet. Add a left + right pair near the stage to see coverage and try the event-aware ambient preview."}
                               </p>
-                              <button
-                                type="button"
-                                onClick={() => void addSpeakerPair()}
-                                disabled={saving}
-                                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-3 py-1.5 text-[11px] font-bold text-[#1b1308] transition hover:brightness-105 disabled:opacity-50"
-                              >
-                                <Plus className="h-3.5 w-3.5" /> Add L/R speaker pair
-                              </button>
+                              {!viewOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => void addSpeakerPair()}
+                                  disabled={saving}
+                                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-3 py-1.5 text-[11px] font-bold text-[#1b1308] transition hover:brightness-105 disabled:opacity-50"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Add L/R speaker pair
+                                </button>
+                              )}
                             </>
                           ) : (
                             <>
@@ -2241,15 +2177,17 @@ export default function Wedding3DStudio() {
                                     </>
                                   )}
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void addSpeakerPair()}
-                                  disabled={saving}
-                                  title="Add another left/right speaker pair"
-                                  className="inline-flex items-center gap-1 rounded-xl border border-[#3a3024] px-2 py-1.5 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-50"
-                                >
-                                  <Plus className="h-3 w-3" /> Pair
-                                </button>
+                                {!viewOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void addSpeakerPair()}
+                                    disabled={saving}
+                                    title="Add another left/right speaker pair"
+                                    className="inline-flex items-center gap-1 rounded-xl border border-[#3a3024] px-2 py-1.5 text-[11px] font-semibold text-[#d9ccb7] transition hover:border-[#c9a24f] disabled:opacity-50"
+                                  >
+                                    <Plus className="h-3 w-3" /> Pair
+                                  </button>
+                                )}
                               </div>
                               {soundPlaying && (
                                 <div className="mt-1.5 flex items-center gap-1.5 rounded-xl border border-[#2c3c4c] bg-[#111c26] px-2 py-1.5">
@@ -2452,10 +2390,16 @@ export default function Wedding3DStudio() {
                     )}
                     <span className="hidden text-[#7e715e] md:inline">Preliminary 3D planning visual</span>
                   </div>
-                  <div className="pointer-events-none hidden rounded-2xl border border-[#3a3024]/75 bg-[#120f0c]/75 px-3 py-2 text-[10px] text-[#9b8c76] shadow-lg backdrop-blur xl:block">
-                    Drag item to move · <kbd className="rounded bg-[#2a2117] px-1">R</kbd> rotate ·{" "}
-                    <kbd className="rounded bg-[#2a2117] px-1">Del</kbd> remove · <kbd className="rounded bg-[#2a2117] px-1">F</kbd> focus
-                  </div>
+                  {viewOnly ? (
+                    <div className="pointer-events-none hidden rounded-2xl border border-[#3a3024]/75 bg-[#120f0c]/75 px-3 py-2 text-[10px] text-[#9b8c76] shadow-lg backdrop-blur xl:block">
+                      View-only 3D · orbit · zoom · walkthrough · edit in the 2D Planner
+                    </div>
+                  ) : (
+                    <div className="pointer-events-none hidden rounded-2xl border border-[#3a3024]/75 bg-[#120f0c]/75 px-3 py-2 text-[10px] text-[#9b8c76] shadow-lg backdrop-blur xl:block">
+                      Drag item to move · <kbd className="rounded bg-[#2a2117] px-1">R</kbd> rotate ·{" "}
+                      <kbd className="rounded bg-[#2a2117] px-1">Del</kbd> remove · <kbd className="rounded bg-[#2a2117] px-1">F</kbd> focus
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -2605,20 +2549,44 @@ export default function Wedding3DStudio() {
                   >
                     <RefreshCw className="h-4 w-4" /> Try again
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewPlanOpen(true)}
-                    className="rounded-xl border border-[#4a3c2b] px-4 py-2.5 text-sm font-semibold text-[#e2d4bd]"
-                  >
-                    Start a new plan anyway
-                  </button>
+                  {!viewOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setNewPlanOpen(true)}
+                      className="rounded-xl border border-[#4a3c2b] px-4 py-2.5 text-sm font-semibold text-[#e2d4bd]"
+                    >
+                      Start a new plan anyway
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           )}
 
+          {/* View-only empty state */}
+          {showWelcome && !engineError && viewOnly && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
+              <div className="w-full max-w-md rounded-3xl border border-[#3b3123] bg-[#14100c]/95 p-6 text-center shadow-2xl backdrop-blur sm:p-8">
+                <Box className="mx-auto mb-4 h-7 w-7 text-[#e4bf72]" />
+                <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#fbf5e8]">
+                  3D view is view-only
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-[#ac9f8b]">
+                  Open a plan from the 2D Planner to view its 3D venue here. All editing,
+                  exports and sharing happen in the 2D Planner.
+                </p>
+                <a
+                  href={studioHref("/workspace")}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-4 py-2.5 text-sm font-bold text-[#1b1308]"
+                >
+                  <ArrowLeft className="h-4 w-4" /> Go to 2D Planner
+                </a>
+              </div>
+            </div>
+          )}
+
           {/* Welcome / empty state */}
-          {showWelcome && !engineError && (
+          {showWelcome && !engineError && !viewOnly && (
             <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto p-4">
               <div className="w-full max-w-2xl rounded-3xl border border-[#3b3123] bg-[#14100c]/95 p-6 text-center shadow-2xl backdrop-blur sm:p-8">
                 <div className="mx-auto mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-[#4b3c23] bg-[#20180f]">
@@ -2741,75 +2709,129 @@ export default function Wedding3DStudio() {
         </main>
 
         {/* Right sidebar */}
-        <aside
-          data-tour="right-panel"
-          className={`${
-            mobilePanel === "chat" ? "absolute inset-y-0 right-0 z-30 flex w-[92vw] max-w-[370px] shadow-2xl" : "hidden"
-          } shrink-0 border-l border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[345px] xl:shadow-none 2xl:w-[365px]`}
-        >
-          <div className="min-h-0 w-full">
-            <StudioRightPanel
-              tab={rightTab}
-              onTabChange={setRightTab}
-              plan={plan}
-              selected={selectedObject}
-              chatMessages={chatMessages}
-              chatBusy={chatBusy}
-              chatInput={chatInput}
-              onChatInputChange={setChatInput}
-              onSendChat={(text) => void handleSendChat(text)}
-              chatImages={chatImages.map((item) => ({
-                id: item.id,
-                name: item.file.name,
-                previewUrl: item.previewUrl,
-              }))}
-              onAddChatImages={addChatImages}
-              onRemoveChatImage={removeChatImage}
-              saving={saving || creatingPlan || switchingPlan}
-              onPatchSelected={(patch) => void patchSelected(patch)}
-              onRotateSelected={rotateSelected}
-              onDuplicateSelected={() => void duplicateSelected()}
-              onDeleteSelected={() => void deleteSelected()}
-              onToggleLock={() => void toggleLockSelected()}
-              onFocusSelected={focusSelected}
-            />
-          </div>
-        </aside>
+        {viewOnly ? (
+          <aside className="hidden shrink-0 border-l border-[#2a231a] bg-[#120f0c] xl:flex xl:w-[300px] 2xl:w-[320px]">
+            <div className="flex h-full w-full flex-col gap-4 overflow-y-auto p-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#a4926f]">
+                  View-only 3D preview
+                </p>
+                <h2 className="mt-1 text-base font-bold text-[#f8f1e4]">
+                  {plan?.eventTitle || "Event plan"}
+                </h2>
+                {plan && (
+                  <p className="mt-1 text-[11px] text-[#9d917e]">
+                    {plan.eventTypeLabel || plan.eventType} · {plan.layoutMode} · v{plan.version} r{plan.revision}
+                  </p>
+                )}
+              </div>
+              {stats && (
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl border border-[#2f281f] bg-[#15110d] p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-[#7f7260]">Pieces</p>
+                    <p className="mt-1 font-bold text-[#f1e4cc]">{stats.objects}</p>
+                  </div>
+                  <div className="rounded-xl border border-[#2f281f] bg-[#15110d] p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-[#7f7260]">Seats / guests</p>
+                    <p className="mt-1 font-bold text-[#f1e4cc]">
+                      {stats.seats} / {stats.guests}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#2f281f] bg-[#15110d] p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-[#7f7260]">Room</p>
+                    <p className="mt-1 font-bold text-[#f1e4cc]">
+                      {plan?.room.widthM}m × {plan?.room.lengthM}m
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#2f281f] bg-[#15110d] p-3">
+                    <p className="text-[10px] uppercase tracking-wide text-[#7f7260]">Layout checks</p>
+                    <p className={`mt-1 font-bold ${(stats.errors || 0) > 0 ? "text-[#ffb48a]" : "text-[#8fe3b3]"}`}>
+                      {stats.errors > 0 ? stats.errors : "Clear"}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <div className="rounded-2xl border border-[#2f281f] bg-[#110e0b] p-3 text-[11px] leading-relaxed text-[#9d917e]">
+                Orbit, zoom, walkthrough, camera views, overlays and drawings work here.
+                Editing, uploads, exports and sharing are disabled in 3D — use the 2D Planner.
+              </div>
+              <a
+                href={plannerLink}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#4a3c24] bg-[#1c160e] px-3 py-2.5 text-xs font-bold text-[#f1d189] transition hover:border-[#d6b25e]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to 2D Planner
+              </a>
+            </div>
+          </aside>
+        ) : (
+          <aside
+            data-tour="right-panel"
+            className={`${
+              mobilePanel === "chat" ? "absolute inset-y-0 right-0 z-30 flex w-[92vw] max-w-[370px] shadow-2xl" : "hidden"
+            } shrink-0 border-l border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[345px] xl:shadow-none 2xl:w-[365px]`}
+          >
+            <div className="min-h-0 w-full">
+              <StudioRightPanel
+                tab={rightTab}
+                onTabChange={setRightTab}
+                plan={plan}
+                selected={selectedObject}
+                chatMessages={chatMessages}
+                chatBusy={chatBusy}
+                chatInput={chatInput}
+                onChatInputChange={setChatInput}
+                onSendChat={(text) => void handleSendChat(text)}
+                chatImages={chatImages.map((item) => ({
+                  id: item.id,
+                  name: item.file.name,
+                  previewUrl: item.previewUrl,
+                }))}
+                onAddChatImages={addChatImages}
+                onRemoveChatImage={removeChatImage}
+                saving={saving || creatingPlan || switchingPlan}
+                onPatchSelected={(patch) => void patchSelected(patch)}
+                onRotateSelected={rotateSelected}
+                onDuplicateSelected={() => void duplicateSelected()}
+                onDeleteSelected={() => void deleteSelected()}
+                onToggleLock={() => void toggleLockSelected()}
+                onFocusSelected={focusSelected}
+              />
+            </div>
+          </aside>
+        )}
+
       </div>
 
-      {/* 2D drawings generated from the same plan geometry */}
+      {/* 2D drawings generated from the same plan geometry (view-only, no export controls) */}
       <DrawingsModal
         open={drawingsOpen}
         plan={plan}
         onClose={() => setDrawingsOpen(false)}
-        exportBusy={exportBusy}
-        exportError={exportError}
-        includeOverlays={includeScreenshotOverlays}
-        onIncludeOverlaysChange={setIncludeScreenshotOverlays}
-        onExportBackend={handleExportBackend}
-        onExportStyledGlb={handleExportStyledGlb}
-        onExport3dView={handleExport3dView}
       />
-      <VenuePhotosModal
-        open={photosOpen}
-        plan={plan}
-        getToken={getStudioToken}
-        onClose={() => setPhotosOpen(false)}
-        onPhotosChanged={applyVenuePhotos}
-      />
+      {!viewOnly && (
+        <>
+          <VenuePhotosModal
+            open={photosOpen}
+            plan={plan}
+            getToken={getStudioToken}
+            onClose={() => setPhotosOpen(false)}
+            onPhotosChanged={applyVenuePhotos}
+          />
 
-      {/* New plan modal */}
-      <NewPlanModal
-        open={newPlanOpen}
-        canClose={!!plan || designs.length > 0}
-        busy={creatingPlan}
-        error={createError}
-        onClose={() => {
-          if (!creatingPlan) setNewPlanOpen(false);
-        }}
-        onCreate={(input, venuePhotos) => void handleCreatePlan(input, venuePhotos)}
-        onPlannerHelp={handlePlannerHelp}
-      />
+          {/* New plan modal */}
+          <NewPlanModal
+            open={newPlanOpen}
+            canClose={!!plan || designs.length > 0}
+            busy={creatingPlan}
+            error={createError}
+            onClose={() => {
+              if (!creatingPlan) setNewPlanOpen(false);
+            }}
+            onCreate={(input, venuePhotos) => void handleCreatePlan(input, venuePhotos)}
+            onPlannerHelp={handlePlannerHelp}
+          />
+        </>
+      )}
 
       {/* Real-UI guided spotlight tour (auto-starts once after sign-in/sign-up) */}
       <LiveStudioTour open={tourOpen} onClose={closeLiveTour} />

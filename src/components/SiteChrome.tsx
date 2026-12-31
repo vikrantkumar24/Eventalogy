@@ -14,7 +14,9 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname === "/studio/3d" ||
     pathname.startsWith("/studio/3d/") ||
     pathname === "/3d-studio" ||
-    pathname.startsWith("/3d-studio/");
+    pathname.startsWith("/3d-studio/") ||
+    pathname === "/studio-app" ||
+    pathname.startsWith("/studio-app/");
 
   if (isFullScreenStudio) {
     return <>{children}</>;

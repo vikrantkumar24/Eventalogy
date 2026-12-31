@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Outfit, Sora } from "next/font/google";
 import "./globals.css";
 import AnalyticsProvider from "@/components/AnalyticsProvider";
 import SiteChrome from "@/components/SiteChrome";
+import { isStudioHostname, normalizeHostname } from "@/lib/studioHost";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");
 
@@ -124,27 +126,38 @@ const JSON_LD = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const host = normalizeHostname((await headers()).get("host") || "");
+  const isStudioHost = isStudioHostname(host);
+
   return (
     <html lang="en" className={`light ${outfit.variable} ${sora.variable}`}>
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
-          }}
-        />
+        {!isStudioHost && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
+            }}
+          />
+        )}
         {/* Analytics scripts (GA4 & Matomo) load strictly AFTER user consent inside AnalyticsProvider. */}
       </head>
       <body className="bg-[#FAF8F5] text-[#18181B] antialiased min-h-screen font-outfit selection:bg-[#FDE68A] selection:text-[#78350F] flex flex-col">
-        <Suspense fallback={null}>
-          <AnalyticsProvider />
-        </Suspense>
-        <SiteChrome>{children}</SiteChrome>
+        {isStudioHost ? (
+          <Suspense fallback={null}>{children}</Suspense>
+        ) : (
+          <>
+            <Suspense fallback={null}>
+              <AnalyticsProvider />
+            </Suspense>
+            <SiteChrome>{children}</SiteChrome>
+          </>
+        )}
       </body>
     </html>
   );
