@@ -138,13 +138,13 @@ export default function ProductMotionReel() {
               })}
             </div>
 
-            <Link
-              href="/studio/3d"
+            <a
+              href={(process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com").replace(/\/+$/, "")}
               className="inline-flex items-center gap-2 text-sm font-bold text-[#F5D77A] transition hover:text-white"
             >
               <span>Try the live 3D Studio</span>
               <ArrowRight className="h-4 w-4" />
-            </Link>
+            </a>
           </div>
 
           {/* Right: Animated Live Product Reel Stage */}

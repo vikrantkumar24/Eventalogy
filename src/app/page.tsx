@@ -129,7 +129,7 @@ const PAST_EVENTS = [
 
 const ORGANISED_EVENTS = PAST_EVENTS.filter((e) => e.role === "organised");
 const PARTNERED_EVENTS = PAST_EVENTS.filter((e) => e.role === "partnered");
-const ORGANISED_HALF = [...ORGANISED_EVENTS, ...ORGANISED_EVENTS];
+const ORGANISED_HALF = [...ORGANISED_EVENTS, ...ORGANISED_EVENTS, ...ORGANISED_EVENTS];
 const ORGANISED_TRACK = [...ORGANISED_HALF, ...ORGANISED_HALF];
 const PARTNERED_TRACK = [...PARTNERED_EVENTS, ...PARTNERED_EVENTS];
 
@@ -782,15 +782,15 @@ export default function HomePage() {
               </div>
 
               <div className="marquee-mask relative overflow-hidden">
-                <div className="animate-ev-marquee-left flex w-max gap-5 hover:[animation-play-state:paused]">
+                <div className="animate-ev-marquee-left flex w-max gap-3.5 sm:gap-4 hover:[animation-play-state:paused]">
                   {ORGANISED_TRACK.map((event, index) => (
                     <button
                       key={`org-${event.title}-${index}`}
                       type="button"
                       onClick={() => setSelectedEvent(event)}
-                      className="card-lift group relative flex w-[300px] shrink-0 flex-col overflow-hidden rounded-[1.5rem] border border-accent/25 bg-white/[0.06] text-left transition hover:border-accent/70 sm:w-[360px]"
+                      className="card-lift group relative flex w-[228px] shrink-0 flex-col overflow-hidden rounded-2xl border border-accent/25 bg-white/[0.06] text-left transition hover:border-accent/70 sm:w-[272px]"
                     >
-                      <div className="relative h-44 w-full overflow-hidden bg-ink-muted">
+                      <div className="relative h-[126px] w-full overflow-hidden bg-ink-muted sm:h-[146px]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={event.image}
@@ -799,33 +799,26 @@ export default function HomePage() {
                           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent" />
-                        <span className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-ink/85 text-brand-goldBright">
-                          <event.icon className="h-4 w-4" />
+                        <span className="absolute left-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-ink/85 text-brand-goldBright">
+                          <event.icon className="h-3.5 w-3.5" />
                         </span>
-                        <span className="absolute right-4 top-4 rounded-full border border-accent/40 bg-ink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-accent">
+                        <span className="absolute right-2.5 top-2.5 rounded-full border border-accent/40 bg-ink/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-accent">
                           Organised
                         </span>
                       </div>
-                      <div className="flex flex-1 flex-col p-5">
-                        <h4 className="font-display text-base font-bold leading-snug tracking-tight text-white">
+                      <div className="flex flex-1 flex-col p-3.5">
+                        <h4 className="line-clamp-2 font-display text-[13px] font-bold leading-snug tracking-tight text-white sm:text-sm">
                           {event.title}
                         </h4>
-                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-white/65">
+                        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-white/60">
                           {event.detail}
                         </p>
-                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
-                          <div className="flex flex-wrap gap-1.5">
-                            {event.tags.slice(0, 2).map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/75"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent opacity-85 transition group-hover:opacity-100">
-                            View scope <ArrowUpRight className="h-3.5 w-3.5" />
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                          <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[9px] font-semibold text-white/75">
+                            {event.tags[0]}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-accent opacity-85 transition group-hover:opacity-100">
+                            Scope <ArrowUpRight className="h-3 w-3" />
                           </span>
                         </div>
                       </div>
@@ -850,15 +843,15 @@ export default function HomePage() {
               </div>
 
               <div className="marquee-mask relative overflow-hidden">
-                <div className="animate-ev-marquee-right flex w-max gap-5 hover:[animation-play-state:paused]">
+                <div className="animate-ev-marquee-right flex w-max gap-3.5 sm:gap-4 hover:[animation-play-state:paused]">
                   {PARTNERED_TRACK.map((event, index) => (
                     <button
                       key={`ptr-${event.title}-${index}`}
                       type="button"
                       onClick={() => setSelectedEvent(event)}
-                      className="card-lift group relative flex w-[300px] shrink-0 flex-col overflow-hidden rounded-[1.5rem] border border-white/10 bg-white/[0.05] text-left transition hover:border-white/35 sm:w-[360px]"
+                      className="card-lift group relative flex w-[228px] shrink-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05] text-left transition hover:border-white/35 sm:w-[272px]"
                     >
-                      <div className="relative h-44 w-full overflow-hidden bg-ink-muted">
+                      <div className="relative h-[126px] w-full overflow-hidden bg-ink-muted sm:h-[146px]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={event.image}
@@ -867,33 +860,26 @@ export default function HomePage() {
                           className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent" />
-                        <span className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-ink/85 text-white/85">
-                          <event.icon className="h-4 w-4" />
+                        <span className="absolute left-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-ink/85 text-white/85">
+                          <event.icon className="h-3.5 w-3.5" />
                         </span>
-                        <span className="absolute right-4 top-4 rounded-full border border-white/20 bg-ink/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/85">
+                        <span className="absolute right-2.5 top-2.5 rounded-full border border-white/20 bg-ink/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
                           Partnered
                         </span>
                       </div>
-                      <div className="flex flex-1 flex-col p-5">
-                        <h4 className="font-display text-base font-bold leading-snug tracking-tight text-white">
+                      <div className="flex flex-1 flex-col p-3.5">
+                        <h4 className="line-clamp-2 font-display text-[13px] font-bold leading-snug tracking-tight text-white sm:text-sm">
                           {event.title}
                         </h4>
-                        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-white/65">
+                        <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-white/60">
                           {event.detail}
                         </p>
-                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
-                          <div className="flex flex-wrap gap-1.5">
-                            {event.tags.slice(0, 2).map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/75"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-accent opacity-85 transition group-hover:opacity-100">
-                            View scope <ArrowUpRight className="h-3.5 w-3.5" />
+                        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                          <span className="rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[9px] font-semibold text-white/75">
+                            {event.tags[0]}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-accent opacity-85 transition group-hover:opacity-100">
+                            Scope <ArrowUpRight className="h-3 w-3" />
                           </span>
                         </div>
                       </div>
