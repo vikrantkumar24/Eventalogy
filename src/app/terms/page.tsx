@@ -244,7 +244,7 @@ export default function TermsOfServicePage() {
                 privacy policy
               </Link>{" "}
               and{" "}
-              <Link href="/escrow" className="font-semibold text-brand-goldDark hover:underline">
+              <Link href="/pricing#payments" className="font-semibold text-brand-goldDark hover:underline">
                 how payments work
               </Link>
               .

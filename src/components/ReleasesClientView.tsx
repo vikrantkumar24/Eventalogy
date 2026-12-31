@@ -522,7 +522,7 @@ export default function ReleasesClientView({
                 </span>
               </div>
               <Link
-                href="/escrow"
+                href="/pricing#payments"
                 className="text-xs font-bold text-emerald-800 hover:underline shrink-0"
               >
                 How payments work &rarr;

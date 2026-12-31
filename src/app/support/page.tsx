@@ -39,7 +39,7 @@ const FAQ_ITEMS = [
     tag: "Payments",
     title: "When is a booking marked paid?",
     body: "Only after the payment is verified on our server. Until then the booking shows as payment due.",
-    href: "/escrow",
+    href: "/pricing#payments",
     cta: "See how payments work",
   },
   {
@@ -239,7 +239,7 @@ export default function SupportPage() {
                 </p>
               </div>
               <Link
-                href="/escrow"
+                href="/pricing#payments"
                 className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
               >
                 Payment guide <ArrowRight className="h-3.5 w-3.5" />

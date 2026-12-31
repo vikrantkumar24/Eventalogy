@@ -501,7 +501,7 @@ export default function EventVisuals() {
                 <ShieldCheck className="h-4 w-4" /> Funds released on sign-off
               </span>
               <Link
-                href="/cost-estimator"
+                href="/pricing#cost-guide"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-accent hover:text-white"
               >
                 Full estimator <ArrowRight className="h-3.5 w-3.5" />

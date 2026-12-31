@@ -261,7 +261,7 @@ export default function AboutPage() {
                 recorded on each booking so both sides know what is confirmed.
               </p>
               <Link
-                href="/escrow"
+                href="/pricing#payments"
                 className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
               >
                 See how payments work <ArrowRight className="h-3.5 w-3.5" />

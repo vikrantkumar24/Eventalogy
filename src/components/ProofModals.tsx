@@ -392,7 +392,7 @@ export default function ProofModals({
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-borderLight pt-5">
               <Link
-                href="/escrow"
+                href="/pricing#payments"
                 onClick={onClose}
                 className="text-xs font-bold text-accent-dark underline hover:text-textPrimary"
               >

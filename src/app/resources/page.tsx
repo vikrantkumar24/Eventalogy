@@ -233,7 +233,7 @@ export default function ResourcesPage() {
           </h2>
           <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
             <Link
-              href="/escrow"
+              href="/pricing#payments"
               className="group rounded-2xl border border-ink/10 bg-surface p-6 transition hover:border-accent"
             >
               <ShieldCheck className="h-5 w-5 text-accent-dark" />
@@ -250,7 +250,7 @@ export default function ResourcesPage() {
             </Link>
 
             <Link
-              href="/cost-estimator"
+              href="/pricing#cost-guide"
               className="group rounded-2xl border border-ink/10 bg-surface p-6 transition hover:border-accent"
             >
               <Wallet className="h-5 w-5 text-accent-dark" />

@@ -255,7 +255,7 @@ export default function WebAppGatewayPage() {
 
                 <div className="pt-6 mt-6 border-t border-slate-100">
                   <Link
-                    href="/escrow"
+                    href="/pricing#payments"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#18181B] hover:text-[#B8860B] transition-colors"
                   >
                     <span>Read how payments work</span>

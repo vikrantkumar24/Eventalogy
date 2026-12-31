@@ -45,7 +45,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Our Services", href: "/services", desc: "Plan weddings, corporate events & shows" },
       { label: "Venues & Vendors", href: "/browse", desc: "Compare venues and production partners" },
       { label: "Shortlist", href: "/shortlist", desc: "Venues, vendors and packages saved in this browser" },
-      { label: "Cost Estimate", href: "/cost-estimator", desc: "How event budgets are built" },
+      { label: "Cost Estimate", href: "/pricing#cost-guide", desc: "How event budgets are built" },
       { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
       {
         label: "Eventalogy Studio",
@@ -61,7 +61,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Planning notes", href: "/resources#blog", desc: "Practical notes for planning events" },
       { label: "How teams plan", href: "/resources#case-studies", desc: "Ways teams use Eventalogy" },
       { label: "Checklists", href: "/resources#templates", desc: "What to include in a brief or schedule" },
-      { label: "How payments work", href: "/escrow", desc: "Milestone payments and settlements" },
+      { label: "How payments work", href: "/pricing#payments", desc: "Milestone payments and settlements" },
       { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
       { label: "Web Studio & Partner app", href: "/app", desc: "Browser Studio for clients & admins; Android app for vendors & venues" },
     ],

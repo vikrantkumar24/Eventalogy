@@ -10,7 +10,7 @@ const FOOTER_LINKS = [
     links: [
       { label: "Our Services", href: "/services" },
       { label: "Partners", href: "/browse" },
-      { label: "Cost Estimate", href: "/cost-estimator" },
+      { label: "Cost Estimate", href: "/pricing#cost-guide" },
       { label: "Create Your Event", href: "/app" },
       { label: "Pricing", href: "/pricing" },
     ],
@@ -21,7 +21,7 @@ const FOOTER_LINKS = [
       { label: "Blog & Newsroom", href: "/resources#blog" },
       { label: "Case Studies", href: "/resources#case-studies" },
       { label: "Event Templates", href: "/resources#templates" },
-      { label: "How payments work", href: "/escrow" },
+      { label: "How payments work", href: "/pricing#payments" },
       { label: "Refund Policy", href: "/terms#refund-policy" },
     ],
   },
@@ -175,7 +175,7 @@ export default function Footer() {
             <Link href="/privacy" className="text-slate-300 transition-colors hover:text-white">
               Privacy
             </Link>
-            <Link href="/escrow" className="text-slate-300 transition-colors hover:text-white">
+            <Link href="/pricing#payments" className="text-slate-300 transition-colors hover:text-white">
               Protected Payments
             </Link>
             <Link href="/releases" className="text-slate-400 transition-colors hover:text-white">
