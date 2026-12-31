@@ -161,13 +161,13 @@ export default function ReleasesClientView({
             </a>
 
             <a
-              href={GITHUB_RELEASE_PAGE}
+              href="https://app.eventalogy.com"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>Partner Android beta (GitHub)</span>
+              <span>Open Partner app</span>
             </a>
 
             <a
@@ -277,8 +277,17 @@ export default function ReleasesClientView({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#D4AF37]" />
-                      <span>Download</span>
+                      {asset.id === "android-apk" ? (
+                        <>
+                          <ExternalLink className="h-3.5 w-3.5 text-[#D4AF37]" />
+                          <span>Open Partner app</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-3.5 w-3.5 text-[#D4AF37]" />
+                          <span>Download</span>
+                        </>
+                      )}
                     </a>
                   ) : (
                     <a

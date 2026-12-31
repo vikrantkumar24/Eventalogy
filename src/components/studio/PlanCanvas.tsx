@@ -2,7 +2,12 @@
 
 import { forwardRef, useCallback, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { DesignObject, DesignPlan, Layer } from "@/components/wedding3d/types";
-import { snapToGrid, validatePlacement } from "@/components/wedding3d/validation";
+import {
+  planStats,
+  snapToGrid,
+  validatePlacement,
+  validatePlanClearances,
+} from "@/components/wedding3d/validation";
 
 export interface PlanCanvasHandle {
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number } | null;
@@ -35,9 +40,10 @@ interface PlanCanvasProps {
   onCommitMove?: (objectId: string, x: number, y: number) => void;
   dropGhost?: CanvasDropGhost | null;
   className?: string;
+  showLegend?: boolean;
 }
 
-const LAYER_COLOR: Record<Layer, string> = {
+export const LAYER_COLOR: Record<Layer, string> = {
   stage: "#a78bfa",
   seating: "#fb923c",
   foh: "#22d3ee",
@@ -48,6 +54,19 @@ const LAYER_COLOR: Record<Layer, string> = {
   power: "#f87171",
   rigging: "#c4a484",
   annotation: "#94a3b8",
+};
+
+export const LAYER_LABEL: Record<Layer, string> = {
+  stage: "Stage",
+  seating: "Seating",
+  foh: "Entry / FOH",
+  circulation: "Circulation",
+  decor: "Decor / Structure",
+  catering: "Catering",
+  equipment: "AV / Equipment",
+  power: "Power",
+  rigging: "Rigging",
+  annotation: "Notes",
 };
 
 interface DragState {
@@ -73,6 +92,179 @@ function truncateLabel(label: string, maxChars: number): string {
   return clean.length > maxChars ? `${clean.slice(0, Math.max(1, maxChars - 1))}…` : clean;
 }
 
+function isStageLike(obj: DesignObject): boolean {
+  const t = obj.type;
+  if (/extension|ramp|step|backdrop|riser/.test(t)) return false;
+  return t === "stage" || t.startsWith("stage_") || t === "mandap" || t === "podium";
+}
+
+function isTentLike(obj: DesignObject): boolean {
+  return /tent|shamiana|pagoda|marquee|hangar|canopy/.test(obj.type);
+}
+
+function isTrussLike(obj: DesignObject): boolean {
+  return /truss|lighting_bar/.test(obj.type);
+}
+
+function isTableLike(obj: DesignObject): boolean {
+  return /table/.test(obj.type) && !/backdrop|cake|gift/.test(obj.type);
+}
+
+/** Extra plan symbols drawn inside each object footprint (parametric, original). */
+function ObjectGlyph({
+  obj,
+  w,
+  h,
+  color,
+  stroke,
+}: {
+  obj: DesignObject;
+  w: number;
+  h: number;
+  color: string;
+  stroke: string;
+}) {
+  const type = obj.type || "";
+  const sw = 0.8;
+  if (isStageLike(obj)) {
+    return (
+      <g pointerEvents="none">
+        <line x1={-w / 2} y1={h / 2} x2={w / 2} y2={h / 2} stroke="#f4d48c" strokeWidth={2.2} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2 + 0.15} y1={-h / 2 + 0.12} x2={w / 2 - 0.15} y2={-h / 2 + 0.12} stroke={stroke} strokeWidth={sw} opacity={0.5} vectorEffect="non-scaling-stroke" />
+        <line x1={0} y1={h / 2} x2={0} y2={h / 2 - Math.min(0.5, h * 0.25)} stroke="#f4d48c" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "dance_floor") {
+    return (
+      <g pointerEvents="none" opacity={0.55}>
+        <rect x={-w / 2 + 0.12} y={-h / 2 + 0.12} width={Math.max(0, w - 0.24)} height={Math.max(0, h - 0.24)} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={h / 2} stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={h / 2} x2={w / 2} y2={-h / 2} stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (isTentLike(obj)) {
+    return (
+      <g pointerEvents="none">
+        <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={h / 2} stroke={stroke} strokeWidth={sw} strokeDasharray="5 3" opacity={0.6} vectorEffect="non-scaling-stroke" />
+        <line x1={w / 2} y1={-h / 2} x2={-w / 2} y2={h / 2} stroke={stroke} strokeWidth={sw} strokeDasharray="5 3" opacity={0.6} vectorEffect="non-scaling-stroke" />
+        {[
+          [-w / 2, -h / 2],
+          [w / 2, -h / 2],
+          [-w / 2, h / 2],
+          [w / 2, h / 2],
+        ].map(([cx, cy], i) => (
+          <rect key={i} x={cx - 0.12} y={cy - 0.12} width={0.24} height={0.24} fill={stroke} opacity={0.85} />
+        ))}
+      </g>
+    );
+  }
+  if (isTrussLike(obj)) {
+    return (
+      <g pointerEvents="none" opacity={0.8}>
+        <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={h / 2} x2={w / 2} y2={-h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={0} x2={w / 2} y2={0} stroke={stroke} strokeWidth={sw} opacity={0.6} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "buffet_counter" || type === "bar_counter" || type === "live_counter" || type === "food_stall") {
+    return (
+      <g pointerEvents="none">
+        <line x1={-w / 2 + 0.1} y1={h / 2 - 0.12} x2={w / 2 - 0.1} y2={h / 2 - 0.12} stroke="rgba(0,0,0,0.5)" strokeWidth={sw} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={-h / 2} stroke={stroke} strokeWidth={sw + 0.6} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "barricade") {
+    return (
+      <g pointerEvents="none" opacity={0.7}>
+        {[-0.3, -0.1, 0.1, 0.3].map((f, i) => (
+          <line key={i} x1={w * f} y1={-h / 2} x2={w * f + w * 0.08} y2={h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    );
+  }
+  if (type === "sfx_zone") {
+    return (
+      <g pointerEvents="none">
+        <rect x={-w / 2 + 0.08} y={-h / 2 + 0.08} width={Math.max(0, w - 0.16)} height={Math.max(0, h - 0.16)} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
+        <circle cx={0} cy={0} r={Math.min(w, h) * 0.16} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "walkway_carpet") {
+    return (
+      <line x1={0} y1={-h / 2 + 0.1} x2={0} y2={h / 2 - 0.1} stroke={stroke} strokeWidth={sw} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (type === "led_wall" || type === "staging_truss_led_wall") {
+    return (
+      <g pointerEvents="none">
+        <line x1={-w / 2 + 0.12} y1={-h / 2} x2={-w / 2 + 0.12} y2={h / 2} stroke="#f4d48c" strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={w / 2 - 0.12} y1={-h / 2} x2={w / 2 - 0.12} y2={h / 2} stroke="#f4d48c" strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (isTableLike(obj) && obj.shape === "circle") {
+    const ringR = Math.min(w, h) * 0.34;
+    return (
+      <g pointerEvents="none" opacity={0.6}>
+        <ellipse cx={0} cy={0} rx={ringR} ry={ringR} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-ringR} y1={0} x2={ringR} y2={0} stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "banquet_straight_table" || type === "classroom_table") {
+    return (
+      <g pointerEvents="none" opacity={0.6}>
+        <line x1={-w / 2 + 0.1} y1={-h / 2 + 0.1} x2={w / 2 - 0.1} y2={-h / 2 + 0.1} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2 + 0.1} y1={h / 2 - 0.1} x2={w / 2 - 0.1} y2={h / 2 - 0.1} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (/generator|distro/.test(type)) {
+    return (
+      <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={h / 2} stroke={stroke} strokeWidth={sw} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (/toilet/.test(type)) {
+    return (
+      <rect x={-w * 0.25} y={-h * 0.25} width={w * 0.5} height={h * 0.5} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (/chair_row|chiavari_row|banquet_chair_row/.test(type)) {
+    return (
+      <g pointerEvents="none" opacity={0.65}>
+        {[-0.3, -0.1, 0.1, 0.3].map((f, i) => (
+          <line key={i} x1={w * f} y1={-h / 2} x2={w * f} y2={-h / 2 + h * 0.35} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    );
+  }
+  if (type === "standing_area") {
+    return (
+      <rect x={-w / 2 + 0.1} y={-h / 2 + 0.1} width={Math.max(0, w - 0.2)} height={Math.max(0, h - 0.2)} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (type === "chandelier") {
+    return (
+      <g pointerEvents="none" opacity={0.7}>
+        <circle cx={0} cy={0} r={Math.min(w, h) * 0.18} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2} y1={0} x2={w / 2} y2={0} stroke={stroke} strokeWidth={0.5} vectorEffect="non-scaling-stroke" />
+        <line x1={0} y1={-h / 2} x2={0} y2={h / 2} stroke={stroke} strokeWidth={0.5} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (/backdrop/.test(type)) {
+    return (
+      <line x1={-w / 2} y1={0} x2={w / 2} y2={0} stroke="#f4d48c" strokeWidth={sw + 0.5} opacity={0.75} vectorEffect="non-scaling-stroke" />
+    );
+  }
+  return null;
+}
+
 const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCanvas(
   {
     plan,
@@ -83,6 +275,7 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
     onCommitMove,
     dropGhost = null,
     className,
+    showLegend = true,
   },
   ref
 ) {
@@ -95,8 +288,11 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
 
   const W = Math.max(1, Number(plan.room.widthM) || 10);
   const L = Math.max(1, Number(plan.room.lengthM) || 10);
-  const pad = Math.max(W, L) * 0.06;
   const unit = Math.max(W, L);
+  const pad = unit * 0.055;
+  const leftPad = Math.max(pad, unit * 0.075);
+  const topPad = Math.max(pad, unit * 0.095);
+  const bottomPad = showLegend ? Math.max(pad * 1.6, unit * 0.2) : pad;
   const fontSize = unit / 62;
   const gridStep = unit > 80 ? 5 : unit > 36 ? 2 : 1;
 
@@ -132,9 +328,43 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
     return lines;
   }, [W, L, gridStep]);
 
+  const legend = useMemo(() => {
+    const counts = new Map<Layer, number>();
+    for (const obj of plan.objects || []) {
+      counts.set(obj.layer, (counts.get(obj.layer) || 0) + 1);
+    }
+    const order: Layer[] = [
+      "stage",
+      "seating",
+      "catering",
+      "decor",
+      "equipment",
+      "rigging",
+      "power",
+      "foh",
+      "circulation",
+      "annotation",
+    ];
+    return order
+      .filter((layer) => (counts.get(layer) || 0) > 0)
+      .map((layer) => ({ layer, label: LAYER_LABEL[layer], count: counts.get(layer) || 0 }));
+  }, [plan.objects]);
+
+  const clearanceIssues = useMemo(() => validatePlanClearances(plan), [plan]);
+  const stats = useMemo(
+    () => ({
+      seats: plan.seatedCapacity || planStats(plan).seats,
+      errors: (plan.validation?.errorCount ?? 0) + clearanceIssues.filter((i) => i.severity === "error").length,
+      warnings:
+        (plan.validation?.warningCount ?? 0) + clearanceIssues.filter((i) => i.severity === "warning").length,
+    }),
+    [plan, clearanceIssues]
+  );
+
   const customSpaces =
     plan.room.shape === "custom" && Array.isArray(plan.room.spaces) ? plan.room.spaces : [];
   const notch = plan.room.shape === "l_shape" ? plan.room.notch : undefined;
+  const gridStepLabel = gridStep >= 5 ? "5 m" : gridStep >= 2 ? "2 m" : "1 m";
 
   const handleBackgroundPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive) return;
@@ -225,15 +455,22 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
     }
   };
 
+  const legendRowHeight = fontSize * 1.35;
+  const legendStartY = L + pad * 0.4 + fontSize * 3.1;
+  const legendColumns = legend.length > 4 ? 2 : 1;
+  const perColumn = Math.max(1, Math.ceil(legend.length / legendColumns));
+  const legendWidth = Math.max(unit * 0.26, 6.5);
+  const legendX = W - legendWidth - pad * 0.1;
+
   return (
     <div className={className || "h-full w-full"}>
       <svg
         ref={svgRef}
-        viewBox={`${-pad} ${-pad} ${W + pad * 2} ${L + pad * 2}`}
+        viewBox={`${-leftPad} ${-topPad} ${W + leftPad + pad} ${L + topPad + bottomPad}`}
         preserveAspectRatio="xMidYMid meet"
         className={`block h-full w-full touch-none select-none ${interactive ? "cursor-default" : ""}`}
         role="img"
-        aria-label={`${plan.eventTitle || "Event"} 2D floor plan`}
+        aria-label={`${plan.eventTitle || "Event"} 2D floor plan with ${plan.objects.length} objects`}
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={handleSvgPointerMove}
         onPointerUp={(event) => finishDrag(event, false)}
@@ -246,10 +483,10 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
         </defs>
 
         <rect
-          x={-pad}
-          y={-pad}
-          width={W + pad * 2}
-          height={L + pad * 2}
+          x={-leftPad}
+          y={-topPad}
+          width={W + leftPad + pad}
+          height={L + topPad + bottomPad}
           fill="#0d0b09"
           data-object-hit="0"
         />
@@ -350,10 +587,13 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
                 y={aisle.y + aisle.depth / 2}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fontSize={fontSize * 0.82}
+                fontSize={fontSize * 0.78}
                 fill="#93c5fd"
               >
-                {truncateLabel(aisle.label || "Aisle", 22)}
+                {truncateLabel(
+                  `${aisle.label || "Aisle"}${aisle.widthM ? ` · ${Math.round(aisle.widthM * 10) / 10}m` : ""}`,
+                  24
+                )}
               </text>
             </g>
           ))}
@@ -379,11 +619,11 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
                 y={exit.clearanceZone.y + exit.clearanceZone.depth / 2}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fontSize={fontSize * 0.78}
+                fontSize={fontSize * 0.74}
                 fontWeight={700}
                 fill="#fca5a5"
               >
-                {truncateLabel(exit.label || "Exit", 16)}
+                {truncateLabel(exit.label || "Exit", 18)}
               </text>
             </g>
           ))}
@@ -431,6 +671,7 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
             const labelSize = Math.max(0.26, Math.min(fontSize, Math.min(obj.width, obj.depth) * 0.34));
             const maxChars = Math.max(4, Math.floor((Math.max(obj.width, obj.depth) * 1.15) / (labelSize * 0.56)));
             const label = truncateLabel(obj.label, maxChars);
+            const isWallThin = Math.min(obj.width, obj.depth) < 0.5;
             return (
               <g
                 key={obj.id}
@@ -443,6 +684,7 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
               >
                 <title>
                   {obj.label} · {Math.round(obj.width * 100) / 100}m × {Math.round(obj.depth * 100) / 100}m
+                  {obj.rotation ? ` · ${Math.round(obj.rotation)}°` : ""}
                   {obj.locked ? " · locked" : ""}
                 </title>
                 {obj.shape === "circle" ? (
@@ -483,7 +725,8 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
-                {obj.width > 0.55 && obj.depth > 0.4 && (
+                <ObjectGlyph obj={obj} w={obj.width} h={obj.depth} color={fill} stroke={strokeColor} />
+                {!isWallThin && obj.width > 0.55 && obj.depth > 0.4 && (
                   <text
                     x={0}
                     y={0}
@@ -512,29 +755,142 @@ const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(function PlanCa
           })}
         </g>
 
-        {/* Compass / stage direction hint */}
-        <g pointerEvents="none">
+        {/* Room dimension lines + orientation */}
+        <g pointerEvents="none" stroke="#8f7f66" fill="#8f7f66">
+          <line x1={0} y1={-topPad * 0.46} x2={W} y2={-topPad * 0.46} strokeWidth={0.9} vectorEffect="non-scaling-stroke" markerStart="" markerEnd="" />
+          <line x1={0} y1={-topPad * 0.46 - topPad * 0.12} x2={0} y2={-topPad * 0.46 + topPad * 0.12} strokeWidth={0.9} vectorEffect="non-scaling-stroke" />
+          <line x1={W} y1={-topPad * 0.46 - topPad * 0.12} x2={W} y2={-topPad * 0.46 + topPad * 0.12} strokeWidth={0.9} vectorEffect="non-scaling-stroke" />
           <text
             x={W / 2}
-            y={-pad * 0.35}
+            y={-topPad * 0.58}
             textAnchor="middle"
-            fontSize={fontSize * 0.9}
+            fontSize={fontSize * 0.86}
             fontWeight={700}
-            letterSpacing={1.5}
+            fill="#e6cf9c"
+            stroke="none"
+          >
+            {Math.round(W * 10) / 10} m
+          </text>
+          <line x1={-leftPad * 0.5} y1={0} x2={-leftPad * 0.5} y2={L} strokeWidth={0.9} vectorEffect="non-scaling-stroke" />
+          <line x1={-leftPad * 0.5 - leftPad * 0.1} y1={0} x2={-leftPad * 0.5 + leftPad * 0.1} y2={0} strokeWidth={0.9} vectorEffect="non-scaling-stroke" />
+          <line x1={-leftPad * 0.5 - leftPad * 0.1} y1={L} x2={-leftPad * 0.5 + leftPad * 0.1} y2={L} strokeWidth={0.9} vectorEffect="non-scaling-stroke" />
+          <text
+            x={-leftPad * 0.62}
+            y={L / 2}
+            textAnchor="middle"
+            fontSize={fontSize * 0.86}
+            fontWeight={700}
+            fill="#e6cf9c"
+            stroke="none"
+            transform={`rotate(-90 ${-leftPad * 0.62} ${L / 2})`}
+          >
+            {Math.round(L * 10) / 10} m
+          </text>
+          <text
+            x={0}
+            y={-topPad * 0.86}
+            fontSize={fontSize * 0.74}
+            fontWeight={700}
+            letterSpacing={1.2}
             fill="#8f7f66"
+            stroke="none"
           >
             NORTH · STAGE SIDE
           </text>
           <text
-            x={W / 2}
-            y={L + pad * 0.62}
-            textAnchor="middle"
-            fontSize={fontSize * 0.82}
+            x={W}
+            y={-topPad * 0.86}
+            textAnchor="end"
+            fontSize={fontSize * 0.72}
             fill="#7a6c58"
+            stroke="none"
           >
-            {W}m × {L}m · {plan.room.openSky ? "Open sky" : `Ceiling ${plan.room.ceilingHeightM ?? "—"}m`}
+            {plan.room.openSky ? "Open sky" : `Ceiling ${plan.room.ceilingHeightM ?? "—"}m`} · grid {gridStepLabel}
           </text>
         </g>
+
+        {/* Title block, legend & counts */}
+        {showLegend && (
+          <g pointerEvents="none">
+            <line
+              x1={-leftPad * 0.55}
+              y1={L + pad * 0.22}
+              x2={W + pad * 0.35}
+              y2={L + pad * 0.22}
+              stroke="#3a3024"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+            <text
+              x={0}
+              y={L + pad * 0.4 + fontSize * 1.15}
+              fontSize={fontSize * 1.02}
+              fontWeight={800}
+              fill="#f4eee2"
+            >
+              {truncateLabel(plan.eventTitle || "Event plan", 44)}
+            </text>
+            <text
+              x={0}
+              y={L + pad * 0.4 + fontSize * 2.35}
+              fontSize={fontSize * 0.76}
+              fill="#a99c88"
+            >
+              {W}m × {L}m · {plan.layoutMode} · {plan.guestCount} guests · {stats.seats} seats ·{" "}
+              {plan.objects.length} items · v{plan.version}
+            </text>
+            <text
+              x={0}
+              y={L + pad * 0.4 + fontSize * 3.35}
+              fontSize={fontSize * 0.7}
+              fill={stats.errors > 0 ? "#fca5a5" : stats.warnings > 0 ? "#e6c27a" : "#8fe3b3"}
+            >
+              {stats.errors > 0
+                ? `${stats.errors} layout issue${stats.errors === 1 ? "" : "s"} need attention`
+                : stats.warnings > 0
+                  ? `${stats.warnings} clearance check${stats.warnings === 1 ? "" : "s"} to review`
+                  : "No layout issues detected · preliminary plan, verify on site"}
+            </text>
+
+            <text
+              x={legendX}
+              y={L + pad * 0.4 + fontSize * 1.05}
+              fontSize={fontSize * 0.68}
+              fontWeight={700}
+              letterSpacing={0.8}
+              fill="#8f7f66"
+            >
+              LEGEND · ITEM COUNTS
+            </text>
+            {legend.map((entry, index) => {
+              const col = Math.floor(index / perColumn);
+              const row = index % perColumn;
+              const lx = legendX + col * (legendWidth / legendColumns);
+              const ly = legendStartY + row * legendRowHeight;
+              return (
+                <g key={entry.layer}>
+                  <rect
+                    x={lx}
+                    y={ly - fontSize * 0.62}
+                    width={fontSize * 0.7}
+                    height={fontSize * 0.7}
+                    rx={fontSize * 0.14}
+                    fill={layerColor(entry.layer)}
+                    opacity={0.85}
+                  />
+                  <text x={lx + fontSize * 1.0} y={ly} fontSize={fontSize * 0.74} fill="#c7b89f">
+                    {entry.label} ({entry.count})
+                  </text>
+                </g>
+              );
+            })}
+            {legend.length === 0 && (
+              <text x={legendX} y={legendStartY} fontSize={fontSize * 0.74} fill="#8f8069">
+                No items yet
+              </text>
+            )}
+          </g>
+        )}
       </svg>
     </div>
   );

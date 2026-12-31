@@ -14,6 +14,7 @@ import {
   Search,
   Sparkles,
   Utensils,
+  Zap,
 } from "lucide-react";
 import type { DesignPlan, LibraryCategory, LibraryItem } from "./types";
 import { LIBRARY_CATEGORIES } from "./library";
@@ -43,6 +44,7 @@ const CATEGORY_ICON: Record<LibraryCategory, typeof Package> = {
   Seating: Armchair,
   Catering: Utensils,
   Production: Lightbulb,
+  Power: Zap,
   Decor: Flower2,
   CC0: Box,
   Catalog: Package,
@@ -55,6 +57,7 @@ const CATEGORY_COLOR: Record<LibraryCategory, string> = {
   Seating: "text-[#f0b6b6] bg-[#2e1b1d]",
   Catering: "text-[#f3d28b] bg-[#2c2414]",
   Production: "text-[#b7c6f5] bg-[#1b2030]",
+  Power: "text-[#ffb08a] bg-[#2e1c14]",
   Decor: "text-[#eaa7c0] bg-[#2c1b26]",
   CC0: "text-[#8fe3c0] bg-[#12261f]",
   Catalog: "text-[#a9d7b5] bg-[#17261d]",

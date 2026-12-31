@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
   Calendar,
+  ClipboardList,
   Gem,
   Loader2,
   LogOut,
@@ -104,12 +105,24 @@ export default function StudioHome() {
               <p className="text-base font-bold text-[#f8f1e4]">Studio</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {user?.email && (
               <span className="hidden rounded-full border border-[#332b20] bg-[#15110d] px-3 py-1.5 text-[11px] text-[#b8aa93] sm:inline-block">
                 {user.email}
               </span>
             )}
+            <a
+              href={joinStudioPath("/party", base)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] px-3 py-2 text-xs font-semibold text-[#c9bca6] transition hover:border-[#c9a24f] hover:text-white"
+            >
+              <Users className="h-3.5 w-3.5" /> Party rooms
+            </a>
+            <a
+              href={joinStudioPath("/work-orders", base)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] px-3 py-2 text-xs font-semibold text-[#c9bca6] transition hover:border-[#c9a24f] hover:text-white"
+            >
+              <ClipboardList className="h-3.5 w-3.5" /> Work orders
+            </a>
             <button
               type="button"
               onClick={signOutClick}
@@ -160,19 +173,19 @@ export default function StudioHome() {
                 <ul className="mt-4 space-y-3 text-sm text-[#cdbfa9]">
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    Chat-first planner with Stud: quick replies, free text and an editable brief card.
+                    Adaptive chat brief with Stud: grouped questions, must-have chips, verified venue/vendor picks and 2–3 floor plan options to choose from.
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    Editable 2D plan canvas with drag-and-drop library, safe-spacing checks and AI assistant.
+                    Editable 2D planner with zone clearances, legend &amp; counts, richer event library, AI assistant and owner-only 2D exports.
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    Optional view-only 3D studio walkthrough, owner exports, and public read-only preview links.
+                    Tier-based 3D view (2D only under ₹2L · optional ₹2L–₹5L · included above ₹5L), view-only with no 3D exports.
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    Detailed 5-step form stays available as a secondary option, including dot-to-dot outlines.
+                    Party rooms for co-planning with family, work-order approvals, read-only preview links and the detailed 5-step form.
                   </li>
                 </ul>
               </div>

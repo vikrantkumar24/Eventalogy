@@ -15,8 +15,7 @@ import {
   Terminal,
 } from "lucide-react";
 
-const ANDROID_RELEASES_URL =
-  "https://github.com/DeepannkarGupta0/Eventalogy/releases/tag/v1.1.0";
+const PARTNER_APP_URL = "https://app.eventalogy.com";
 const STUDIO_APP_URL = (
   process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com"
 ).replace(/\/+$/, "");
@@ -67,7 +66,7 @@ export default function WebAppGatewayPage() {
               Clients and admins sign in to the Eventalogy Studio to answer five quick planner steps,
               arrange the plan on the 2D canvas with the AI assistant, open the view-only 3D venue, and
               share a read-only preview link. Vendors and venues onboard and manage their work in the
-              Eventalogy Partner Android app.
+              Eventalogy Partner app at app.eventalogy.com.
             </p>
 
             {(context.item || context.brief) && (
@@ -104,13 +103,13 @@ export default function WebAppGatewayPage() {
               </a>
 
               <a
-                href={ANDROID_RELEASES_URL}
+                href={PARTNER_APP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D5] bg-white px-5 py-3 text-sm font-semibold text-[#18181B] hover:border-[#D4AF37] transition-colors"
               >
                 <Download className="h-4 w-4 text-[#B8860B]" />
-                <span>Partner app beta (GitHub)</span>
+                <span>Open Partner app</span>
               </a>
 
               <Link
@@ -136,7 +135,7 @@ export default function WebAppGatewayPage() {
               </h2>
               <p className="text-sm sm:text-base text-slate-600">
                 Clients, hosts and admins work in the browser so they always get the latest planning and
-                3D features. Vendors and venues use the dedicated Android onboarding app.
+                3D features. Vendors and venues register and onboard in the Eventalogy Partner app.
               </p>
             </div>
 
@@ -276,17 +275,17 @@ export default function WebAppGatewayPage() {
               </p>
               <p className="text-xs text-slate-600">
                 Onboard your business, publish availability and manage enquiries and bookings from the
-                Android partner app. Clients and admins plan on the web Studio.
+                Eventalogy Partner app at app.eventalogy.com. Clients and admins plan on the web Studio.
               </p>
             </div>
             <a
-              href={ANDROID_RELEASES_URL}
+              href={PARTNER_APP_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FFF8E7] px-5 py-2.5 text-xs font-bold text-[#78350F] hover:bg-[#FEF0C7] transition-colors shrink-0"
             >
               <Smartphone className="h-4 w-4 text-[#B8860B]" />
-              <span>View Partner app (GitHub)</span>
+              <span>Open Partner app</span>
             </a>
           </div>
 

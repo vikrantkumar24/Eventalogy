@@ -1,0 +1,674 @@
+import { StudioApiError } from "@/components/wedding3d/api";
+import type { DesignPlan, RevisionOp } from "@/components/wedding3d/types";
+
+/* ------------------------------------------------------------------ */
+/* Core request helper (same-origin proxy at /api/studio/*)            */
+/* ------------------------------------------------------------------ */
+
+function friendlyStatusMessage(status: number, fallback?: string): string {
+  if (status === 401) return "Your session expired. Sign in again.";
+  if (status === 403) return fallback || "You do not have permission to do that.";
+  if (status === 404) return fallback || "This feature is not available on the server yet.";
+  if (status === 409) return fallback || "Something changed elsewhere. Refresh and try again.";
+  if (status === 501) return fallback || "This feature is not enabled on the server yet.";
+  if (status === 429) return "Too many requests in a short time. Wait a few seconds and try again.";
+  return fallback || "The request could not be completed.";
+}
+
+async function studioFetch<T>(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    token?: string | null;
+    allowAnonymous?: boolean;
+  } = {}
+): Promise<T> {
+  const { method = "GET", body, token, allowAnonymous = false } = options;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (!token && !allowAnonymous) {
+    throw new StudioApiError("Sign in is required.", 401);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api/studio/${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    throw new StudioApiError("Could not reach Eventalogy. Check your connection and try again.", 0);
+  }
+  const text = await response.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    const message =
+      (data && typeof data.error === "string" && data.error) ||
+      (data && typeof data.message === "string" && data.message) ||
+      friendlyStatusMessage(response.status);
+    throw new StudioApiError(String(message), response.status, data?.code);
+  }
+  return data as T;
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+/* ------------------------------------------------------------------ */
+/* Partner suggestions + client-submitted leads                        */
+/* ------------------------------------------------------------------ */
+
+export interface PartnerSuggestion {
+  id: string;
+  type: "vendor" | "venue";
+  name: string;
+  categoryIds: string[];
+  city: string;
+  capacity?: number;
+  priceFrom?: number;
+  image?: string;
+  verified: boolean;
+}
+
+export async function fetchPartnerSuggestions(params: {
+  type: "vendor" | "venue";
+  city?: string;
+  categoryId?: string;
+  q?: string;
+  minCapacity?: number;
+  maxBudget?: number;
+  limit?: number;
+}): Promise<PartnerSuggestion[]> {
+  const data = await studioFetch<any>(
+    `public/partners/suggestions${qs({
+      type: params.type,
+      city: params.city,
+      categoryId: params.categoryId,
+      q: params.q,
+      minCapacity: params.minCapacity,
+      maxBudget: params.maxBudget,
+      limit: params.limit ?? 20,
+    })}`,
+    { allowAnonymous: true }
+  );
+  const raw = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+  return raw
+    .filter((item: any) => item && (item.id || item.partnerId))
+    .map((item: any) => ({
+      id: String(item.id ?? item.partnerId),
+      type: item.type === "venue" ? "venue" : params.type,
+      name: String(item.name ?? item.businessName ?? "Partner"),
+      categoryIds: Array.isArray(item.categoryIds)
+        ? item.categoryIds.map(String)
+        : item.categoryId
+          ? [String(item.categoryId)]
+          : [],
+      city: String(item.city ?? ""),
+      capacity: typeof item.capacity === "number" ? item.capacity : undefined,
+      priceFrom: typeof item.priceFrom === "number" ? item.priceFrom : undefined,
+      image: typeof item.image === "string" ? item.image : undefined,
+      verified: item.verified !== false,
+    }));
+}
+
+export interface PartnerLeadInput {
+  type: "vendor" | "venue";
+  businessName: string;
+  category: string;
+  contactPerson: string;
+  phone: string;
+  city: string;
+  notes?: string;
+}
+
+export interface PartnerLead extends PartnerLeadInput {
+  id: string;
+  status: string;
+  createdAt?: string;
+  adminNote?: string;
+}
+
+function normalizeLead(raw: any): PartnerLead {
+  return {
+    id: String(raw?.id ?? raw?.leadId ?? ""),
+    type: raw?.type === "venue" ? "venue" : "vendor",
+    businessName: String(raw?.businessName ?? raw?.name ?? "Contact"),
+    category: String(raw?.category ?? raw?.categoryId ?? ""),
+    contactPerson: String(raw?.contactPerson ?? raw?.contactName ?? ""),
+    phone: String(raw?.phone ?? raw?.whatsapp ?? ""),
+    city: String(raw?.city ?? ""),
+    notes: raw?.notes ? String(raw.notes) : undefined,
+    status: String(raw?.status ?? "submitted"),
+    createdAt: raw?.createdAt ? String(raw.createdAt) : undefined,
+    adminNote: raw?.adminNote ? String(raw.adminNote) : undefined,
+  };
+}
+
+export async function submitPartnerLead(
+  token: string,
+  lead: PartnerLeadInput
+): Promise<PartnerLead> {
+  const data = await studioFetch<any>("partner-leads", { method: "POST", body: lead, token });
+  return normalizeLead(data?.lead ?? data?.item ?? data);
+}
+
+export async function listMyPartnerLeads(token: string): Promise<PartnerLead[]> {
+  const data = await studioFetch<any>("partner-leads/mine", { token });
+  const raw = Array.isArray(data?.items) ? data.items : Array.isArray(data?.leads) ? data.leads : Array.isArray(data) ? data : [];
+  return raw.map(normalizeLead);
+}
+
+/* ------------------------------------------------------------------ */
+/* Planning fee + 3D tier gating                                       */
+/* ------------------------------------------------------------------ */
+
+export type ThreeDMode = "none" | "optional" | "included";
+
+export interface PlanningFeeInfo {
+  tier: string;
+  tierLabel: string;
+  planningFee: number;
+  threeDMode: ThreeDMode;
+  source: "server" | "local";
+}
+
+export function localTierForEventValue(eventValue: number): PlanningFeeInfo {
+  const value = Number.isFinite(eventValue) && eventValue > 0 ? eventValue : 0;
+  if (value > 500000) {
+    return {
+      tier: "signature",
+      tierLabel: "Signature",
+      planningFee: 9999,
+      threeDMode: "included",
+      source: "local",
+    };
+  }
+  if (value >= 200000) {
+    return {
+      tier: "celebration",
+      tierLabel: "Celebration",
+      planningFee: 4999,
+      threeDMode: "optional",
+      source: "local",
+    };
+  }
+  return {
+    tier: "essential",
+    tierLabel: "Essential",
+    planningFee: 1999,
+    threeDMode: "none",
+    source: "local",
+  };
+}
+
+function normalizeThreeDMode(raw: unknown, eventValue: number): ThreeDMode {
+  if (raw === "none" || raw === "optional" || raw === "included") return raw;
+  return localTierForEventValue(eventValue).threeDMode;
+}
+
+export async function fetchPlanningFee(
+  token: string | null | undefined,
+  eventValue: number
+): Promise<PlanningFeeInfo> {
+  const fallback = localTierForEventValue(eventValue);
+  if (!token) return fallback;
+  try {
+    const data = await studioFetch<any>(
+      `payments/planning-fee${qs({ eventValue: Math.round(eventValue) })}`,
+      { token }
+    );
+    const fee = Number(data?.planningFee);
+    if (!Number.isFinite(fee)) return fallback;
+    return {
+      tier: String(data?.tier ?? fallback.tier),
+      tierLabel: String(data?.tierLabel ?? fallback.tierLabel),
+      planningFee: fee,
+      threeDMode: normalizeThreeDMode(data?.threeDMode, eventValue),
+      source: "server",
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function rememberPlanEventValue(designId: string, eventValue: number): void {
+  if (typeof window === "undefined" || !designId) return;
+  try {
+    window.localStorage.setItem(
+      `eventalogy:planEventValue:${designId}`,
+      String(Math.round(eventValue))
+    );
+  } catch {
+    // storage may be blocked; query params still carry the value
+  }
+}
+
+export function getRememberedEventValue(designId: string | undefined | null): number | null {
+  if (typeof window === "undefined" || !designId) return null;
+  try {
+    const raw = window.localStorage.getItem(`eventalogy:planEventValue:${designId}`);
+    if (!raw) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Party rooms (family co-planning)                                    */
+/* ------------------------------------------------------------------ */
+
+export interface PartyMember {
+  uid: string;
+  name?: string;
+  email?: string;
+  role: string;
+  joinedAt?: string;
+}
+
+export interface PartyRoom {
+  id: string;
+  name: string;
+  code: string;
+  ownerId?: string;
+  designId?: string | null;
+  eventId?: string | null;
+  status: string;
+  locked: boolean;
+  finalized: boolean;
+  members: PartyMember[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+function normalizeMember(raw: any): PartyMember {
+  return {
+    uid: String(raw?.uid ?? raw?.id ?? raw?.userId ?? ""),
+    name: raw?.name || raw?.displayName || undefined,
+    email: raw?.email || undefined,
+    role: String(raw?.role ?? "viewer").toLowerCase(),
+    joinedAt: raw?.joinedAt || undefined,
+  };
+}
+
+export function normalizeParty(raw: any, fallbackId = ""): PartyRoom {
+  const source = raw?.room ?? raw?.party ?? raw ?? {};
+  const membersRaw = source.members;
+  const members: PartyMember[] = Array.isArray(membersRaw)
+    ? membersRaw.map(normalizeMember)
+    : membersRaw && typeof membersRaw === "object"
+      ? Object.entries(membersRaw).map(([uid, value]) =>
+          normalizeMember({ uid, ...(value as Record<string, unknown>) })
+        )
+      : [];
+  const status = String(source.status ?? "").toLowerCase();
+  return {
+    id: String(source.id ?? source.partyId ?? source.roomId ?? source._id ?? fallbackId),
+    name: String(source.name ?? source.title ?? "Planning room"),
+    code: String(source.code ?? source.joinCode ?? source.inviteCode ?? ""),
+    ownerId: source.ownerId ? String(source.ownerId) : source.ownerUid ? String(source.ownerUid) : undefined,
+    designId: source.designId ? String(source.designId) : null,
+    eventId: source.eventId ? String(source.eventId) : null,
+    status: status || (source.finalized ? "finalized" : "open"),
+    locked: Boolean(source.locked) || status === "locked",
+    finalized: Boolean(source.finalized) || status === "finalized",
+    members,
+    createdAt: source.createdAt || undefined,
+    updatedAt: source.updatedAt || undefined,
+  };
+}
+
+export async function createPartyRoom(
+  token: string,
+  input: { name: string; designId?: string; eventId?: string }
+): Promise<PartyRoom> {
+  const data = await studioFetch<any>("party", { method: "POST", body: input, token });
+  return normalizeParty(data);
+}
+
+export async function listMyPartyRooms(token: string): Promise<PartyRoom[]> {
+  const data = await studioFetch<any>("party/mine", { token });
+  const raw = Array.isArray(data?.items) ? data.items : Array.isArray(data?.rooms) ? data.rooms : Array.isArray(data) ? data : [];
+  return raw.map((item: any) => normalizeParty(item));
+}
+
+export async function joinPartyRoom(token: string, code: string): Promise<PartyRoom> {
+  const data = await studioFetch<any>("party/join", {
+    method: "POST",
+    body: { code: code.trim() },
+    token,
+  });
+  return normalizeParty(data, "");
+}
+
+export async function getPartyRoom(token: string, id: string): Promise<PartyRoom> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}`, { token });
+  return normalizeParty(data, id);
+}
+
+export async function updatePartyMember(
+  token: string,
+  id: string,
+  uid: string,
+  update: { role?: string; remove?: boolean }
+): Promise<PartyRoom | null> {
+  const data = await studioFetch<any>(
+    `party/${encodeURIComponent(id)}/members/${encodeURIComponent(uid)}`,
+    { method: "PATCH", body: update, token }
+  );
+  return data && (data.room || data.party || data.id || data.members) ? normalizeParty(data, id) : null;
+}
+
+export async function setPartyLocked(
+  token: string,
+  id: string,
+  locked: boolean
+): Promise<PartyRoom | null> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/lock`, {
+    method: "POST",
+    body: { locked },
+    token,
+  });
+  return data && (data.room || data.party || data.id || data.members) ? normalizeParty(data, id) : null;
+}
+
+export async function finalizeParty(token: string, id: string): Promise<PartyRoom | null> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/finalize`, {
+    method: "POST",
+    body: {},
+    token,
+  });
+  return data && (data.room || data.party || data.id || data.members) ? normalizeParty(data, id) : null;
+}
+
+function extractDesign(data: any): DesignPlan | null {
+  const candidate = data?.design ?? data?.plan ?? data;
+  if (candidate && Array.isArray(candidate.objects) && candidate.room) return candidate as DesignPlan;
+  return null;
+}
+
+export async function getPartyDesign(token: string, id: string): Promise<DesignPlan | null> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/design`, { token });
+  return extractDesign(data);
+}
+
+export async function revisePartyDesign(
+  token: string,
+  id: string,
+  operations: RevisionOp[],
+  expectedVersion: number,
+  label?: string
+): Promise<DesignPlan | null> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/design/revision`, {
+    method: "POST",
+    body: { operations, expectedVersion, label },
+    token,
+  });
+  const design = extractDesign(data);
+  if (design) return design;
+  // Some responses only confirm the revision; reload the shared design.
+  return getPartyDesign(token, id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Work orders                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface WorkOrderQuote {
+  id: string;
+  vendorId?: string;
+  vendorName?: string;
+  amount?: number;
+  status: string;
+  notes?: string;
+  validUntil?: string;
+  raw: Record<string, any>;
+}
+
+export interface WorkOrderScopeItem {
+  id: string;
+  name: string;
+  description?: string;
+  quantity?: number;
+  unit?: string;
+  vendorName?: string;
+  status?: string;
+  quotes: WorkOrderQuote[];
+  raw: Record<string, any>;
+}
+
+export interface WorkOrderChange {
+  id: string;
+  title: string;
+  description?: string;
+  status: string;
+  requestedBy?: string;
+  priceDelta?: number;
+  createdAt?: string;
+  raw: Record<string, any>;
+}
+
+export interface WorkOrder {
+  id: string;
+  title: string;
+  status: string;
+  quotedTotal?: number;
+  acceptedQuoteTotal?: number;
+  paymentSchedule: any[];
+  scopeItems: WorkOrderScopeItem[];
+  changes: WorkOrderChange[];
+  createdAt?: string;
+  updatedAt?: string;
+  raw: Record<string, any>;
+}
+
+function num(value: unknown): number | undefined {
+  const n = typeof value === "string" ? Number(value) : (value as number);
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+}
+
+function normalizeQuote(raw: any): WorkOrderQuote {
+  return {
+    id: String(raw?.id ?? raw?.quoteId ?? raw?.vendorId ?? ""),
+    vendorId: raw?.vendorId ? String(raw.vendorId) : undefined,
+    vendorName: raw?.vendorName || raw?.vendor || raw?.name || undefined,
+    amount: num(raw?.amount ?? raw?.total ?? raw?.quotedTotal ?? raw?.price),
+    status: String(raw?.status ?? "pending").toLowerCase(),
+    notes: raw?.notes || raw?.message || undefined,
+    validUntil: raw?.validUntil || undefined,
+    raw: raw || {},
+  };
+}
+
+function normalizeScopeItem(raw: any, index: number): WorkOrderScopeItem {
+  const quotesRaw = Array.isArray(raw?.quotes) ? raw.quotes : Array.isArray(raw?.quotations) ? raw.quotations : [];
+  const quotes = quotesRaw.map(normalizeQuote);
+  if (quotes.length === 0 && (raw?.quotedAmount !== undefined || raw?.vendorName || raw?.vendorId)) {
+    quotes.push(
+      normalizeQuote({
+        id: raw?.quoteId ?? raw?.id ?? `quote-${index}`,
+        vendorId: raw?.vendorId,
+        vendorName: raw?.vendorName,
+        amount: raw?.quotedAmount ?? raw?.amount,
+        status: raw?.quoteStatus ?? raw?.status,
+      })
+    );
+  }
+  return {
+    id: String(raw?.id ?? raw?.itemId ?? `scope-${index}`),
+    name: String(raw?.name ?? raw?.label ?? raw?.title ?? raw?.itemType ?? "Scope item"),
+    description: raw?.description || undefined,
+    quantity: num(raw?.quantity ?? raw?.qty),
+    unit: raw?.unit || undefined,
+    vendorName: raw?.vendorName || raw?.vendor || undefined,
+    status: raw?.status || undefined,
+    quotes,
+    raw: raw || {},
+  };
+}
+
+function normalizeChange(raw: any, index: number): WorkOrderChange {
+  return {
+    id: String(raw?.id ?? raw?.changeId ?? `change-${index}`),
+    title: String(raw?.title ?? raw?.summary ?? raw?.description ?? "Change request"),
+    description: raw?.description || raw?.details || undefined,
+    status: String(raw?.status ?? "pending").toLowerCase(),
+    requestedBy: raw?.requestedBy || raw?.vendorName || undefined,
+    priceDelta: num(raw?.priceDelta ?? raw?.delta ?? raw?.amount),
+    createdAt: raw?.createdAt || raw?.submittedAt || undefined,
+    raw: raw || {},
+  };
+}
+
+export function normalizeWorkOrder(raw: any): WorkOrder {
+  const source = raw?.workOrder ?? raw ?? {};
+  const scopeRaw = Array.isArray(source.scopeItems)
+    ? source.scopeItems
+    : Array.isArray(source.scope)
+      ? source.scope
+      : Array.isArray(source.items)
+        ? source.items
+        : [];
+  const changesRaw = Array.isArray(source.changes)
+    ? source.changes
+    : Array.isArray(source.changeRequests)
+      ? source.changeRequests
+      : [];
+  return {
+    id: String(source.id ?? source.workOrderId ?? source.orderId ?? ""),
+    title: String(source.title ?? source.eventTitle ?? source.name ?? "Work order"),
+    status: String(source.status ?? "draft").toLowerCase(),
+    quotedTotal: num(source.quotedTotal ?? source.total),
+    acceptedQuoteTotal: num(source.acceptedQuoteTotal ?? source.acceptedTotal),
+    paymentSchedule: Array.isArray(source.paymentSchedule)
+      ? source.paymentSchedule
+      : Array.isArray(source.instalments)
+        ? source.instalments
+        : [],
+    scopeItems: scopeRaw.map(normalizeScopeItem),
+    changes: changesRaw.map(normalizeChange),
+    createdAt: source.createdAt || undefined,
+    updatedAt: source.updatedAt || undefined,
+    raw: source,
+  };
+}
+
+export async function listMyWorkOrders(token: string, ownerId?: string): Promise<WorkOrder[]> {
+  let data: any;
+  try {
+    data = await studioFetch<any>(`work-orders/mine${qs({ ownerId })}`, { token });
+  } catch (error) {
+    if (error instanceof StudioApiError && (error.status === 404 || error.status === 405)) {
+      data = await studioFetch<any>(`work-orders${qs({ mine: 1, ownerId })}`, { token });
+    } else {
+      throw error;
+    }
+  }
+  const raw = Array.isArray(data?.items)
+    ? data.items
+    : Array.isArray(data?.workOrders)
+      ? data.workOrders
+      : Array.isArray(data)
+        ? data
+        : [];
+  return raw.map(normalizeWorkOrder);
+}
+
+function maybeWorkOrder(data: any, fallbackId: string): WorkOrder | null {
+  const candidate = data?.workOrder ?? data?.item ?? data?.order;
+  if (candidate && (candidate.scopeItems || candidate.changes || candidate.status || candidate.id)) {
+    const order = normalizeWorkOrder(candidate);
+    if (!order.id) order.id = fallbackId;
+    return order;
+  }
+  return null;
+}
+
+export async function approveWorkOrderChange(
+  token: string,
+  workOrderId: string,
+  changeId: string
+): Promise<WorkOrder | null> {
+  const data = await studioFetch<any>(
+    `work-orders/${encodeURIComponent(workOrderId)}/changes/${encodeURIComponent(changeId)}/approve`,
+    { method: "POST", body: {}, token }
+  );
+  return maybeWorkOrder(data, workOrderId);
+}
+
+export async function rejectWorkOrderChange(
+  token: string,
+  workOrderId: string,
+  changeId: string,
+  reason?: string
+): Promise<WorkOrder | null> {
+  const data = await studioFetch<any>(
+    `work-orders/${encodeURIComponent(workOrderId)}/changes/${encodeURIComponent(changeId)}/reject`,
+    { method: "POST", body: reason ? { reason } : {}, token }
+  );
+  return maybeWorkOrder(data, workOrderId);
+}
+
+export async function respondToWorkOrderQuote(
+  token: string,
+  workOrderId: string,
+  quoteId: string,
+  action: "accept" | "decline"
+): Promise<WorkOrder | null> {
+  const data = await studioFetch<any>(
+    `work-orders/${encodeURIComponent(workOrderId)}/quotes/${encodeURIComponent(quoteId)}/${action}`,
+    { method: "POST", body: {}, token }
+  );
+  return maybeWorkOrder(data, workOrderId);
+}
+
+export async function createWorkOrderFromPlan(
+  token: string,
+  input: {
+    designId: string;
+    eventId?: string;
+    eventValue?: number;
+    paymentModel?: string;
+    candidates?: Array<{ id: string; type?: string; name?: string }>;
+  }
+): Promise<WorkOrder | null> {
+  const data = await studioFetch<any>("work-orders/from-plan", {
+    method: "POST",
+    body: input,
+    token,
+  });
+  return maybeWorkOrder(data, "");
+}
+
+/* ------------------------------------------------------------------ */
+/* Formatting helpers                                                  */
+/* ------------------------------------------------------------------ */
+
+export function formatInr(value: number | undefined | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return "—";
+  return `₹${Math.round(value).toLocaleString("en-IN")}`;
+}
+
+export function formatShortInr(value: number | undefined | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return "—";
+  if (value >= 10000000) return `₹${(value / 10000000).toFixed(value % 10000000 === 0 ? 0 : 1)}Cr`;
+  if (value >= 100000) return `₹${(value / 100000).toFixed(value % 100000 === 0 ? 0 : 1)}L`;
+  if (value >= 1000) return `₹${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k`;
+  return `₹${Math.round(value)}`;
+}

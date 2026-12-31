@@ -3258,6 +3258,372 @@ function buildCc0Asset(type: string, o: DesignObject, env: BuilderEnv): THREE.Gr
 }
 
 /* ------------------------------------------------------------------ */
+/* Site, tent, power & production assets (VL-01 planning library)      */
+/* ------------------------------------------------------------------ */
+
+const SITE_ASSET_TYPES = new Set([
+  "german_tent",
+  "pagoda_tent",
+  "shamiana_tent",
+  "entrance_gate",
+  "flooring_deck",
+  "portable_toilet",
+  "ada_toilet",
+  "portable_cooler",
+  "green_room",
+  "security_post",
+  "generator",
+  "distro_box",
+  "stage_ramp",
+  "box_truss",
+  "moving_head",
+  "follow_spot",
+  "chandelier",
+  "microphone",
+  "banquet_straight_table",
+  "chiavari_row",
+  "banquet_chair_row",
+  "stage_backdrop",
+  "walkway_carpet",
+  "sfx_zone",
+]);
+
+function buildTentFrame(
+  group: THREE.Group,
+  w: number,
+  d: number,
+  h: number,
+  env: BuilderEnv,
+  mat: THREE.Material
+) {
+  const m = env.materials;
+  const legPositions: Array<[number, number]> = [
+    [-w / 2 + 0.18, -d / 2 + 0.18],
+    [w / 2 - 0.18, -d / 2 + 0.18],
+    [-w / 2 + 0.18, d / 2 - 0.18],
+    [w / 2 - 0.18, d / 2 - 0.18],
+  ];
+  if (w > 8) {
+    legPositions.push([-0.1, -d / 2 + 0.18], [-0.1, d / 2 - 0.18]);
+  }
+  for (const [lx, lz] of legPositions) {
+    addCyl(group, 0.07, 0.09, h, m.metal, lx, h / 2, lz, { seg: 10 });
+  }
+  // Perimeter beams
+  addBox(group, w, 0.16, 0.12, mat, 0, h, -d / 2 + 0.18, { castShadow: true });
+  addBox(group, w, 0.16, 0.12, mat, 0, h, d / 2 - 0.18, { castShadow: true });
+  addBox(group, 0.12, 0.16, d, mat, -w / 2 + 0.18, h, 0, { castShadow: true });
+  addBox(group, 0.12, 0.16, d, mat, w / 2 - 0.18, h, 0, { castShadow: true });
+}
+
+function buildSiteAsset(type: string, o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(0.3, o.width);
+  const d = Math.max(0.3, o.depth);
+  const h = Math.max(0.15, o.heightM ?? 2);
+
+  switch (type) {
+    case "german_tent": {
+      buildTentFrame(group, w, d, h, env, m.metal);
+      // Pitched roof panels meeting at a ridge along the longer axis
+      const alongX = w >= d;
+      const span = alongX ? d : w;
+      const length = alongX ? w : d;
+      const roofMat = m.ivoryFabric;
+      const slope = Math.atan2(1.1, span / 2);
+      for (const side of [-1, 1]) {
+        const panel = addBox(
+          group,
+          alongX ? length : span * 1.04,
+          0.09,
+          alongX ? span * 1.04 : length,
+          roofMat,
+          0,
+          h + 0.62,
+          side * (span / 4),
+          { castShadow: true }
+        );
+        if (alongX) panel.rotation.x = -side * slope;
+        else panel.rotation.z = side * slope;
+      }
+      addBox(group, alongX ? length : 0.14, 0.1, alongX ? 0.14 : length, m.metal, 0, h + 1.12, 0);
+      // Back wall drape hint
+      addBox(group, w * 0.96, h * 0.82, 0.06, m.ivoryFabric, 0, h * 0.48, -d / 2 + 0.2, {
+        castShadow: false,
+      });
+      break;
+    }
+    case "pagoda_tent": {
+      const legs: Array<[number, number]> = [
+        [-w / 2 + 0.15, -d / 2 + 0.15],
+        [w / 2 - 0.15, -d / 2 + 0.15],
+        [-w / 2 + 0.15, d / 2 - 0.15],
+        [w / 2 - 0.15, d / 2 - 0.15],
+      ];
+      for (const [lx, lz] of legs) addCyl(group, 0.05, 0.06, h * 0.78, m.metal, lx, h * 0.39, lz, { seg: 8 });
+      addCyl(group, 0.08, Math.max(w, d) * 0.78, h * 0.24, m.ivoryFabric, 0, h * 0.9, 0, {
+        seg: 4,
+        ry: Math.PI / 4,
+        castShadow: true,
+      });
+      addBox(group, w, 0.14, d, m.goldSoft, 0, h * 0.77, 0, { castShadow: false });
+      break;
+    }
+    case "shamiana_tent": {
+      for (const [lx, lz] of [
+        [-w / 2 + 0.12, -d / 2 + 0.12],
+        [w / 2 - 0.12, -d / 2 + 0.12],
+        [-w / 2 + 0.12, d / 2 - 0.12],
+        [w / 2 - 0.12, d / 2 - 0.12],
+      ] as Array<[number, number]>) {
+        addCyl(group, 0.05, 0.06, h * 0.9, m.wood, lx, h * 0.45, lz, { seg: 8 });
+      }
+      addBox(group, w, 0.12, d, m.ivoryFabric, 0, h * 0.92, 0, { castShadow: true });
+      // Scalloped valance (alternating panels around edge)
+      const panels = 6;
+      for (let i = 0; i < panels; i += 1) {
+        const t = (i + 0.5) / panels;
+        addBox(group, w / panels * 0.86, 0.34, 0.05, i % 2 === 0 ? m.maroonFabric : m.goldSoft, -w / 2 + t * w, h * 0.82, d / 2, { castShadow: false });
+        addBox(group, w / panels * 0.86, 0.34, 0.05, i % 2 === 0 ? m.maroonFabric : m.goldSoft, -w / 2 + t * w, h * 0.82, -d / 2, { castShadow: false });
+      }
+      break;
+    }
+    case "entrance_gate": {
+      const pillarW = Math.min(0.55, w * 0.14);
+      addBox(group, pillarW, h, Math.min(0.5, d), m.darkWood, -w / 2 + pillarW / 2, h / 2, 0, { castShadow: true });
+      addBox(group, pillarW, h, Math.min(0.5, d), m.darkWood, w / 2 - pillarW / 2, h / 2, 0, { castShadow: true });
+      addBox(group, w, Math.min(0.7, h * 0.18), Math.min(0.45, d), m.gold, 0, h - 0.25, 0, { castShadow: true });
+      addBox(group, w * 0.62, Math.min(1.0, h * 0.3), 0.08, m.maroonFabric, 0, h * 0.62, 0, { castShadow: false });
+      addBox(group, w * 0.5, 0.08, 0.1, m.goldBright, 0, h * 0.62 + 0.42, 0.02, { castShadow: false });
+      break;
+    }
+    case "flooring_deck": {
+      addBox(group, w, Math.max(0.06, h), d, m.wood, 0, Math.max(0.06, h) / 2, 0, {
+        castShadow: false,
+        receiveShadow: true,
+      });
+      for (let i = 1; i < Math.max(2, Math.round(w / 1.2)); i += 1) {
+        addBox(group, 0.03, 0.012, d * 0.98, m.darkWood, -w / 2 + (i / Math.round(w / 1.2)) * w, Math.max(0.06, h) + 0.006, 0, { castShadow: false });
+      }
+      addBox(group, w, 0.04, 0.05, m.goldSoft, 0, Math.max(0.06, h) + 0.02, d / 2, { castShadow: false });
+      break;
+    }
+    case "portable_toilet":
+    case "ada_toilet": {
+      const body = type === "ada_toilet" ? m.matteWhite : m.ivory;
+      addBox(group, w * 0.95, h * 0.92, d * 0.95, body, 0, h * 0.46, 0, { castShadow: true });
+      addBox(group, w, 0.08, d, m.black, 0, h * 0.95, 0, { castShadow: false });
+      addBox(group, w * 0.7, h * 0.74, 0.04, m.glassDark, 0, h * 0.46, d / 2, { castShadow: false });
+      addBox(group, 0.12, 0.06, 0.05, m.silver, w * 0.22, h * 0.46, d / 2 + 0.03, { castShadow: false });
+      if (type === "ada_toilet") {
+        addBox(group, w * 0.55, 0.14, 0.7, m.stone, 0, 0.07, d / 2 + 0.34, { castShadow: false });
+      }
+      break;
+    }
+    case "portable_cooler": {
+      addBox(group, w * 0.86, h * 0.9, d * 0.86, m.matteWhite, 0, h * 0.45, 0, { castShadow: true });
+      for (let i = 0; i < 4; i += 1) {
+        addBox(group, w * 0.64, 0.05, 0.03, m.black, 0, h * 0.3 + i * 0.14, d * 0.43 + 0.02, { castShadow: false });
+      }
+      addCyl(group, w * 0.3, w * 0.3, 0.1, m.metal, 0, h * 0.95, 0, { seg: 14 });
+      break;
+    }
+    case "green_room": {
+      addBox(group, w, h, 0.08, m.ivoryFabric, 0, h / 2, -d / 2, { castShadow: true });
+      addBox(group, 0.08, h, d, m.ivoryFabric, -w / 2, h / 2, 0, { castShadow: true });
+      addBox(group, 0.08, h, d, m.ivoryFabric, w / 2, h / 2, 0, { castShadow: true });
+      // Door-side wall split around a central doorway
+      const door = Math.min(1.2, w * 0.34);
+      const side = (w - door) / 2;
+      addBox(group, side, h, 0.08, m.ivoryFabric, -w / 2 + side / 2, h / 2, d / 2, { castShadow: true });
+      addBox(group, side, h, 0.08, m.ivoryFabric, w / 2 - side / 2, h / 2, d / 2, { castShadow: true });
+      addBox(group, w + 0.1, 0.1, d + 0.1, m.goldSoft, 0, h + 0.05, 0, { castShadow: true });
+      addBox(group, w * 0.7, 0.32, 0.06, m.maroonFabric, 0, h - 0.15, d / 2 + 0.06, { castShadow: false });
+      break;
+    }
+    case "security_post": {
+      addCyl(group, 0.05, 0.05, h, m.metal, 0, h / 2, 0, { seg: 8 });
+      addCyl(group, 0.08, w * 0.62, 0.36, m.maroonFabric, 0, h + 0.08, 0, { seg: 12 });
+      addBox(group, w * 0.72, 0.78, 0.5, m.wood, 0, 0.39, 0, { castShadow: true });
+      addBox(group, w * 0.76, 0.06, 0.56, m.goldSoft, 0, 0.82, 0, { castShadow: false });
+      break;
+    }
+    case "generator": {
+      addBox(group, w, 0.16, d * 0.9, m.black, 0, 0.08, 0, { castShadow: true });
+      addBox(group, w * 0.9, h * 0.74, d * 0.82, m.metal, 0, 0.16 + h * 0.37, 0, { castShadow: true });
+      addBox(group, w * 0.3, h * 0.34, 0.04, m.glassDark, -w * 0.18, h * 0.56, d * 0.41 + 0.02, { castShadow: false });
+      addBox(group, w * 0.22, h * 0.24, 0.04, m.black, w * 0.22, h * 0.52, d * 0.41 + 0.02, { castShadow: false });
+      addCyl(group, 0.08, 0.08, 0.5, m.black, w * 0.3, h * 0.82, -d * 0.2, { seg: 12 });
+      break;
+    }
+    case "distro_box": {
+      addBox(group, w * 0.8, h * 0.92, d * 0.66, m.metal, 0, h * 0.46, 0, { castShadow: true });
+      addBox(group, w * 0.52, h * 0.42, 0.04, m.black, 0, h * 0.58, d * 0.33 + 0.02, { castShadow: false });
+      addBox(group, w * 0.22, 0.1, 0.04, m.goldBright, -w * 0.12, h * 0.48, d * 0.33 + 0.03, { castShadow: false });
+      addBox(group, w * 0.22, 0.1, 0.04, m.black, w * 0.12, h * 0.48, d * 0.33 + 0.03, { castShadow: false });
+      break;
+    }
+    case "stage_ramp": {
+      const steps = 3;
+      for (let i = 0; i < steps; i += 1) {
+        const stepH = h * ((steps - i) / steps);
+        const stepD = d / steps;
+        addBox(group, w, stepH, stepD, i % 2 === 0 ? m.wood : m.darkWood, 0, stepH / 2, -d / 2 + stepD * (i + 0.5), { castShadow: true });
+        addBox(group, w, 0.04, 0.06, m.gold, 0, stepH + 0.005, -d / 2 + stepD * (i + 1) - 0.02, { castShadow: false });
+      }
+      break;
+    }
+    case "box_truss": {
+      const size = Math.max(0.24, Math.min(0.45, h));
+      const half = size / 2;
+      for (const [dy, dz] of [
+        [half, half],
+        [half, -half],
+        [-half, half],
+        [-half, -half],
+      ] as Array<[number, number]>) {
+        addCyl(group, 0.025, 0.025, w, m.silver, 0, 0.25 + dy, dz, { rz: Math.PI / 2, seg: 6 });
+      }
+      const segments = Math.max(2, Math.round(w / 0.5));
+      for (let i = 0; i < segments; i += 1) {
+        const seg = w / segments;
+        const cx = -w / 2 + seg * (i + 0.5);
+        const dir = i % 2 === 0 ? 1 : -1;
+        const brace = Math.hypot(seg, size);
+        const angle = Math.atan2(size, seg) * dir;
+        for (const dz of [half, -half]) {
+          addCyl(group, 0.014, 0.014, brace, m.metal, cx, 0.25, dz, { rz: Math.PI / 2 + angle, seg: 5 });
+        }
+        addCyl(group, 0.014, 0.014, brace, m.metal, cx, 0.25, 0, { rz: Math.PI / 2 + angle, seg: 5 });
+      }
+      break;
+    }
+    case "moving_head": {
+      addCyl(group, w * 0.28, w * 0.34, 0.12, m.black, 0, 0.06, 0, { seg: 14 });
+      addBox(group, w * 0.36, h * 0.42, d * 0.36, m.black, 0, 0.16 + h * 0.24, 0, { castShadow: true });
+      const head = addCyl(group, w * 0.2, w * 0.24, h * 0.48, m.black, 0, 0.22 + h * 0.66, 0, { seg: 14 });
+      head.rotation.x = 0.5;
+      addCyl(group, w * 0.16, w * 0.16, 0.03, m.glass, 0, 0.28, 0.2, { rx: 0.9, seg: 12 });
+      break;
+    }
+    case "follow_spot": {
+      for (let i = 0; i < 3; i += 1) {
+        addCyl(group, 0.02, 0.02, 1.1, m.metal, Math.cos((i / 3) * Math.PI * 2) * 0.24, 0.48, Math.sin((i / 3) * Math.PI * 2) * 0.24, { seg: 6 });
+      }
+      addCyl(group, 0.04, 0.04, 0.5, m.metal, 0, 1.15, 0, { seg: 8 });
+      const body = addCyl(group, w * 0.24, w * 0.3, h * 0.46, m.black, 0, 1.5, 0, { seg: 14 });
+      body.rotation.x = 1.1;
+      addCyl(group, w * 0.2, w * 0.2, 0.04, m.goldBright, 0, 1.5 + Math.cos(1.1) * -h * 0.24, Math.sin(1.1) * h * 0.24, { rx: 1.1, seg: 12 });
+      break;
+    }
+    case "chandelier": {
+      addCyl(group, 0.04, 0.04, h, m.gold, 0, h / 2, 0, { seg: 8 });
+      const tiers = [
+        { y: h * 0.42, r: w * 0.42 },
+        { y: h * 0.62, r: w * 0.32 },
+        { y: h * 0.8, r: w * 0.2 },
+      ];
+      for (const tier of tiers) {
+        const ring = addCyl(group, tier.r, tier.r, 0.05, m.goldBright, 0, tier.y, 0, { seg: 18 });
+        ring.castShadow = false;
+        const drops = 10;
+        for (let i = 0; i < drops; i += 1) {
+          const a = (i / drops) * Math.PI * 2;
+          addSphere(group, 0.06, m.glass, Math.cos(a) * tier.r, tier.y - 0.16, Math.sin(a) * tier.r, { ws: 6, hs: 5 }).castShadow = false;
+        }
+      }
+      addCyl(group, 0.03, 0.12, 0.3, m.gold, 0, h * 0.25, 0, { seg: 10 });
+      break;
+    }
+    case "microphone": {
+      addCyl(group, w * 0.3, w * 0.34, 0.05, m.black, 0, 0.03, 0, { seg: 12 });
+      addCyl(group, 0.02, 0.02, h * 0.92, m.silver, 0, h * 0.48, 0, { seg: 8 });
+      addCyl(group, 0.035, 0.045, 0.16, m.black, 0, h * 1.0, 0, { seg: 10 });
+      addSphere(group, 0.05, m.metal, 0, h * 1.06, 0, { ws: 8, hs: 6 });
+      break;
+    }
+    case "banquet_straight_table": {
+      addBox(group, w, 0.07, d, m.ivory, 0, 0.74, 0, { castShadow: true });
+      addBox(group, w * 0.97, 0.68, d * 0.94, m.ivoryFabric, 0, 0.37, 0, { castShadow: true });
+      const seats = Math.max(2, Math.floor(w / 0.6));
+      for (let i = 0; i < seats; i += 1) {
+        const px = -w / 2 + ((i + 0.5) / seats) * w;
+        addCyl(group, 0.11, 0.11, 0.015, m.ceramic, px, 0.785, d * 0.26, { seg: 12 }).castShadow = false;
+        addCyl(group, 0.11, 0.11, 0.015, m.ceramic, px, 0.785, -d * 0.26, { seg: 12 }).castShadow = false;
+      }
+      addBox(group, w * 0.24, 0.1, 0.16, m.goldSoft, 0, 0.84, 0, { castShadow: false });
+      break;
+    }
+    case "chiavari_row":
+    case "banquet_chair_row": {
+      const count = 4;
+      const stepX = w / count;
+      const isChiavari = type === "chiavari_row";
+      const frameMat = isChiavari ? m.gold : m.darkWood;
+      const padMat = isChiavari ? m.ivoryFabric : m.ivoryFabric;
+      for (let i = 0; i < count; i += 1) {
+        const cx = -w / 2 + stepX * (i + 0.5);
+        addBox(group, stepX * 0.68, 0.07, d * 0.72, padMat, cx, 0.46, 0, { castShadow: true });
+        addBox(group, stepX * 0.68, h * 0.52, 0.05, isChiavari ? m.goldSoft : padMat, cx, 0.46 + h * 0.28, -d * 0.3, { castShadow: true });
+        for (const [lx, lz] of [
+          [-stepX * 0.28, -d * 0.28],
+          [stepX * 0.28, -d * 0.28],
+          [-stepX * 0.28, d * 0.28],
+          [stepX * 0.28, d * 0.28],
+        ] as Array<[number, number]>) {
+          addCyl(group, 0.018, 0.022, 0.46, frameMat, cx + lx, 0.23, lz, { seg: 6 });
+        }
+      }
+      break;
+    }
+    case "stage_backdrop": {
+      const panelD = Math.max(0.1, d);
+      addBox(group, w, h, panelD * 0.7, m.ivoryFabric, 0, h / 2, 0, { castShadow: true });
+      addBox(group, w + 0.08, 0.1, panelD * 0.9, m.gold, 0, h + 0.02, 0, { castShadow: false });
+      addBox(group, 0.1, h, panelD * 0.9, m.gold, -w / 2, h / 2, 0, { castShadow: false });
+      addBox(group, 0.1, h, panelD * 0.9, m.gold, w / 2, h / 2, 0, { castShadow: false });
+      for (let i = 0; i < 3; i += 1) {
+        addBox(group, 0.05, h * 0.86, panelD + 0.02, m.goldSoft, -w / 3 + (i * w) / 3, h / 2, 0.02, { castShadow: false });
+      }
+      break;
+    }
+    case "walkway_carpet": {
+      addBox(group, w, Math.max(0.025, h), d, m.redCarpet, 0, Math.max(0.025, h) / 2, 0, {
+        castShadow: false,
+        receiveShadow: true,
+      });
+      for (const side of [-1, 1]) {
+        addBox(group, 0.07, 0.03, d, m.goldSoft, side * (w / 2 - 0.06), 0.04, 0, { castShadow: false });
+      }
+      break;
+    }
+    case "sfx_zone": {
+      addBox(group, w * 0.9, 0.05, d * 0.9, m.black, 0, 0.03, 0, { castShadow: false });
+      for (const [fx, fz] of [
+        [-w * 0.24, d * 0.16],
+        [w * 0.24, d * 0.16],
+        [-w * 0.24, -d * 0.2],
+        [w * 0.24, -d * 0.2],
+      ] as Array<[number, number]>) {
+        addCyl(group, 0.09, 0.12, 0.34, m.black, fx, 0.2, fz, { seg: 12 });
+        addCyl(group, 0.05, 0.05, 0.12, m.gold, fx, 0.42, fz, { seg: 10 });
+      }
+      addBox(group, w * 0.72, 0.02, d * 0.72, m.goldSoft, 0, 0.065, 0, { castShadow: false });
+      break;
+    }
+    default:
+      break;
+  }
+
+  const box = new THREE.Box3().setFromObject(group);
+  if (box.isEmpty()) {
+    return buildGeneric(o, env);
+  }
+  return group;
+}
+
+/* ------------------------------------------------------------------ */
 /* Dispatcher                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -3268,6 +3634,8 @@ export function buildObjectGroup(o: DesignObject, env: BuilderEnv): THREE.Group 
 
   if (type.includes("custom_component") || o.metadata?.customComponentId) {
     group = buildCustomComponent(o, env);
+  } else if (SITE_ASSET_TYPES.has(type)) {
+    group = buildSiteAsset(type, o, env);
   } else if (type.startsWith("cc0_")) {
     group = buildCc0Asset(type, o, env);
   } else if (type.startsWith("staging_")) {

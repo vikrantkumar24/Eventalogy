@@ -7,33 +7,47 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "https://api.eventalogy.com"
 ).replace(/\/+$/, "");
 
-const ALLOWED_ROOTS = new Set(["design"]);
-
 /**
- * Same-origin proxy for authenticated Web Studio calls.
- *
- * The browser sends its Firebase ID token in the Authorization header; this
- * route only forwards it to the Eventalogy backend and never stores or logs it.
- * Keeping the call same-origin avoids CORS problems on preview deployments.
+ * Same-origin proxy roots used by the Studio web app:
+ * - design: saved plans, revisions, equipment, AI helpers
+ * - party: family co-planning rooms (shared design + members)
+ * - work-orders: owner work orders, quotes and change approvals
+ * - partner-leads: client-submitted vendor/venue contacts
+ * - payments: planning-fee / tier lookup
+ * - public: public partner suggestions (GET only, no auth)
  */
+const AUTH_ROOTS = new Set([
+  "design",
+  "party",
+  "work-orders",
+  "partner-leads",
+  "payments",
+]);
+const PUBLIC_ROOTS = new Set(["public"]);
+
 async function proxy(
   req: NextRequest,
   ctx: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await ctx.params;
   const segments = (path || []).map((segment) => encodeURIComponent(segment));
-  if (segments.length === 0 || !ALLOWED_ROOTS.has(segments[0])) {
+  const root = segments[0] || "";
+  const isPublic = PUBLIC_ROOTS.has(root);
+  if (segments.length === 0 || (!isPublic && !AUTH_ROOTS.has(root))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-
-  const authorization = req.headers.get("authorization") || "";
-  if (!authorization.startsWith("Bearer ")) {
-    return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
+  if (isPublic && req.method !== "GET" && req.method !== "HEAD") {
+    return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const target = `${API_BASE}/api/${segments.join("/")}${req.nextUrl.search}`;
   const headers = new Headers();
-  headers.set("Authorization", authorization);
+  if (!isPublic) {
+    const authorization = req.headers.get("authorization") || "";
+    if (!authorization.startsWith("Bearer ")) {
+      return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
+    }
+    headers.set("Authorization", authorization);
+  }
   headers.set("Accept", req.headers.get("accept") || "application/json");
 
   const init: RequestInit = {
@@ -55,6 +69,7 @@ async function proxy(
     init.body = rawBody;
   }
 
+  const target = `${API_BASE}/api/${segments.join("/")}${req.nextUrl.search}`;
   try {
     const upstream = await fetch(target, init);
     const responseHeaders = new Headers();
@@ -72,7 +87,7 @@ async function proxy(
     });
   } catch {
     return NextResponse.json(
-      { error: "Could not reach the Eventalogy design service. Try again in a moment." },
+      { error: "Could not reach the Eventalogy service. Try again in a moment." },
       { status: 502 }
     );
   }

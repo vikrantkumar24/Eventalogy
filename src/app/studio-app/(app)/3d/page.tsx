@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Wedding3DStudio from "@/components/wedding3d/Wedding3DStudio";
+import Studio3DView from "@/components/studio/Studio3DView";
 
 export default function Studio3DPage() {
   return (
@@ -10,7 +10,7 @@ export default function Studio3DPage() {
         </div>
       }
     >
-      <Wedding3DStudio viewOnly />
+      <Studio3DView />
     </Suspense>
   );
 }

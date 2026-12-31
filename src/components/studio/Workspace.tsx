@@ -30,6 +30,7 @@ import {
   Sparkles,
   Trash2,
   Unlock,
+  Users,
 } from "lucide-react";
 import {
   assistantDesignEdit,
@@ -83,6 +84,14 @@ import PlanCanvas, {
 import ShareDialog from "./ShareDialog";
 import { useStudioSession } from "./StudioSession";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
+import {
+  fetchPlanningFee,
+  formatInr,
+  getRememberedEventValue,
+  localTierForEventValue,
+  type PlanningFeeInfo,
+  type ThreeDMode,
+} from "./studioApi";
 
 function errorMessage(error: unknown): string {
   if (error instanceof StudioApiError) return error.message;
@@ -195,6 +204,10 @@ export default function Workspace() {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<string | null>(null);
 
+  const [planEventValue, setPlanEventValue] = useState<number | null>(null);
+  const [planningFee, setPlanningFee] = useState<PlanningFeeInfo | null>(null);
+  const [threeDOptIn, setThreeDOptIn] = useState(false);
+
   const planRef = useRef<DesignPlan | null>(plan);
   const selectedIdRef = useRef<string | null>(selectedId);
   const userRef = useRef(user);
@@ -224,6 +237,67 @@ export default function Workspace() {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  // Resolve the event value for the open plan (URL param or remembered from the chat planner).
+  useEffect(() => {
+    if (!plan?.designId) return;
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = Number(params.get("eventValue"));
+    const resolved =
+      Number.isFinite(fromUrl) && fromUrl > 0 ? fromUrl : getRememberedEventValue(plan.designId);
+    setPlanEventValue(resolved);
+    setPlanningFee(null);
+    try {
+      const optIn = window.localStorage.getItem(`eventalogy:plan3dOptIn:${plan.designId}`);
+      setThreeDOptIn(optIn === "1");
+    } catch {
+      setThreeDOptIn(false);
+    }
+  }, [plan?.designId]);
+
+  useEffect(() => {
+    if (!user || !planEventValue || !plan?.designId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getIdTokenSafe(user);
+        const info = await fetchPlanningFee(token, planEventValue);
+        if (cancelled) return;
+        setPlanningFee(info);
+        if (info.threeDMode === "included") {
+          setThreeDOptIn(true);
+        } else if (info.threeDMode === "none") {
+          setThreeDOptIn(false);
+        } else {
+          try {
+            const stored = window.localStorage.getItem(`eventalogy:plan3dOptIn:${plan.designId}`);
+            setThreeDOptIn(stored === "1");
+          } catch {
+            setThreeDOptIn(false);
+          }
+        }
+      } catch {
+        // tier lookup is best-effort; fall back to the local tier table
+        if (!cancelled) setPlanningFee(localTierForEventValue(planEventValue));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, planEventValue, plan?.designId]);
+
+  const toggleThreeDOptIn = useCallback(
+    (checked: boolean) => {
+      setThreeDOptIn(checked);
+      if (!plan?.designId) return;
+      try {
+        window.localStorage.setItem(`eventalogy:plan3dOptIn:${plan.designId}`, checked ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [plan?.designId]
+  );
 
   const library = useMemo(
     () => [
@@ -923,9 +997,20 @@ export default function Workspace() {
   const stats = planStats(plan);
   const validationIssues = plan.validation?.issues || [];
   const output3dHref = joinStudioPath(
-    `/3d?designId=${encodeURIComponent(plan.designId || "")}`,
+    `/3d?designId=${encodeURIComponent(plan.designId || "")}${
+      planEventValue ? `&eventValue=${Math.round(planEventValue)}` : ""
+    }`,
     base
   );
+  const hasKnownEventValue = planEventValue !== null;
+  const threeDMode: ThreeDMode =
+    planningFee?.threeDMode ?? (hasKnownEventValue ? "none" : "optional");
+  const threeDReady = !hasKnownEventValue || planningFee !== null;
+  const show3DLink =
+    threeDReady &&
+    (threeDMode === "included" ||
+      (threeDMode === "optional" && (!hasKnownEventValue || threeDOptIn)));
+  const show3DOptionalToggle = threeDReady && threeDMode === "optional" && hasKnownEventValue;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0c0a08] font-outfit text-[#f4eee2] lg:h-screen lg:overflow-hidden">
@@ -1050,11 +1135,58 @@ export default function Workspace() {
           </button>
 
           <a
-            href={output3dHref}
+            href={joinStudioPath(
+              `/party${plan.designId ? `?designId=${encodeURIComponent(plan.designId)}` : ""}`,
+              base
+            )}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-3 py-2 text-xs font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
+            title="Co-plan with family or friends in a Party room"
           >
-            <Box className="h-3.5 w-3.5 text-[#d6b25e]" /> Open 3D Studio
+            <Users className="h-3.5 w-3.5 text-[#d6b25e]" /> Party
           </a>
+
+          {show3DOptionalToggle && (
+            <label
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-2.5 py-2 text-[11px] font-semibold text-[#d8cab4]"
+              title={`Optional 3D view for this plan${
+                planningFee ? ` · planning fee ${formatInr(planningFee.planningFee)} (${planningFee.tierLabel})` : ""
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={threeDOptIn}
+                onChange={(event) => toggleThreeDOptIn(event.target.checked)}
+                className="h-3 w-3 accent-[#d6b25e]"
+              />
+              3D
+            </label>
+          )}
+
+          {show3DLink ? (
+            <a
+              href={output3dHref}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#3a3024] bg-[#17120e] px-3 py-2 text-xs font-semibold text-[#d8cab4] transition hover:border-[#c9a24f] hover:text-white"
+            >
+              <Box className="h-3.5 w-3.5 text-[#d6b25e]" /> Open 3D Studio
+              {threeDMode === "included" && (
+                <span className="rounded-full border border-[#2b4a36] bg-[#12241a] px-1.5 text-[9px] font-bold text-[#8fe3b3]">
+                  INCLUDED
+                </span>
+              )}
+              {threeDMode === "optional" && hasKnownEventValue && (
+                <span className="rounded-full border border-[#4b3c23] bg-[#1c160e] px-1.5 text-[9px] font-bold text-[#f2d593]">
+                  OPTIONAL
+                </span>
+              )}
+            </a>
+          ) : hasKnownEventValue && threeDReady && threeDMode === "none" ? (
+            <span
+              className="hidden rounded-xl border border-[#332b20] bg-[#14100c] px-2.5 py-2 text-[10.5px] font-semibold text-[#8f8069] sm:inline-block"
+              title="3D view is not included for event values under ₹2L. 2D planning and exports are included."
+            >
+              2D plan only
+            </span>
+          ) : null}
 
           <button
             type="button"

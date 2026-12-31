@@ -54,7 +54,9 @@ export function middleware(req: NextRequest) {
       pathname === "/login" ||
       pathname === "/plan" ||
       pathname === "/workspace" ||
-      pathname === "/3d"
+      pathname === "/3d" ||
+      pathname === "/party" ||
+      pathname === "/work-orders"
     ) {
       return NextResponse.rewrite(new URL(`/studio-app${pathname}${search}`, req.url));
     }

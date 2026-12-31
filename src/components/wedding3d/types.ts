@@ -221,6 +221,7 @@ export type LibraryCategory =
   | "Seating"
   | "Catering"
   | "Production"
+  | "Power"
   | "Decor"
   | "Catalog"
   | "Custom"
@@ -302,6 +303,17 @@ export interface CreatePlanInput {
     points: Array<{ x: number; y: number }>;
     ceilingHeightM?: number;
   }>;
+  /** Extra planning brief context (optional; backend may ignore unknown fields). */
+  eventDate?: string;
+  dateFlexible?: boolean;
+  city?: string;
+  eventValue?: number;
+  mustHaves?: string[];
+  services?: string[];
+  venueKind?: "indoor" | "open_ground";
+  density?: "essential" | "celebration" | "corporate";
+  partnerIds?: string[];
+  variant?: string;
 }
 
 export interface ValidationResult {

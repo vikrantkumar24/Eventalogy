@@ -1816,10 +1816,10 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
           </p>
           <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
             <a
-              href="/app"
+              href="https://app.eventalogy.com"
               className="rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-4 py-2.5 text-sm font-bold text-[#1b1308]"
             >
-              Back to Web App gateway
+              Open Eventalogy Partner app
             </a>
             <button
               type="button"

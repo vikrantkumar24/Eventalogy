@@ -68,7 +68,17 @@ export async function generateDesign(token: string, input: CreatePlanInput): Pro
     eventTitle: input.title.trim() || "Wedding Celebration",
     guestCount: Math.round(input.guestCount),
     layoutMode: input.layoutMode || "banquet",
-    stageRequired: true,
+    stageRequired: input.eventType !== "campus_event" || input.layoutMode !== "exhibition",
+    ...(input.eventDate ? { eventDate: input.eventDate } : {}),
+    ...(input.dateFlexible !== undefined ? { dateFlexible: input.dateFlexible } : {}),
+    ...(input.city ? { city: input.city } : {}),
+    ...(input.eventValue !== undefined ? { eventValue: input.eventValue } : {}),
+    ...(input.mustHaves?.length ? { mustHaves: input.mustHaves } : {}),
+    ...(input.services?.length ? { services: input.services } : {}),
+    ...(input.venueKind ? { venueKind: input.venueKind } : {}),
+    ...(input.density ? { density: input.density } : {}),
+    ...(input.partnerIds?.length ? { partnerIds: input.partnerIds } : {}),
+    ...(input.variant ? { variant: input.variant } : {}),
     room: {
       lengthM: input.lengthM,
       widthM: input.widthM,
@@ -106,6 +116,13 @@ export interface PlannerHelpContext {
   ceilingHeightM?: number;
   openSky?: boolean;
   step?: number;
+  eventDate?: string;
+  dateFlexible?: boolean;
+  city?: string;
+  eventValue?: number;
+  venueKind?: string;
+  mustHaves?: string[];
+  services?: string[];
 }
 
 export interface PlannerHelpUpdates {
@@ -117,6 +134,11 @@ export interface PlannerHelpUpdates {
   lengthM?: number;
   ceilingHeightM?: number;
   openSky?: boolean;
+  shape?: string;
+  eventDate?: string;
+  dateFlexible?: boolean;
+  city?: string;
+  eventValue?: number;
 }
 
 export interface PlannerHelpResponse {
