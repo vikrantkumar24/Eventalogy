@@ -157,6 +157,18 @@ jest.mock("../config/firebase", () => {
 
 import { paymentRoutes } from "../api/payment_routes";
 import { razorpayService } from "../services/razorpay_service";
+import {
+  getPublicPackageById,
+  listPublicPackages,
+  mapPackageData,
+  toPublicPackage,
+} from "../services/package_catalog";
+import {
+  OFFICIAL_PACKAGES,
+  findOfficialPackage,
+  officialPackageToDoc,
+  recommendedOfficialPlanForBudget,
+} from "../services/official_packages";
 
 describe("Customer Booking Payment Checkout & Verification Suite (STEP-DEV-CUSTOMER-BOOKING-PAYMENT-CHECKOUT-01)", () => {
   let app: express.Express;
@@ -960,6 +972,172 @@ describe("Customer Booking Payment Checkout & Verification Suite (STEP-DEV-CUSTO
           data: { error: expect.stringContaining("does not match this booking") },
         },
       });
+    });
+  });
+
+  describe("Official Plans (Essential, Celebration, Corporate)", () => {
+    const auth = { headers: { Authorization: "Bearer valid_token" } };
+
+    it("defines the 3 official plans with website catalog prices and architecture tier mapping", () => {
+      expect(OFFICIAL_PACKAGES.map((p) => p.packageId)).toEqual([
+        "plan-essential",
+        "plan-celebration",
+        "plan-corporate",
+      ]);
+      const byId = Object.fromEntries(OFFICIAL_PACKAGES.map((p) => [p.packageId, p]));
+
+      expect(byId["plan-essential"]).toMatchObject({
+        name: "Essential",
+        price: 49000,
+        priceLabel: "From ₹49,000",
+        tier: "essential",
+        budgetTier: "tier_1",
+        budgetRangeLabel: "Under ₹2L",
+        active: true,
+        official: true,
+      });
+      expect(byId["plan-celebration"]).toMatchObject({
+        name: "Celebration",
+        price: 149000,
+        priceLabel: "From ₹1,49,000",
+        tier: "celebration",
+        budgetTier: "tier_2",
+        budgetRangeLabel: "₹2L–₹5L",
+        active: true,
+        official: true,
+      });
+      expect(byId["plan-corporate"]).toMatchObject({
+        name: "Corporate",
+        price: 225000,
+        priceLabel: "From ₹2,25,000",
+        tier: "corporate",
+        budgetTier: "tier_3",
+        budgetRangeLabel: "₹5L+",
+        active: true,
+        official: true,
+      });
+
+      for (const plan of OFFICIAL_PACKAGES) {
+        expect(plan.inclusions.length).toBeGreaterThanOrEqual(3);
+        expect(plan.serviceIds.length).toBeGreaterThan(0);
+        expect(plan.inclusions.join(" ")).not.toContain("25/50/25");
+      }
+    });
+
+    it("maps budget thresholds to Tier 1 / Tier 2 / Tier 3 plans", () => {
+      expect(recommendedOfficialPlanForBudget(49000).packageId).toBe("plan-essential");
+      expect(recommendedOfficialPlanForBudget(199999).packageId).toBe("plan-essential");
+      expect(recommendedOfficialPlanForBudget(200000).packageId).toBe("plan-celebration");
+      expect(recommendedOfficialPlanForBudget(499999).packageId).toBe("plan-celebration");
+      expect(recommendedOfficialPlanForBudget(500000).packageId).toBe("plan-corporate");
+      expect(recommendedOfficialPlanForBudget(1200000).packageId).toBe("plan-corporate");
+    });
+
+    it("maps official plan docs to public package fields (tier, benefits, pricing)", () => {
+      const definition = findOfficialPackage("plan-celebration")!;
+      const summary = mapPackageData(
+        definition.packageId,
+        officialPackageToDoc(definition)
+      );
+      expect(summary).toMatchObject({
+        packageId: "plan-celebration",
+        name: "Celebration",
+        price: 149000,
+        discount: 0,
+        effectivePrice: 149000,
+        currency: "INR",
+        priceLabel: "From ₹1,49,000",
+        tier: "celebration",
+        budgetTier: "tier_2",
+        budgetRangeLabel: "₹2L–₹5L",
+        official: true,
+        active: true,
+      });
+      expect(summary.benefits).toHaveLength(4);
+      expect(summary.inclusions).toEqual(summary.benefits);
+
+      const publicPkg = toPublicPackage(summary);
+      expect(publicPkg).toMatchObject({
+        id: "plan-celebration",
+        packageId: "plan-celebration",
+        tier: "celebration",
+        budgetTier: "tier_2",
+        budgetRangeLabel: "₹2L–₹5L",
+        official: true,
+      });
+    });
+
+    it("lists the 3 official plans first and serves detail before Firestore seed", async () => {
+      const list = await listPublicPackages();
+      expect(list.slice(0, 3).map((p) => p.packageId)).toEqual([
+        "plan-essential",
+        "plan-celebration",
+        "plan-corporate",
+      ]);
+      expect(list.slice(0, 3).map((p) => p.price)).toEqual([49000, 149000, 225000]);
+      expect(list.some((p) => p.packageId === "pkg_wedding_photo")).toBe(true);
+
+      const detail = await getPublicPackageById("plan-corporate");
+      expect(detail).toMatchObject({
+        packageId: "plan-corporate",
+        name: "Corporate",
+        price: 225000,
+        tier: "corporate",
+        budgetTier: "tier_3",
+        budgetRangeLabel: "₹5L+",
+        official: true,
+      });
+      expect(await getPublicPackageById("plan-missing")).toBeNull();
+    });
+
+    it("checkout computes server-side amounts for all 3 official plans without a seed", async () => {
+      const plans = [
+        { id: "plan-essential", name: "Essential", price: 49000, tier: "essential", budgetTier: "tier_1" },
+        { id: "plan-celebration", name: "Celebration", price: 149000, tier: "celebration", budgetTier: "tier_2" },
+        { id: "plan-corporate", name: "Corporate", price: 225000, tier: "corporate", budgetTier: "tier_3" },
+      ];
+
+      for (const plan of plans) {
+        store.bookings["bk_alice_photo"] = {
+          bookingId: "bk_alice_photo",
+          eventId: "evt_alice_wedding",
+          userId: "cust_alice_101",
+          customerId: "cust_alice_101",
+          vendorId: "vnd_lenscraft",
+          serviceType: "photography",
+          totalAmount: 125000,
+          amountInPaise: 12500000,
+          currency: "INR",
+          packageId: plan.id,
+          status: "confirmed",
+          paymentStatus: "unpaid",
+        };
+        store.payments = {};
+        currentTestUser = { uid: "cust_alice_101", email: "alice@eventology.in", role: "user" };
+
+        const res = await axios.post(
+          `${baseURL}/api/payments/create-order`,
+          {
+            bookingId: "bk_alice_photo",
+            paymentModel: "full_100",
+            milestoneTranche: "full",
+            amount: 1,
+            amountInPaise: 100,
+          },
+          auth
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.amount).toBe(plan.price * 100);
+        expect(res.data.packageId).toBe(plan.id);
+
+        const booking = store.bookings["bk_alice_photo"];
+        expect(booking.packageId).toBe(plan.id);
+        expect(booking.packageName).toBe(plan.name);
+        expect(booking.packageAmountInPaise).toBe(plan.price * 100);
+        expect(booking.packageSnapshot.tier).toBe(plan.tier);
+        expect(booking.packageSnapshot.budgetTier).toBe(plan.budgetTier);
+        expect(booking.packageSnapshot.official).toBe(true);
+      }
     });
   });
 

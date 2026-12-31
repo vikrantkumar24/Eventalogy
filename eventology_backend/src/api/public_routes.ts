@@ -4,7 +4,12 @@ import { db } from "../config/firebase";
 import { getLLMProvider } from "../llm/provider";
 import { createRateLimiter } from "../middleware/rateLimit";
 import { DesignPreviewShareService } from "../services/design/design_preview_share_service";
-import { mapPackageData, toPublicPackage } from "../services/package_catalog";
+import {
+  getPublicPackageById,
+  listPublicPackages,
+  toPublicPackage,
+} from "../services/package_catalog";
+import { recommendedOfficialPlanForBudget } from "../services/official_packages";
 
 export const publicRouter = express.Router();
 
@@ -444,7 +449,7 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     const wantVendors = tab === "all" || tab === "vendors" || tab === "partners";
     const fetchLimit = q ? 300 : page * limit;
 
-    const [venuesDocs, vendorsDocs, packagesSnap] = await Promise.all([
+    const [venuesDocs, vendorsDocs, publicPackages] = await Promise.all([
       !wantVenues
         ? Promise.resolve(null)
         : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
@@ -455,7 +460,7 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
         : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
         ? fetchByLocationIds("vendors", [...exactLocIds, ...nearbyLocIds], 50)
         : fetchOrderedCollection("vendors", fetchLimit).then((s) => s.docs),
-      tab === "all" ? db.collection("packages").limit(12).get() : Promise.resolve(null),
+      tab === "all" ? listPublicPackages() : Promise.resolve(null),
     ]);
 
     const TEST_LISTING_RE = /\bqa\s*test\b|\btest\s+production\b|\bdummy\s+(?:venue|vendor|partner)\b|\bsmoke\s*test\b/i;
@@ -552,18 +557,12 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
         ? [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
         : undefined;
 
-    const packages = packagesSnap
-      ? packagesSnap.docs
-          .map((doc) => {
-            const summary = mapPackageData(doc.id, doc.data());
-            if (!summary.active) return null;
-            return {
-              ...toPublicPackage(summary),
-              description: summary.description.slice(0, 220),
-              price: summary.price > 0 ? summary.price : null,
-            };
-          })
-          .filter(Boolean)
+    const packages = publicPackages
+      ? publicPackages.slice(0, 12).map((summary) => ({
+          ...toPublicPackage(summary),
+          description: summary.description.slice(0, 220),
+          price: summary.price > 0 ? summary.price : null,
+        }))
       : [];
 
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
@@ -595,11 +594,7 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
  */
 publicRouter.get("/packages", async (_req: express.Request, res: express.Response) => {
   try {
-    const snap = await db.collection("packages").limit(100).get();
-    const packages = snap.docs
-      .map((doc) => mapPackageData(doc.id, doc.data()))
-      .filter((pkg) => pkg.active)
-      .map((pkg) => toPublicPackage(pkg));
+    const packages = (await listPublicPackages()).map((pkg) => toPublicPackage(pkg));
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
     return res.json({ success: true, packages });
   } catch (err: any) {
@@ -618,12 +613,8 @@ publicRouter.get("/packages/:packageId", async (req: express.Request, res: expre
     if (!packageId) {
       return res.status(400).json({ success: false, error: "Package id is required." });
     }
-    const doc = await db.collection("packages").doc(packageId).get();
-    if (!doc.exists) {
-      return res.status(404).json({ success: false, error: "Package not found." });
-    }
-    const summary = mapPackageData(doc.id, doc.data() as Record<string, any>);
-    if (!summary.active) {
+    const summary = await getPublicPackageById(packageId);
+    if (!summary) {
       return res.status(404).json({ success: false, error: "Package not found." });
     }
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
@@ -775,6 +766,7 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
         selectedVenueOrVendor ? ` featuring ${selectedVenueOrVendor}` : ""
       }`
     );
+    const recommendedPlan = recommendedOfficialPlanForBudget(budgetInr);
 
     res.json({
       success: true,
@@ -786,8 +778,16 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
         budgetInr,
         selectedItem: selectedVenueOrVendor,
       },
-      recommendedTier:
-        budgetInr < 100000 ? "Essential (From ₹49,000)" : budgetInr < 200000 ? "Celebration (From ₹1,49,000)" : "Corporate / Custom",
+      recommendedPlanId: recommendedPlan.packageId,
+      recommendedPlanName: recommendedPlan.name,
+      recommendedTier: `${recommendedPlan.name} (${recommendedPlan.priceLabel})`,
+      recommendedBudgetTier: recommendedPlan.budgetTier,
+      recommendedBudgetRange: recommendedPlan.budgetRangeLabel,
+      officialPlans: [
+        { packageId: "plan-essential", name: "Essential", budgetRange: "Under ₹2L", priceLabel: "From ₹49,000" },
+        { packageId: "plan-celebration", name: "Celebration", budgetRange: "₹2L–₹5L", priceLabel: "From ₹1,49,000" },
+        { packageId: "plan-corporate", name: "Corporate", budgetRange: "₹5L+", priceLabel: "From ₹2,25,000" },
+      ],
       indicativeSplitInr: {
         venueAndHospitality: Math.round(budgetInr * 0.45),
         productionAvAndDecor: Math.round(budgetInr * 0.35),

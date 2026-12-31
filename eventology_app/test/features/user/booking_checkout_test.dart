@@ -640,6 +640,103 @@ void main() {
     );
   });
 
+  group('BookingCheckoutScreen - Official Plans', () {
+    testWidgets(
+      '2f. Renders official plan tier, budget range, benefits and server price',
+      (tester) async {
+        final officialBooking = sampleBooking.copyWith(
+          packageId: 'plan-celebration',
+        );
+        final mockQuotationClient = MockClient((request) async {
+          return http.Response(
+            jsonEncode({'quotation': sampleQuotationJson()}),
+            200,
+          );
+        });
+        final mockPaymentClient = MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/api/payments/models')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'defaultPaymentModel': '30_50_20',
+                'isTestMode': true,
+              }),
+              200,
+            );
+          }
+          if (path.endsWith('/api/public/packages/plan-celebration')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'package': {
+                  'packageId': 'plan-celebration',
+                  'name': 'Celebration',
+                  'description':
+                      'Complete stage, decor, sound, and hospitality coordination built for Indian celebrations.',
+                  'price': 149000,
+                  'priceLabel': 'From ₹1,49,000',
+                  'discount': 0,
+                  'effectivePrice': 149000,
+                  'tier': 'celebration',
+                  'tierLabel': 'Weddings, Sangeet & Fests • 150–350 Guests',
+                  'budgetTier': 'tier_2',
+                  'budgetRangeLabel': '₹2L–₹5L',
+                  'inclusions': [
+                    'Curated venue matching with power & curfew checks',
+                    'Stage, mandap or thematic decor architecture',
+                  ],
+                  'benefits': [
+                    'Curated venue matching with power & curfew checks',
+                    'Stage, mandap or thematic decor architecture',
+                  ],
+                  'serviceIds': ['srv_wedding_planning'],
+                  'servicesCount': 1,
+                  'official': true,
+                  'active': true,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(jsonEncode({}), 200);
+        });
+        final quotationApi = QuotationApiService(
+          client: mockQuotationClient,
+          tokenProvider: () async => 'test_token',
+        );
+        final paymentApi = PaymentApiService(
+          client: mockPaymentClient,
+          tokenProvider: () async => 'test_token',
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(
+            booking: officialBooking,
+            paymentApi: paymentApi,
+            quotationApi: quotationApi,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('package_summary_card')), findsOneWidget);
+        expect(find.text('OFFICIAL PLAN'), findsOneWidget);
+        expect(find.text('Celebration'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('package_tier_line'))).data,
+          'Weddings, Sangeet & Fests • 150–350 Guests • ₹2L–₹5L',
+        );
+        expect(find.textContaining('Curated venue matching'), findsOneWidget);
+        // Default 30-50-20 due now = 30% of 1,49,000 = 44,700
+        expect(
+          tester.widget<Text>(find.byKey(const Key('due_now_amount'))).data,
+          '₹44,700.00',
+        );
+      },
+    );
+  });
+
   group('BookingCheckoutScreen - Interactive Payment Flow', () {
     testWidgets(
       '3. Simulates successful sandbox payment and transitions to paid state',

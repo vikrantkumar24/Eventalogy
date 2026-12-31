@@ -25,6 +25,7 @@ npm run dev
 - `npm run typecheck` — Type-check without emitting (`tsc --noEmit`)
 - `npm test` — Run Jest test suite (`jest --runInBand`)
 - `npm run set-role` — Assign custom Firebase Auth role (`ts-node src/scripts/setRole.ts`)
+- `npm run seed:official-packages` — Dry-run preview of the 3 official plan packages; add `-- --apply` to write them to Firestore
 
 ## Environment Variables
 

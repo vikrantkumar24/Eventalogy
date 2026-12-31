@@ -22,8 +22,10 @@ async function verifyPackages() {
   const seenNames = new Set<string>();
 
   const expectedFields = new Set([
-    'packageId', 'name', 'description', 'serviceIds', 'price',
-    'discount', 'eventType', 'inclusions', 'active', 'createdAt', 'updatedAt',
+    'packageId', 'name', 'description', 'summary', 'serviceIds', 'price',
+    'priceLabel', 'currency', 'discount', 'eventType', 'eventTypeId',
+    'inclusions', 'benefits', 'tier', 'tierLabel', 'budgetTier',
+    'budgetRangeLabel', 'official', 'source', 'active', 'createdAt', 'updatedAt',
   ]);
 
   console.log('--- PACKAGE DOCUMENTS ---');

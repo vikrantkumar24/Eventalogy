@@ -105,6 +105,7 @@ Current snapshot (28 Dec 2026):
 | `dedupe-catalog.js` | Dedupe catalog, deactivate dead source records, strip shared phones |
 | `enrich-address-pincodes.js` | Background Nominatim pincode enrichment for venues/vendors |
 | `mark-quality-status.js` | Set `profileComplete` / `qualityStatus` / `missingFields` |
+| `src/scripts/seedOfficialPackages.ts` (`npm run seed:official-packages`) | Safe idempotent seed for the 3 curated official plans (`plan-essential`, `plan-celebration`, `plan-corporate`); dry-run by default, pass `--apply` to write |
 
 All scripts are **checkpointed/resumable** (checkpoints under `eventology_backend/data_audit/.checkpoints/`) and support `--dry-run` where noted. Generated reports live in `data_audit/` (root + backend copy) and are gitignored.
 
@@ -122,3 +123,4 @@ All scripts are **checkpointed/resumable** (checkpoints under `eventology_backen
 - **23 Dec 2026** — Full audit (15,835 records, source URLs, 52k images, geocoding) → CSVs; activation of CG/MP/OD/MH/UK/DEL-NCR/TG (+GJ added same period); audit endpoints added.
 - **24–25 Dec 2026** — Scraped 37k pages (VenueLook 17.6k, BookEventz 18.9k, SetMyEvent 2.1k, WeddingBazaar 3k, Spalba), ingested 32,659 new verified records; brand/domain docs aligned to `eventalogy.com`.
 - **27 Dec 2026** — Phase 1: geocoded locations (715), backfilled 16.1k venues/vendors, added 6 indexes, indexed AI queries. Phase 2: completed locations via India Post (252 pincodes), taxonomy cleanup, dedupe (168 inactive) + removed shared phones (6,722 docs), address-geocode pincodes (+2,710 records). Quality flags added (`profileComplete` etc.) on all 40,297 active records.
+- **31 Dec 2026** — Added 3 curated official plan packages (`plan-essential` ₹49,000, `plan-celebration` ₹1,49,000, `plan-corporate` ₹2,25,000) with Tier 1/2/3 budget mapping, server fallback, and safe seed script (`npm run seed:official-packages -- --apply`). Production Firestore has not been seeded yet.

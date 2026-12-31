@@ -938,6 +938,10 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
     final details = pkg.inclusions.isNotEmpty
         ? pkg.inclusions.join(' • ')
         : '${pkg.servicesCount} service${pkg.servicesCount == 1 ? '' : 's'} included';
+    final tierLine = [
+      if (pkg.tierLabel.isNotEmpty) pkg.tierLabel,
+      if (pkg.budgetRangeLabel.isNotEmpty) pkg.budgetRangeLabel,
+    ].join(' • ');
 
     return Container(
       key: const Key('package_summary_card'),
@@ -950,9 +954,9 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'EVENT PACKAGE',
-            style: TextStyle(
+          Text(
+            pkg.official ? 'OFFICIAL PLAN' : 'EVENT PACKAGE',
+            style: const TextStyle(
               color: AppColors.primary,
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -968,6 +972,18 @@ class _BookingCheckoutScreenState extends State<BookingCheckoutScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
+          if (tierLine.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              tierLine,
+              key: const Key('package_tier_line'),
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           if (pkg.description.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -1802,6 +1818,10 @@ class _CheckoutPackage {
   final List<String> inclusions;
   final int servicesCount;
   final bool active;
+  final bool official;
+  final String tierLabel;
+  final String budgetTier;
+  final String budgetRangeLabel;
 
   const _CheckoutPackage({
     required this.packageId,
@@ -1814,6 +1834,10 @@ class _CheckoutPackage {
     required this.inclusions,
     required this.servicesCount,
     required this.active,
+    this.official = false,
+    this.tierLabel = '',
+    this.budgetTier = '',
+    this.budgetRangeLabel = '',
   });
 
   factory _CheckoutPackage.fromJson(Map<String, dynamic> json) {
@@ -1834,7 +1858,8 @@ class _CheckoutPackage {
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
         .toList();
-    final inclusions = (json['inclusions'] as List? ?? const [])
+    final rawInclusions = json['inclusions'] ?? json['benefits'];
+    final inclusions = ((rawInclusions as List?) ?? const [])
         .map((e) => e.toString())
         .where((e) => e.isNotEmpty)
         .toList();
@@ -1846,7 +1871,7 @@ class _CheckoutPackage {
       packageId:
           (json['packageId'] ?? json['id'] ?? '').toString().trim(),
       name: (json['name'] ?? 'Event Package').toString(),
-      description: (json['description'] ?? '').toString(),
+      description: (json['description'] ?? json['summary'] ?? '').toString(),
       price: price,
       discount: discount > 0 ? discount : 0.0,
       effectivePrice: effective > 0 ? effective : computedEffective,
@@ -1854,6 +1879,10 @@ class _CheckoutPackage {
       inclusions: inclusions,
       servicesCount: servicesCount,
       active: json['active'] != false,
+      official: json['official'] == true,
+      tierLabel: (json['tierLabel'] ?? '').toString(),
+      budgetTier: (json['budgetTier'] ?? '').toString(),
+      budgetRangeLabel: (json['budgetRangeLabel'] ?? '').toString(),
     );
   }
 }
