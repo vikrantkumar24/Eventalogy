@@ -52,7 +52,7 @@ export const PACKAGES_CATALOG: PackageItem[] = [
       "Banquet or lawn shortlisting in your city",
       "Custom floral backdrop & warm ambient lighting",
       "Clean PA sound system & cordless mics",
-      "Dedicated coordinator & 25/50/25 milestone escrow",
+      "Dedicated coordinator & 4 flexible payment plans",
     ],
   },
   {
@@ -66,7 +66,7 @@ export const PACKAGES_CATALOG: PackageItem[] = [
       "Curated venue matching with power & curfew checks",
       "Stage, mandap or thematic decor architecture",
       "Line-array sound, truss lighting & silent DG backup",
-      "On-site production lead & escrow protection",
+      "On-site production lead & protected payments",
     ],
   },
   {
@@ -79,8 +79,8 @@ export const PACKAGES_CATALOG: PackageItem[] = [
     benefits: [
       "Conference hall or auditorium sourcing & hold",
       "LED backdrop screen, stage audio & wireless mics",
-      "NBC 2016 egress & electrical load pre-screening",
-      "Itemised billing & milestone payments",
+      "Safety, seating & power checks before show day",
+      "Line-by-line quotes & pay your way (4 plans)",
     ],
   },
 ];

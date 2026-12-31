@@ -318,8 +318,8 @@ export const MCP_TOOL_GROUPS: McpToolGroup[] = [
     ],
   },
   {
-    category: "Planning & Escrow Handoff (4)",
-    description: "Structured event planning, formal vendor RFQs, and human-approved Razorpay escrow drafts.",
+    category: "Planning & Payment Handoff (4)",
+    description: "Structured event planning, formal partner RFQs, and human-approved Razorpay payment drafts.",
     tools: [
       "plan_event",
       "create_event_workspace",

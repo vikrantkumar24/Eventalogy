@@ -4,7 +4,7 @@ import SitemapPageShell from "@/components/SitemapPageShell";
 export const metadata: Metadata = {
   title: "Event Planning Notes & Guides",
   description:
-    "Practical event planning notes on comparing itemised vendor quotes, checking venue power and load-in access, and building clear run-of-show schedules.",
+    "Simple event planning tips on comparing quotes, checking venue power and exits, and keeping your show day stress-free.",
   alternates: { canonical: "/resources/blog" },
 };
 
@@ -18,7 +18,7 @@ export default function BlogPage() {
         {
           tag: "Budget",
           title: "Three questions before you accept a quote",
-          body: "What is included, what is charged extra, and when is each payment due? Compare the itemised total, not just the headline price.",
+          body: "What's included, what's extra, and when is each payment due? Always compare the full line-by-line total — never just the starting price.",
         },
         {
           tag: "Venues",

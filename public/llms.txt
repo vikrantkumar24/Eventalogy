@@ -1,6 +1,6 @@
 # Eventalogy
 
-> India's event planning, venue discovery and production platform with milestone escrow protection.
+> India's event planning, geo-locked partner discovery, and production platform with 4 flexible payment models (80-20, 30-50-20, 50-50, and 100% at once).
 
 ## Key URLs
 - Homepage: https://eventalogy.com/

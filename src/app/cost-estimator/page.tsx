@@ -33,7 +33,7 @@ export default function CostEstimatorPage() {
           body: "Food and service estimates per guest, plus any venue service charges that apply.",
         },
       ]}
-      note="These are planning estimates built from vendor quotes, not a fixed price list. Open a brief in the planning studio to see itemised amounts for your event."
+      note="These are helpful estimates built from partner quotes, not a fixed price list. Start your quick brief to see line-by-line costs for your city."
     />
   );
 }

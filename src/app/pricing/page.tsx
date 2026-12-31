@@ -56,11 +56,17 @@ export default function PricingPage() {
             <span>Plan your event</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
+          <a
+            href="#live-packages"
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/85 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-accent hover:bg-white"
+          >
+            <span>See priced packages ↓</span>
+          </a>
           <Link
             href="/browse"
             className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
           >
-            <span>Browse venues &amp; vendors</span>
+            <span>Browse Partners</span>
           </Link>
         </div>
       </PageHero>

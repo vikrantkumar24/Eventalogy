@@ -12,13 +12,31 @@ import {
   Star,
   Zap,
   Volume2,
-  CheckCircle2,
   ArrowRight,
+  Compass,
+  Award,
 } from "lucide-react";
 import PlanWithAiModal from "@/components/PlanWithAiModal";
 import ShortlistButton from "@/components/ShortlistButton";
 import { mapApiVenue, mapApiVendor } from "@/lib/catalogApi";
 import type { VenueItem, VendorItem } from "@/data/catalog";
+
+type PartnerFilter = "all" | "venues" | "vendors";
+type GeoMatchKind = "exact" | "nearby" | "text" | "none";
+
+interface UnifiedVenuePartner extends VenueItem {
+  partnerType: "venue";
+  geoMatch?: GeoMatchKind;
+  distanceKm?: number | null;
+}
+
+interface UnifiedVendorPartner extends VendorItem {
+  partnerType: "vendor";
+  geoMatch?: GeoMatchKind;
+  distanceKm?: number | null;
+}
+
+type UnifiedPartner = UnifiedVenuePartner | UnifiedVendorPartner;
 
 const VENUE_TYPES = ["All", "Heritage Palace", "Convention Hall", "Resort", "Outdoor Lawn"] as const;
 const VENDOR_CATEGORIES = ["All", "Audio", "Lighting", "Catering", "Power", "Decor", "Photography", "Mehendi"] as const;
@@ -51,19 +69,37 @@ const FALLBACK_VENDOR_IMAGES = [
   "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?q=80&w=800&auto=format&fit=crop",
 ];
 
+function GeoPill({ match, distanceKm }: { match?: GeoMatchKind; distanceKm?: number | null }) {
+  if (!match || match === "text" || match === "none") return null;
+  if (match === "exact") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+        <MapPin className="h-2.5 w-2.5" />
+        Exact city
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-200">
+      <Compass className="h-2.5 w-2.5" />
+      {typeof distanceKm === "number" ? `Nearby (~${distanceKm} km)` : "Nearby region"}
+    </span>
+  );
+}
+
 function BrowseContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab") === "vendors" ? "vendors" : "venues";
+  const rawTab = searchParams.get("tab");
+  const initialFilter: PartnerFilter =
+    rawTab === "venues" ? "venues" : rawTab === "vendors" ? "vendors" : "all";
   const initialQ = searchParams.get("q") ?? "";
+  const rawRadius = Number(searchParams.get("radiusKm"));
+  const initialRadius = [50, 150, 300].includes(rawRadius) ? rawRadius : 150;
 
-  const [activeTab, setActiveTab] = useState<"venues" | "vendors">(initialTab);
-
-  useEffect(() => {
-    const paramTab = searchParams.get("tab") === "vendors" ? "vendors" : "venues";
-    setActiveTab(paramTab);
-  }, [searchParams]);
+  const [partnerFilter, setPartnerFilter] = useState<PartnerFilter>(initialFilter);
   const [searchQuery, setSearchQuery] = useState(initialQ);
+  const [radiusKm, setRadiusKm] = useState<number>(initialRadius);
   const [selectedSpaceType, setSelectedSpaceType] = useState<string>("All");
   const [minCapacity, setMinCapacity] = useState<number>(0);
   const [selectedVendorCategory, setSelectedVendorCategory] = useState<string>("All");
@@ -75,9 +111,9 @@ function BrowseContent() {
     city: "",
   });
 
-  const [venues, setVenues] = useState<VenueItem[]>([]);
-  const [vendors, setVendors] = useState<VendorItem[]>([]);
-  const [totalCounts, setTotalCounts] = useState({ venues: 0, vendors: 0 });
+  const [partners, setPartners] = useState<UnifiedPartner[]>([]);
+  const [totalCounts, setTotalCounts] = useState({ venues: 0, vendors: 0, partners: 0 });
+  const [geoInfo, setGeoInfo] = useState<{ locked: boolean; city: string | null }>({ locked: false, city: null });
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -85,7 +121,19 @@ function BrowseContent() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    const paramTab = searchParams.get("tab");
+    const nextFilter: PartnerFilter =
+      paramTab === "venues" ? "venues" : paramTab === "vendors" ? "vendors" : "all";
+    setPartnerFilter(nextFilter);
+    const paramQ = searchParams.get("q");
+    if (paramQ !== null) setSearchQuery(paramQ);
+    const paramR = Number(searchParams.get("radiusKm"));
+    if ([50, 150, 300].includes(paramR)) setRadiusKm(paramR);
+  }, [searchParams]);
+
+  useEffect(() => {
     let cancelled = false;
+    const apiTab = partnerFilter === "all" ? "partners" : partnerFilter;
     const qParam = searchQuery.trim() ? `&q=${encodeURIComponent(searchQuery.trim())}` : "";
 
     const load = async () => {
@@ -97,32 +145,62 @@ function BrowseContent() {
       }
 
       try {
-        const res = await fetch(`/api/catalog?tab=${activeTab}&page=${page}&limit=12${qParam}`);
+        const res = await fetch(
+          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}`
+        );
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
           throw new Error("Catalog request failed");
         }
         if (!cancelled) {
           if (data.counts) {
+            const vCnt = Number(data.counts.venues || 0);
+            const dCnt = Number(data.counts.vendors || 0);
             setTotalCounts({
-              venues: Number(data.counts.venues || 0),
-              vendors: Number(data.counts.vendors || 0),
+              venues: vCnt,
+              vendors: dCnt,
+              partners: Number(data.counts.partners || vCnt + dCnt),
             });
           }
-          if (activeTab === "venues") {
-            const mapped = Array.isArray(data.venues) ? data.venues.map(mapApiVenue) : [];
-            setVenues((prev) => (page === 1 ? mapped : [...prev, ...mapped]));
-          }
-          if (activeTab === "vendors") {
-            const mapped = Array.isArray(data.vendors) ? data.vendors.map(mapApiVendor) : [];
-            setVendors((prev) => (page === 1 ? mapped : [...prev, ...mapped]));
-          }
+          setGeoInfo({
+            locked: Boolean(data.geoLocked),
+            city: typeof data.queryCity === "string" ? data.queryCity : null,
+          });
+
+          const rawList: any[] =
+            partnerFilter === "venues"
+              ? Array.isArray(data.venues) ? data.venues : []
+              : partnerFilter === "vendors"
+                ? Array.isArray(data.vendors) ? data.vendors : []
+                : Array.isArray(data.partners) ? data.partners : [];
+
+          const mapped: UnifiedPartner[] = rawList.map((raw) => {
+            const isVenue =
+              partnerFilter === "venues" ||
+              raw.partnerType === "venue" ||
+              (!raw.partnerType && !raw.businessName && raw.spaceType);
+            if (isVenue) {
+              return {
+                ...mapApiVenue(raw),
+                partnerType: "venue",
+                geoMatch: raw.geoMatch,
+                distanceKm: raw.distanceKm ?? null,
+              };
+            }
+            return {
+              ...mapApiVendor(raw),
+              partnerType: "vendor",
+              geoMatch: raw.geoMatch,
+              distanceKm: raw.distanceKm ?? null,
+            };
+          });
+
+          setPartners((prev) => (page === 1 ? mapped : [...prev, ...mapped]));
         }
       } catch {
         if (!cancelled && page === 1) {
-          setVenues([]);
-          setVendors([]);
-          setLoadError("We couldn't load the catalog right now. Check your connection and try again.");
+          setPartners([]);
+          setLoadError("We couldn't load partners right now. Check your connection and try again.");
         }
       } finally {
         if (!cancelled) {
@@ -137,56 +215,45 @@ function BrowseContent() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activeTab, page, searchQuery, reloadKey]);
+  }, [partnerFilter, page, searchQuery, radiusKm, reloadKey]);
 
-  const handleTabChange = (tab: "venues" | "vendors") => {
-    setActiveTab(tab);
-    setSearchQuery("");
+  const handleFilterChange = (next: PartnerFilter) => {
+    setPartnerFilter(next);
     setSelectedSpaceType("All");
     setMinCapacity(0);
     setSelectedVendorCategory("All");
     setPage(1);
     setSortBy("recommended");
-    router.replace(`/browse?tab=${tab}`, { scroll: false });
+    router.replace(next === "all" ? "/browse" : `/browse?tab=${next}`, { scroll: false });
   };
 
-  const hasVenueClientFilter = selectedSpaceType !== "All" || minCapacity > 0;
-  const hasVendorClientFilter = selectedVendorCategory !== "All";
-
-  const filteredVenues = venues.filter((v) => {
-    const matchesQ =
-      !searchQuery.trim() ||
-      v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.fullCity.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.spaceType.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesType = matchesVenueSpaceType(v.spaceType, selectedSpaceType);
-    const matchesCap = v.capacityPax >= minCapacity;
-    return matchesQ && matchesType && matchesCap;
+  const filteredPartners = partners.filter((p) => {
+    if (partnerFilter === "venues" && p.partnerType !== "venue") return false;
+    if (partnerFilter === "vendors" && p.partnerType !== "vendor") return false;
+    if (p.partnerType === "venue") {
+      if (!matchesVenueSpaceType(p.spaceType, selectedSpaceType)) return false;
+      if (p.capacityPax < minCapacity) return false;
+    } else {
+      if (selectedVendorCategory !== "All" && p.categoryKey !== selectedVendorCategory) return false;
+    }
+    return true;
   });
 
-  const filteredVendors = vendors.filter((v) => {
-    const matchesQ =
-      !searchQuery.trim() ||
-      v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.city.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      v.manifest.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCat = selectedVendorCategory === "All" || v.categoryKey === selectedVendorCategory;
-    return matchesQ && matchesCat;
-  });
-
-  const sortedVenues = [...filteredVenues].sort((a, b) => {
-    if (sortBy === "capacity") return b.capacityPax - a.capacityPax;
+  const sortedPartners = [...filteredPartners].sort((a, b) => {
     if (sortBy === "name") return a.name.localeCompare(b.name);
+    if (sortBy === "capacity") {
+      const ca = a.partnerType === "venue" ? a.capacityPax : -1;
+      const cb = b.partnerType === "venue" ? b.capacityPax : -1;
+      return cb - ca;
+    }
+    if (sortBy === "rating") {
+      return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+    }
     return 0;
   });
 
-  const sortedVendors = [...filteredVendors].sort((a, b) => {
-    if (sortBy === "name") return a.name.localeCompare(b.name);
-    if (sortBy === "rating") return (Number(b.rating) || 0) - (Number(a.rating) || 0);
-    return 0;
-  });
+  const hasSubFilter =
+    selectedSpaceType !== "All" || minCapacity > 0 || selectedVendorCategory !== "All";
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit">
@@ -198,7 +265,7 @@ function BrowseContent() {
         selectedCity={planModal.city}
       />
 
-      {/* Header + 2-Pillar Switcher */}
+      {/* Unified Partners Header */}
       <section className="relative overflow-hidden border-b border-ink/10 bg-background px-4 pb-10 pt-12 sm:px-6 lg:px-8">
         <div className="pointer-events-none absolute inset-0 tech-grid-light" />
         <div className="pointer-events-none absolute -left-24 top-0 h-64 w-64 rounded-full bg-[#D4AF37]/25 blur-[100px]" />
@@ -206,16 +273,17 @@ function BrowseContent() {
         <div className="relative mx-auto max-w-7xl space-y-7">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Venues &amp; vendors
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
+                <Award className="h-3.5 w-3.5" />
+                Eventalogy Partners
               </p>
               <h1 className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary sm:text-5xl">
-                Browse venues &amp; vendors
+                Browse Partners
               </h1>
               <p className="max-w-2xl text-sm text-textSecondary sm:text-base">
-                {totalCounts.venues > 0 || totalCounts.vendors > 0
-                  ? `${totalCounts.venues.toLocaleString("en-IN")} venues and ${totalCounts.vendors.toLocaleString("en-IN")} production vendors listed on Eventalogy.`
-                  : "Browse listed venues and production vendors, or start with a quick brief."}
+                {totalCounts.partners > 0
+                  ? `${totalCounts.partners.toLocaleString("en-IN")} total Partners — ${totalCounts.venues.toLocaleString("en-IN")} venue partners & ${totalCounts.vendors.toLocaleString("en-IN")} vendor partners — searchable by exact city and nearby area.`
+                  : "All venue and production vendor partners in one unified directory, with exact city & nearby matching."}
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
@@ -234,40 +302,54 @@ function BrowseContent() {
               </div>
             </div>
 
-            {/* 2-Category Switcher: Venues | Vendors */}
-            <div className="inline-flex self-start rounded-full border border-ink/10 bg-white p-1.5 shadow-soft">
+            {/* Unified Partners Switcher */}
+            <div className="inline-flex max-w-full shrink-0 flex-nowrap items-center overflow-x-auto self-start rounded-full border border-ink/10 bg-white p-1 shadow-soft [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
-                onClick={() => handleTabChange("venues")}
-                className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition-all ${
-                  activeTab === "venues"
+                onClick={() => handleFilterChange("all")}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                  partnerFilter === "all"
                     ? "bg-ink text-white shadow-sm"
                     : "text-textSecondary hover:text-textPrimary"
                 }`}
               >
-                <Building2 className="h-4 w-4" />
+                <Award className="h-3.5 w-3.5" />
                 <span>
-                  Venues{totalCounts.venues > 0 ? ` (${totalCounts.venues.toLocaleString("en-IN")})` : ""}
+                  All Partners{totalCounts.partners > 0 ? ` (${totalCounts.partners.toLocaleString("en-IN")})` : ""}
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => handleTabChange("vendors")}
-                className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition-all ${
-                  activeTab === "vendors"
+                onClick={() => handleFilterChange("venues")}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                  partnerFilter === "venues"
                     ? "bg-ink text-white shadow-sm"
                     : "text-textSecondary hover:text-textPrimary"
                 }`}
               >
-                <Users className="h-4 w-4" />
+                <Building2 className="h-3.5 w-3.5" />
                 <span>
-                  Vendors{totalCounts.vendors > 0 ? ` (${totalCounts.vendors.toLocaleString("en-IN")})` : ""}
+                  Venue Partners{totalCounts.venues > 0 ? ` (${totalCounts.venues.toLocaleString("en-IN")})` : ""}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFilterChange("vendors")}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                  partnerFilter === "vendors"
+                    ? "bg-ink text-white shadow-sm"
+                    : "text-textSecondary hover:text-textPrimary"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>
+                  Vendor Partners{totalCounts.vendors > 0 ? ` (${totalCounts.vendors.toLocaleString("en-IN")})` : ""}
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Search & Category-Specific Filters */}
+          {/* Search, Geo Radius & Filters */}
           <div className="flex flex-col items-stretch justify-between gap-3 rounded-[1.4rem] border border-ink/10 bg-white p-3 shadow-soft lg:flex-row lg:items-center">
             <div className="relative flex-1">
               <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -276,63 +358,69 @@ function BrowseContent() {
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
+                  setGeoInfo({ locked: false, city: null });
                   setPage(1);
                 }}
-                placeholder={
-                  activeTab === "venues"
-                    ? "Search city, venue, or type..."
-                    : "Search service, city, or gear..."
-                }
+                placeholder="Search city or partner (e.g. Raipur)"
                 className="w-full rounded-xl border border-transparent bg-background py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
               />
             </div>
 
-            {activeTab === "venues" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {VENUE_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setSelectedSpaceType(type)}
-                    className={`rounded-full px-4 py-2 text-xs font-bold ${
-                      selectedSpaceType === type
-                        ? "gradient-cta text-white shadow-sm"
-                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
-                    }`}
-                  >
-                    {type}
-                  </button>
-                ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-borderLight bg-background px-3 py-1.5 text-xs font-bold text-textPrimary">
+                <Compass className="h-3.5 w-3.5 text-[#996515]" />
                 <select
-                  value={minCapacity}
-                  onChange={(e) => setMinCapacity(Number(e.target.value))}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none"
-                  aria-label="Minimum guest capacity"
+                  value={radiusKm}
+                  onChange={(e) => {
+                    setRadiusKm(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Nearby search radius"
+                  className="bg-transparent text-xs font-bold text-textPrimary focus:outline-none"
                 >
-                  <option value={0}>Any Capacity</option>
-                  <option value={500}>500+ Guests</option>
-                  <option value={1000}>1,000+ Guests</option>
-                  <option value={2000}>2,000+ Guests</option>
-                </select>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
-                  className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
-                  aria-label="Sort venues"
-                >
-                  <option value="recommended">Sort: Recommended</option>
-                  <option value="capacity">Capacity: high to low</option>
-                  <option value="name">Name: A to Z</option>
+                  <option value={50}>Within 50 km</option>
+                  <option value={150}>Within 150 km</option>
+                  <option value={300}>Within 300 km</option>
                 </select>
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {VENDOR_CATEGORIES.map((cat) => (
+
+              {partnerFilter === "venues" && (
+                <>
+                  {VENUE_TYPES.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setSelectedSpaceType(type)}
+                      className={`rounded-full px-3.5 py-2 text-xs font-bold ${
+                        selectedSpaceType === type
+                          ? "gradient-cta text-white shadow-sm"
+                          : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
+                      }`}
+                    >
+                      {type}
+                    </button>
+                  ))}
+                  <select
+                    value={minCapacity}
+                    onChange={(e) => setMinCapacity(Number(e.target.value))}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none"
+                    aria-label="Minimum guest capacity"
+                  >
+                    <option value={0}>Any Capacity</option>
+                    <option value={500}>500+ Guests</option>
+                    <option value={1000}>1,000+ Guests</option>
+                    <option value={2000}>2,000+ Guests</option>
+                  </select>
+                </>
+              )}
+
+              {partnerFilter === "vendors" &&
+                VENDOR_CATEGORIES.map((cat) => (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setSelectedVendorCategory(cat)}
-                    className={`rounded-full px-4 py-2 text-xs font-bold ${
+                    className={`rounded-full px-3.5 py-2 text-xs font-bold ${
                       selectedVendorCategory === cat
                         ? "gradient-cta text-white shadow-sm"
                         : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
@@ -341,23 +429,73 @@ function BrowseContent() {
                     {cat}
                   </button>
                 ))}
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
-                  className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
-                  aria-label="Sort vendors"
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
+                className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
+                aria-label="Sort partners"
+              >
+                <option value="recommended">Sort: Nearest &amp; Recommended</option>
+                <option value="capacity">Capacity: high to low</option>
+                <option value="rating">Rating: high to low</option>
+                <option value="name">Name: A to Z</option>
+              </select>
+            </div>
+          </div>
+
+          {loading && searchQuery.trim() ? (
+            <div className="flex items-center gap-2 rounded-2xl border border-borderLight bg-white px-4 py-2.5 text-xs font-medium text-textSecondary">
+              <MapPin className="h-3.5 w-3.5 animate-pulse text-[#996515]" />
+              <span>Searching partners in <strong>{searchQuery.trim()}</strong> &amp; within {radiusKm} km…</span>
+            </div>
+          ) : geoInfo.locked && geoInfo.city && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D4AF37]/40 bg-[#FFFDF6] px-4 py-2.5 text-xs font-medium text-[#5C4514]">
+              <span className="inline-flex items-center gap-2">
+                <MapPin className="h-3.5 w-3.5 text-[#996515]" />
+                <span>
+                  Showing partners in <strong className="capitalize">{geoInfo.city}</strong> &amp; nearby (within <strong>{radiusKm} km</strong>) — no unrelated cities.
+                </span>
+              </span>
+              {sortedPartners.length > 0 && !sortedPartners.some((p) => p.partnerType === "venue") && partnerFilter !== "vendors" && (
+                <Link
+                  href={`/?type=Wedding&city=${encodeURIComponent(geoInfo.city)}#quick-brief`}
+                  className="font-bold text-[#996515] underline underline-offset-2 hover:text-textPrimary"
                 >
-                  <option value="recommended">Sort: Recommended</option>
-                  <option value="rating">Rating: high to low</option>
-                  <option value="name">Name: A to Z</option>
-                </select>
-              </div>
-            )}
+                  Need venues in {geoInfo.city}? Share your brief →
+                </Link>
+              )}
+            </div>
+          )}
+
+          {/* Quick city geo-lock chips */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="mr-1 font-semibold text-textMuted">Popular cities:</span>
+            {["Raipur", "Balaghat", "Nagpur", "Mumbai", "Delhi", "Shirdi", "Indore"].map((city) => {
+              const active = searchQuery.trim().toLowerCase() === city.toLowerCase();
+              return (
+                <button
+                  key={city}
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery(active ? "" : city);
+                    setPage(1);
+                  }}
+                  className={`rounded-full px-3 py-1 font-semibold transition ${
+                    active
+                      ? "bg-ink text-white"
+                      : "border border-borderLight bg-white text-textSecondary hover:border-accent hover:text-textPrimary"
+                  }`}
+                >
+                  {city}
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Listings Grid */}
+      {/* Unified Partners Grid */}
       <section className="mx-auto max-w-7xl py-10 px-4 sm:px-6 lg:px-8">
         {loading && page === 1 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -374,7 +512,7 @@ function BrowseContent() {
           </div>
         ) : loadError ? (
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
-            <p className="text-base font-bold text-[#18181B]">Couldn&apos;t load the catalog</p>
+            <p className="text-base font-bold text-[#18181B]">Couldn&apos;t load partners</p>
             <p className="text-sm text-slate-600">{loadError}</p>
             <button
               type="button"
@@ -384,225 +522,189 @@ function BrowseContent() {
               Try again
             </button>
           </div>
-        ) : activeTab === "venues" ? (
-          filteredVenues.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
-              <p className="text-base font-bold text-[#18181B]">No venues match those filters</p>
+        ) : sortedPartners.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
+            <p className="text-base font-bold text-[#18181B]">
+              {geoInfo.city
+                ? `No partners found in ${geoInfo.city} or within ${radiusKm} km`
+                : "No partners match those filters"}
+            </p>
+            <p className="text-xs text-slate-500">
+              Try expanding the nearby radius or clearing your search filter.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              {radiusKm < 300 && geoInfo.city && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRadiusKm(300);
+                    setPage(1);
+                  }}
+                  className="rounded-xl border border-[#D4AF37] bg-[#FFFDF6] px-4 py-2 text-xs font-bold text-[#996515]"
+                >
+                  Expand to 300 km
+                </button>
+              )}
+              {geoInfo.city && (
+                <Link
+                  href={`/?city=${encodeURIComponent(geoInfo.city)}#quick-brief`}
+                  className="gradient-cta inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-bold text-white"
+                >
+                  Share brief for {geoInfo.city}
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
+                  setGeoInfo({ locked: false, city: null });
                   setSelectedSpaceType("All");
                   setMinCapacity(0);
+                  setSelectedVendorCategory("All");
                   setPage(1);
                 }}
                 className="rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white"
               >
-                Reset Venue Filters
+                Reset Filters
               </button>
             </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {sortedVenues.map((venue, idx) => (
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {sortedPartners.map((partner, idx) => {
+                const isVenue = partner.partnerType === "venue";
+                return (
                   <div
-                    key={venue.id}
+                    key={`${partner.partnerType}-${partner.id}`}
                     className="card-lift group flex flex-col justify-between overflow-hidden rounded-[1.4rem] border border-ink/10 bg-white shadow-sm"
                   >
                     <div>
-                      <Link href={`/browse/${venue.id}`} className="block relative h-52 overflow-hidden bg-slate-100">
+                      <Link href={`/browse/${partner.id}`} className="block relative h-52 overflow-hidden bg-slate-100">
                         <img
-                          src={venue.image}
-                          alt={venue.name}
+                          src={partner.image}
+                          alt={partner.name}
                           onError={(e) => {
                             e.currentTarget.onerror = null;
-                            e.currentTarget.src = FALLBACK_VENUE_IMAGES[idx % FALLBACK_VENUE_IMAGES.length];
+                            e.currentTarget.src = isVenue
+                              ? FALLBACK_VENUE_IMAGES[idx % FALLBACK_VENUE_IMAGES.length]
+                              : FALLBACK_VENDOR_IMAGES[idx % FALLBACK_VENDOR_IMAGES.length];
                           }}
                           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
-                        <span className="absolute top-3 left-3 rounded-full bg-white/95 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-[#18181B] shadow-sm">
-                          {venue.spaceType}
+                        {/* Prominent Partner Badge */}
+                        <span
+                          className={`absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold shadow-sm backdrop-blur ${
+                            isVenue
+                              ? "border border-[#D4AF37]/60 bg-[#FFFDF6]/95 text-[#7A540E]"
+                              : "bg-ink/90 text-[#F5D77A]"
+                          }`}
+                        >
+                          {isVenue ? <Building2 className="h-3 w-3" /> : <Users className="h-3 w-3" />}
+                          {isVenue ? "Venue Partner" : "Vendor Partner"}
                         </span>
-                        {venue.rating && (
+
+                        {partner.rating && (
                           <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm">
                             <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                            {venue.rating}
+                            {partner.rating}
                           </span>
                         )}
                       </Link>
 
                       <div className="p-5 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#B8860B]">
+                            {isVenue ? partner.spaceType : partner.category}
+                          </span>
+                          {searchQuery.trim() && (
+                            <GeoPill match={partner.geoMatch} distanceKm={partner.distanceKm} />
+                          )}
+                        </div>
+
                         <div>
-                          <Link href={`/browse/${venue.id}`} className="hover:text-[#B8860B] transition-colors">
-                            <h2 title={venue.name} className="font-display text-lg font-bold tracking-tight text-textPrimary leading-snug line-clamp-1">
-                              {venue.name}
+                          <Link href={`/browse/${partner.id}`} className="hover:text-[#B8860B] transition-colors">
+                            <h2 title={partner.name} className="font-display text-lg font-bold tracking-tight text-textPrimary leading-snug line-clamp-1">
+                              {partner.name}
                             </h2>
                           </Link>
                           <p className="mt-1 flex items-center gap-1 text-xs text-slate-500 font-medium line-clamp-1">
                             <MapPin className="h-3.5 w-3.5 text-[#B8860B] shrink-0" />
-                            <span className="truncate">{venue.fullCity}</span>
+                            <span className="truncate">{isVenue ? partner.fullCity : partner.city}</span>
                           </p>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#FAF8F5] p-3 text-xs">
-                          <div>
-                            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Capacity</span>
-                            <span className="font-bold text-[#18181B]">{venue.capacityLabel}</span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Tariff</span>
-                            <span className="font-bold text-[#B8860B]">{venue.tariff}</span>
-                          </div>
-                          {venue.power && (
-                            <div className="flex items-center gap-1 text-slate-600 pt-1">
-                              <Zap className="h-3 w-3 text-amber-600" />
-                              <span className="truncate">{venue.power}</span>
+                        {isVenue ? (
+                          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#FAF8F5] p-3 text-xs">
+                            <div>
+                              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Capacity</span>
+                              <span className="font-bold text-[#18181B]">{partner.capacityLabel}</span>
                             </div>
-                          )}
-                          {venue.curfew && (
-                            <div className="flex items-center gap-1 text-slate-600 pt-1">
-                              <Volume2 className="h-3 w-3 text-slate-500" />
-                              <span className="truncate">{venue.curfew}</span>
+                            <div>
+                              <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Tariff</span>
+                              <span className="font-bold text-[#B8860B]">{partner.tariff}</span>
                             </div>
-                          )}
-                        </div>
+                            {partner.power && (
+                              <div className="flex items-center gap-1 text-slate-600 pt-1">
+                                <Zap className="h-3 w-3 text-amber-600" />
+                                <span className="truncate">{partner.power}</span>
+                              </div>
+                            )}
+                            {partner.curfew && (
+                              <div className="flex items-center gap-1 text-slate-600 pt-1">
+                                <Volume2 className="h-3 w-3 text-slate-500" />
+                                <span className="truncate">{partner.curfew}</span>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-xs text-slate-600 leading-relaxed rounded-2xl bg-[#FAF8F5] p-3">
+                              {partner.manifest}
+                            </p>
+                            <div className="flex items-center justify-between text-xs pt-1">
+                              <span className="font-bold text-[#18181B]">{partner.pricing}</span>
+                              <span className="inline-flex items-center gap-1 font-semibold text-textSecondary">
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                4 payment models
+                              </span>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     <div className="px-5 pb-5 pt-3 border-t border-slate-100 flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setPlanModal({ open: true, name: venue.name, type: "venue", city: venue.city })}
-                        className="gradient-cta flex-1 rounded-full py-2.5 text-xs font-bold text-white transition"
+                        onClick={() =>
+                          setPlanModal({
+                            open: true,
+                            name: partner.name,
+                            type: partner.partnerType,
+                            city: partner.city,
+                          })
+                        }
+                        className={`flex-1 rounded-full py-2.5 text-xs font-bold text-white transition ${
+                          isVenue ? "gradient-cta" : "bg-[#18181B] hover:bg-slate-800"
+                        }`}
                       >
-                        Plan with This Venue
+                        Plan with This Partner
                       </button>
                       <ShortlistButton
-                        type="venue"
-                        itemId={venue.id}
-                        name={venue.name}
-                        city={venue.city}
+                        type={partner.partnerType}
+                        itemId={partner.id}
+                        name={partner.name}
+                        city={partner.city}
                         className="inline-flex items-center gap-1 rounded-xl border border-[#E8E2D5] bg-[#FAF8F5] px-3.5 py-2.5 text-xs font-bold text-[#18181B] hover:border-[#B8860B] transition-colors"
                       />
                     </div>
                   </div>
-                ))}
-              </div>
-
-              {venues.length >= page * 12 && (
-                <div className="mt-10 text-center">
-                  <button
-                    type="button"
-                    disabled={loadingMore}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="rounded-xl border border-[#E8E2D5] bg-white px-6 py-3 text-xs font-bold text-[#18181B] hover:border-[#B8860B] transition-colors disabled:opacity-50"
-                  >
-                    {loadingMore
-                      ? "Loading more venues..."
-                      : hasVenueClientFilter
-                        ? `Load more venues (${filteredVenues.length} matching of ${venues.length} loaded${totalCounts.venues > 0 ? ` · ${totalCounts.venues.toLocaleString("en-IN")} total` : ""})`
-                        : `Load more venues (showing ${venues.length}${totalCounts.venues > 0 ? ` of ${totalCounts.venues.toLocaleString("en-IN")}` : ""})`}
-                  </button>
-                </div>
-              )}
-            </>
-          )
-        ) : filteredVendors.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
-            <p className="text-base font-bold text-[#18181B]">No vendors match those filters</p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery("");
-                setSelectedVendorCategory("All");
-                setPage(1);
-              }}
-              className="rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white"
-            >
-              Reset Vendor Filters
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {sortedVendors.map((vendor, idx) => (
-                <div
-                  key={vendor.id}
-                  className="card-lift group flex flex-col justify-between overflow-hidden rounded-[1.4rem] border border-ink/10 bg-white shadow-sm"
-                >
-                  <div>
-                    <Link href={`/browse/${vendor.id}`} className="block relative h-48 overflow-hidden bg-slate-100">
-                      <img
-                        src={vendor.image}
-                        alt={vendor.name}
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = FALLBACK_VENDOR_IMAGES[idx % FALLBACK_VENDOR_IMAGES.length];
-                        }}
-                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-ink/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur">
-                        {vendor.tier}
-                      </span>
-                      {vendor.rating && (
-                        <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm">
-                          <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                          {vendor.rating}
-                        </span>
-                      )}
-                    </Link>
-
-                    <div className="p-5 space-y-3">
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#B8860B]">
-                          {vendor.category}
-                        </p>
-                        <Link href={`/browse/${vendor.id}`} className="hover:text-[#B8860B] transition-colors">
-                          <h2 className="font-display text-lg font-bold tracking-tight text-textPrimary leading-snug mt-0.5">
-                            {vendor.name}
-                          </h2>
-                        </Link>
-                        <p className="mt-1 flex items-center gap-1 text-xs text-slate-500 font-medium">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                          {vendor.city}
-                        </p>
-                      </div>
-
-                      <p className="text-xs text-slate-600 leading-relaxed rounded-2xl bg-[#FAF8F5] p-3">
-                        {vendor.manifest}
-                      </p>
-
-                      <div className="flex items-center justify-between text-xs pt-1">
-                        <span className="font-bold text-[#18181B]">{vendor.pricing}</span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-textSecondary">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          Milestone payments
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="px-5 pb-5 pt-3 border-t border-slate-100 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPlanModal({ open: true, name: vendor.name, type: "vendor", city: vendor.city })}
-                      className="flex-1 rounded-xl bg-[#18181B] py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition-colors"
-                    >
-                      Plan with This Vendor
-                    </button>
-                    <ShortlistButton
-                      type="vendor"
-                      itemId={vendor.id}
-                      name={vendor.name}
-                      city={vendor.city}
-                      className="inline-flex items-center gap-1 rounded-xl border border-[#E8E2D5] bg-[#FAF8F5] px-3.5 py-2.5 text-xs font-bold text-[#18181B] hover:border-[#B8860B] transition-colors"
-                    />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            {vendors.length >= page * 12 && (
+            {!searchQuery.trim() && partners.length >= page * 12 && (
               <div className="mt-10 text-center">
                 <button
                   type="button"
@@ -611,10 +713,10 @@ function BrowseContent() {
                   className="rounded-xl border border-[#E8E2D5] bg-white px-6 py-3 text-xs font-bold text-[#18181B] hover:border-[#B8860B] transition-colors disabled:opacity-50"
                 >
                   {loadingMore
-                    ? "Loading more vendors..."
-                    : hasVendorClientFilter
-                      ? `Load more vendors (${filteredVendors.length} matching of ${vendors.length} loaded${totalCounts.vendors > 0 ? ` · ${totalCounts.vendors.toLocaleString("en-IN")} total` : ""})`
-                      : `Load more vendors (showing ${vendors.length}${totalCounts.vendors > 0 ? ` of ${totalCounts.vendors.toLocaleString("en-IN")}` : ""})`}
+                    ? "Loading more partners..."
+                    : hasSubFilter
+                      ? `Load more partners (${sortedPartners.length} matching of ${partners.length} loaded)`
+                      : `Load more partners (showing ${partners.length})`}
                 </button>
               </div>
             )}
@@ -622,21 +724,22 @@ function BrowseContent() {
         )}
 
         {!loading && !loadError && (
-          <p className="mb-8 rounded-2xl border border-borderLight bg-white px-4 py-3 text-xs leading-relaxed text-textSecondary">
-            Listings are added from details shared by venues and production partners. Confirm
-            availability, pricing, documents and terms directly with the venue or partner before
-            paying any advance.
+          <p className="mt-10 mb-8 rounded-2xl border border-borderLight bg-white px-4 py-3 text-xs leading-relaxed text-textSecondary">
+            Listings are added from details shared by venue and vendor partners. Full tariffs are
+            shown only where complete pricing is provided — otherwise you&apos;ll see &ldquo;Price
+            on request&rdquo; so you always get an accurate quote. Confirm availability, pricing,
+            documents and terms directly with the partner before paying any advance.
           </p>
         )}
 
         {/* Bottom planning CTA */}
-        <div className="relative mt-14 flex flex-col items-center justify-between gap-6 overflow-hidden rounded-[2rem] border border-ink/10 bg-gradient-to-br from-[#FFFDF9] via-background to-[#FBF3DE] p-8 shadow-soft md:flex-row">
+        <div className="relative mt-10 flex flex-col items-center justify-between gap-6 overflow-hidden rounded-[2rem] border border-ink/10 bg-gradient-to-br from-[#FFFDF9] via-background to-[#FBF3DE] p-8 shadow-soft md:flex-row">
           <div className="space-y-2">
             <h3 className="font-display text-xl font-extrabold tracking-tight text-textPrimary sm:text-2xl">
-              Want to match venues &amp; vendors to your budget?
+              Want to match partners to your event budget?
             </h3>
             <p className="text-sm text-textSecondary">
-              Start your brief on the home page or open the full studio web app.
+              Start your brief on the home page or open the full planning studio.
             </p>
           </div>
           <Link
@@ -660,13 +763,13 @@ export default function BrowsePage() {
           <section className="border-b border-ink/10 bg-background px-4 pb-10 pt-12 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-7xl space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Venues &amp; vendors
+                Eventalogy Partners
               </p>
               <h1 className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary sm:text-5xl">
-                Browse venues &amp; vendors
+                Browse Partners
               </h1>
               <p className="max-w-2xl text-sm text-textSecondary sm:text-base">
-                Browse listed venues and production vendors, or start with a quick brief.
+                Browse venue and vendor partners by city and nearby area.
               </p>
             </div>
           </section>

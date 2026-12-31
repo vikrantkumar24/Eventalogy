@@ -221,7 +221,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Track payments by milestone as work is completed</span>
+                      <span>Track payments across 80-20, 30-50-20, 50-50 or 100% plans</span>
                     </li>
                   </ul>
                 </div>
@@ -264,7 +264,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Track milestone settlements &amp; completion sign-off</span>
+                      <span>Track payment stages &amp; completion sign-off</span>
                     </li>
                   </ul>
                 </div>
@@ -293,7 +293,7 @@ export default function WebAppGatewayPage() {
                       For Directors &amp; Ops
                     </p>
                     <h3 className="font-outfit text-xl font-bold text-[#18181B] mt-1">
-                      Production &amp; Escrow
+                      Production &amp; Protected Payments
                     </h3>
                   </div>
                   <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
@@ -307,7 +307,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Approve milestone payments with a clear record</span>
+                      <span>Approve payment stages with a clear record</span>
                     </li>
                   </ul>
                 </div>

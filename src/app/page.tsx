@@ -46,6 +46,9 @@ import { AnimatedBar, CountUpNumber, Reveal } from "@/components/MotionPrimitive
 import EventVisuals from "@/components/EventVisuals";
 import OutreachInboxModal from "@/components/OutreachInboxModal";
 import { PlanningRoadmap, TrustFaq } from "@/components/TrustExtras";
+import WhyChooseEventalogy from "@/components/WhyChooseEventalogy";
+import ProductMotionReel from "@/components/ProductMotionReel";
+import FeaturedPartnersShowcase from "@/components/FeaturedPartnersShowcase";
 
 const PARTNER_LOGOS = [
   { name: "NIT Raipur", src: "/partners/nitrr.jpg" },
@@ -118,7 +121,8 @@ const PAST_EVENTS = [
 
 export default function HomePage() {
   const router = useRouter();
-  const [searchTab, setSearchTab] = useState<"venues" | "vendors">("venues");
+  const [searchTab, setSearchTab] = useState<"partners" | "venues" | "vendors">("partners");
+  const [heroRadius, setHeroRadius] = useState<number>(150);
   const [heroQuery, setHeroQuery] = useState("");
   const [previewTab, setPreviewTab] = useState<"plan" | "venues" | "budget">("plan");
   const [autoCycle, setAutoCycle] = useState(true);
@@ -191,7 +195,8 @@ export default function HomePage() {
   const handleHeroSearch = (event: React.FormEvent) => {
     event.preventDefault();
     const q = heroQuery.trim();
-    router.push(`/browse?tab=${searchTab}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    const tabParam = searchTab === "partners" ? "" : `tab=${searchTab}&`;
+    router.push(`/browse?${tabParam}radiusKm=${heroRadius}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   };
 
   const statVenues = counts.venues ? counts.venues.toLocaleString("en-IN") : "31,000+";
@@ -246,9 +251,7 @@ export default function HomePage() {
               transition={{ duration: 0.55, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-xl text-base leading-relaxed text-textSecondary sm:text-lg"
             >
-              Find venues and vendors, get a clear budget, and keep every decision and payment
-              milestone in one simple workspace — for weddings, corporate events, concerts and
-              campus programmes.
+              Find local venues &amp; crews in minutes, walk your space in 3D, and pay your way.
             </motion.p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -264,41 +267,53 @@ export default function HomePage() {
                 href="/browse"
                 className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
               >
-                <span>Browse venues &amp; vendors</span>
+                <span>Browse Partners</span>
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
 
-            {/* Search panel */}
+            {/* Unified Geo-Locked Partners Search Panel */}
             <div className="max-w-2xl rounded-[1.4rem] border border-ink/10 bg-white p-2.5 shadow-card">
-              <div className="flex items-center gap-1 border-b border-borderLight px-1 pb-2">
+              <div className="flex flex-nowrap items-center justify-between gap-0.5 overflow-x-auto border-b border-borderLight px-0.5 pb-2 sm:justify-start sm:gap-1 sm:px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button
+                  type="button"
+                  onClick={() => setSearchTab("partners")}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+                    searchTab === "partners"
+                      ? "bg-ink text-white shadow-sm"
+                      : "text-textSecondary hover:bg-background hover:text-textPrimary"
+                  }`}
+                >
+                  <BadgeCheck className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
+                  <span>All Partners</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSearchTab("venues")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                     searchTab === "venues"
                       ? "bg-ink text-white shadow-sm"
                       : "text-textSecondary hover:bg-background hover:text-textPrimary"
                   }`}
                 >
-                  <Building2 className="h-4 w-4" />
-                  <span>Venues</span>
+                  <Building2 className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
+                  <span>Venue Partners</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSearchTab("vendors")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all sm:gap-1.5 sm:px-3.5 sm:text-sm ${
                     searchTab === "vendors"
                       ? "bg-ink text-white shadow-sm"
                       : "text-textSecondary hover:bg-background hover:text-textPrimary"
                   }`}
                 >
-                  <Users className="h-4 w-4" />
-                  <span>Vendors &amp; production</span>
+                  <Users className="hidden h-3.5 w-3.5 sm:block sm:h-4 sm:w-4" />
+                  <span>Vendor Partners</span>
                 </button>
-                <span className="ml-auto hidden items-center gap-1.5 pr-2 text-[11px] font-semibold text-textMuted sm:inline-flex">
-                  <Sparkles className="h-3.5 w-3.5 text-accent" />
-                  Guided planning
+                <span className="ml-auto hidden shrink-0 items-center gap-1 pr-2 text-[11px] font-semibold whitespace-nowrap text-textMuted md:inline-flex">
+                  <MapPin className="h-3.5 w-3.5 text-accent" />
+                  Near you
                 </span>
               </div>
               <form onSubmit={handleHeroSearch} className="flex flex-col gap-2 pt-2 sm:flex-row">
@@ -308,20 +323,26 @@ export default function HomePage() {
                     type="text"
                     value={heroQuery}
                     onChange={(event) => setHeroQuery(event.target.value)}
-                    aria-label={searchTab === "venues" ? "Search venues" : "Search vendors"}
-                    placeholder={
-                      searchTab === "venues"
-                        ? "Search by city, venue or space type"
-                        : "Search by service, crew or city"
-                    }
+                    aria-label="Search partners by city or name"
+                    placeholder="Search city or partner (e.g. Raipur)"
                     className="w-full rounded-xl border border-transparent bg-background py-3 pl-11 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
                   />
                 </div>
+                <select
+                  value={heroRadius}
+                  onChange={(event) => setHeroRadius(Number(event.target.value))}
+                  aria-label="Nearby search radius"
+                  className="rounded-xl border border-borderLight bg-background px-3 py-3 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
+                >
+                  <option value={50}>+ 50 km</option>
+                  <option value={150}>+ 150 km</option>
+                  <option value={300}>+ 300 km</option>
+                </select>
                 <button
                   type="submit"
-                  className="gradient-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-sm transition"
+                  className="gradient-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm transition"
                 >
-                  <span>Search {searchTab === "venues" ? "venues" : "vendors"}</span>
+                  <span>Search Partners</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
@@ -329,9 +350,9 @@ export default function HomePage() {
 
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-textSecondary">
               {[
-                "Venues & vendors in one place",
-                "25/50/25 milestone payments",
-                "Layout checks (planning aid)",
+                "Only your city & nearby",
+                "Pay your way (4 plans)",
+                "3D space preview",
                 "Event-day checklist",
               ].map((item) => (
                 <span key={item} className="inline-flex items-center gap-1.5">
@@ -434,14 +455,12 @@ export default function HomePage() {
                   </div>
 
                   <div className="mt-4 min-h-[190px]">
-                    <AnimatePresence mode="wait">
                     {previewTab === "plan" && (
                       <motion.div
                         key="plan"
-                        initial={{ opacity: 0, y: 10 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="space-y-3"
                       >
                         <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-white/10 p-3 text-xs leading-relaxed text-white/85">
@@ -478,10 +497,9 @@ export default function HomePage() {
                     {previewTab === "venues" && (
                       <motion.div
                         key="venues"
-                        initial={{ opacity: 0, y: 10 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="space-y-2.5"
                       >
                         {(venues.length > 0
@@ -516,7 +534,12 @@ export default function HomePage() {
                             <img
                               src={venue.image}
                               alt={venue.name}
-                              className="h-12 w-14 rounded-lg object-cover"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src =
+                                  "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?q=80&w=300&auto=format&fit=crop";
+                              }}
+                              className="h-12 w-14 shrink-0 rounded-lg object-cover"
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xs font-bold text-white">{venue.name}</p>
@@ -531,10 +554,9 @@ export default function HomePage() {
                     {previewTab === "budget" && (
                       <motion.div
                         key="budget"
-                        initial={{ opacity: 0, y: 10 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="space-y-3.5"
                       >
                         {[
@@ -548,22 +570,21 @@ export default function HomePage() {
                               <span>{row.label}</span>
                               <span className="text-white">{row.pct}%</span>
                             </div>
-                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10">
                               <motion.div
                                 initial={{ width: "0%" }}
                                 animate={{ width: `${row.pct}%` }}
-                                transition={{ duration: 0.65, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                                transition={{ duration: 0.55, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
                                 className={`h-full rounded-full ${row.color}`}
                               />
                             </div>
                           </div>
                         ))}
-                        <p className="pt-1 text-[10px] text-white/45">
-                          Escrow milestones: 25% booking · 50% production · 25% event day
+                        <p className="pt-1 text-[10px] text-white/55">
+                          Payment plans: 80-20 · 30-50-20 · 50-50 · 100% at once
                         </p>
                       </motion.div>
                     )}
-                    </AnimatePresence>
                   </div>
                 </div>
               </div>
@@ -578,7 +599,7 @@ export default function HomePage() {
               { node: <CountUpNumber value={counts.venues} fallback={statVenues} />, label: "Venues listed", icon: Building2 },
               { node: <CountUpNumber value={counts.vendors} fallback={statVendors} />, label: "Production partners", icon: Users },
               { node: <CountUpNumber value={counts.locations} fallback={statLocations} />, label: "Cities & regions", icon: MapPin },
-              { node: "25/50/25", label: "Milestone payments", icon: ShieldCheck },
+              { node: "4 plans", label: "Flexible payment models", icon: ShieldCheck },
             ].map((stat) => (
               <div key={stat.label} className="flex items-center gap-3 rounded-xl p-2 sm:gap-4 sm:p-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background text-accent-dark sm:h-12 sm:w-12">
@@ -622,7 +643,7 @@ export default function HomePage() {
                     <img
                       src={partner.src}
                       alt={partner.name}
-                      loading="lazy"
+                      loading="eager"
                       className="max-h-9 max-w-[122px] object-contain mix-blend-multiply"
                     />
                   )}
@@ -636,185 +657,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ================= WHAT YOU GET (USER-FIRST) ================= */}
-      <section className="relative bg-background py-24 lg:py-32">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-            <div className="max-w-2xl space-y-4">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Why Eventalogy
-              </p>
-              <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-textPrimary sm:text-4xl lg:text-[2.75rem] lg:leading-[1.08]">
-                Everything you need,
-                <br />
-                <span className="gradient-text-cool">in one simple place.</span>
-              </h2>
-              <p className="max-w-xl text-sm leading-relaxed text-textSecondary sm:text-base">
-                Plan your event, compare real options, pay by milestone and keep support on event
-                day — for weddings, corporate events, concerts and campus programmes.
-              </p>
-            </div>
-            <Link
-              href="/services"
-              className="inline-flex items-center gap-1.5 self-start rounded-full border border-ink/15 bg-white px-5 py-2.5 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 md:self-auto"
-            >
-              <span>Explore services</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+      {/* ================= WHY CHOOSE EVENTALOGY (OLD WAY VS US) ================= */}
+      <WhyChooseEventalogy />
 
-          {/* Open, wide-gapped 2x2 editorial pillars */}
-          <div className="mt-16 grid grid-cols-1 gap-x-16 gap-y-14 md:grid-cols-2">
-            {/* 1. Guided planner & safe layouts */}
-            <div className="flex flex-col justify-between border-t border-ink/10 pt-8">
-              <div>
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-goldLight text-brand-goldDark">
-                  <ReceiptText className="h-5 w-5" />
-                </span>
-                <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-textPrimary">
-                  Plan &amp; budget in minutes
-                </h3>
-                <p className="mt-2.5 max-w-md text-sm leading-relaxed text-textSecondary sm:text-base">
-                  Share your date, city, guests and budget to get a clear plan, an itemised budget
-                  split and layout checks that flag things to review.
-                </p>
-              </div>
-              <div className="mt-6 max-w-md space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-semibold">
-                  <span className="text-textSecondary">Category budget</span>
-                  <span className="text-textPrimary">100% mapped</span>
-                </div>
-                <div className="flex h-2 overflow-hidden rounded-full bg-surfaceElevated">
-                  <AnimatedBar width="42%" className="h-full bg-accent" delay={0.1} />
-                  <AnimatedBar width="26%" className="h-full bg-brand-goldBright" delay={0.22} />
-                  <AnimatedBar width="22%" className="h-full bg-accent-magenta" delay={0.34} />
-                  <AnimatedBar width="10%" className="h-full bg-emerald-500" delay={0.46} />
-                </div>
-                <p className="flex items-center gap-1.5 pt-1 text-xs font-semibold text-emerald-700">
-                  <FileCheck2 className="h-3.5 w-3.5" /> Layout checks are a planning aid
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setProofModal("breakdown")}
-                className="mt-6 inline-flex items-center gap-1.5 self-start text-sm font-bold text-accent-dark transition hover:text-textPrimary"
-              >
-                <span>See sample breakdown</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
+      {/* ================= LIVE ANIMATED PRODUCT REEL ================= */}
+      <ProductMotionReel />
 
-            {/* 2. Venues & vendors */}
-            <div className="flex flex-col justify-between border-t border-ink/10 pt-8">
-              <div>
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                  <BadgeCheck className="h-5 w-5" />
-                </span>
-                <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-textPrimary">
-                  Venues &amp; vendors in one place
-                </h3>
-                <p className="mt-2.5 max-w-md text-sm leading-relaxed text-textSecondary sm:text-base">
-                  Browse venues, catering, decor, audio, lighting, stage and power partners. Compare
-                  listings and shortlist what fits your event.
-                </p>
-              </div>
-              <div className="mt-6 flex max-w-md flex-wrap gap-2">
-                {["Venues", "Production partners", "Catering & decor", "Audio, lighting & power"].map(
-                  (tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-textPrimary shadow-sm"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      {tag}
-                    </span>
-                  )
-                )}
-              </div>
-              <Link
-                href="/browse"
-                className="mt-6 inline-flex items-center gap-1.5 self-start text-sm font-bold text-accent-dark transition hover:text-textPrimary"
-              >
-                <span>Browse the catalog</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-
-            {/* 3. Milestone escrow */}
-            <div className="flex flex-col justify-between border-t border-ink/10 pt-8">
-              <div>
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-goldLight text-accent-dark">
-                  <LockKeyhole className="h-5 w-5" />
-                </span>
-                <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-textPrimary">
-                  Pay by milestone
-                </h3>
-                <p className="mt-2.5 max-w-md text-sm leading-relaxed text-textSecondary sm:text-base">
-                  Release payments in clear steps — 25% at booking, 50% before production and 25%
-                  after you sign off on event day.
-                </p>
-              </div>
-              <div className="mt-6 flex max-w-md items-center gap-3">
-                {[
-                  ["25%", "Booking"],
-                  ["50%", "Production"],
-                  ["25%", "Event day"],
-                ].map(([pct, label], index) => (
-                  <div key={label} className="flex flex-1 items-center gap-3">
-                    <div>
-                      <p className="font-display text-2xl font-extrabold text-textPrimary">{pct}</p>
-                      <p className="text-[11px] font-semibold text-textMuted">{label}</p>
-                    </div>
-                    {index < 2 && <ArrowRight className="h-4 w-4 shrink-0 text-accent" />}
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setProofModal("escrow")}
-                className="mt-6 inline-flex items-center gap-1.5 self-start text-sm font-bold text-accent-dark transition hover:text-textPrimary"
-              >
-                <span>Preview escrow flow</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* 4. Dedicated coordinator */}
-            <div className="flex flex-col justify-between border-t border-ink/10 pt-8">
-              <div>
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-light text-accent-dark">
-                  <UserCheck className="h-5 w-5" />
-                </span>
-                <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-textPrimary">
-                  Support on event day
-                </h3>
-                <p className="mt-2.5 max-w-md text-sm leading-relaxed text-textSecondary sm:text-base">
-                  A coordinator on-site to help with vendor arrivals, checklists, stage and sound
-                  checks and guest flow.
-                </p>
-              </div>
-              <div className="mt-6 flex max-w-md flex-wrap gap-x-6 gap-y-2.5">
-                {["Vendor check-in", "Stage & sound check", "Guest flow & exits"].map((task) => (
-                  <p key={task} className="flex items-center gap-2 text-xs font-semibold text-textPrimary sm:text-sm">
-                    <ClipboardList className="h-4 w-4 shrink-0 text-accent" />
-                    {task}
-                  </p>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setProofModal("checklist")}
-                className="mt-6 inline-flex items-center gap-1.5 self-start text-sm font-bold text-accent-dark transition hover:text-textPrimary"
-              >
-                <span>Try sample D-day checklist</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ================= VISUAL PLANNING CHARTS (DONUT + ESCROW CURVE) ================= */}
+      {/* ================= VISUAL PLANNING CHARTS (DONUT + PAYMENT CURVE) ================= */}
       <EventVisuals />
 
       {/* ================= INTERACTIVE ROADMAP + SAMPLE OUTREACH ================= */}
@@ -890,80 +739,10 @@ export default function HomePage() {
               </Link>
             </div>
           ) : (
-            <div className="mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-2 md:gap-5 md:overflow-visible md:pb-0 lg:grid-cols-3">
-              {venues.slice(0, 3).map((venue) => (
-                <Link
-                  key={venue.id}
-                  href={`/browse/${venue.id}`}
-                  className="card-lift group flex w-[82%] shrink-0 snap-start flex-col overflow-hidden rounded-[1.4rem] border border-ink/10 bg-white md:w-auto"
-                >
-                  <div className="relative h-44 w-full overflow-hidden bg-surfaceElevated">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={venue.image}
-                      alt={venue.name}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <span className="absolute left-3 top-3 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-bold text-white">
-                      {venue.spaceType}
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="font-display text-lg font-bold tracking-tight text-textPrimary">
-                      {venue.name}
-                    </h3>
-                    <p className="mt-1 flex items-center gap-1.5 text-sm text-textSecondary">
-                      <MapPin className="h-3.5 w-3.5 text-accent" />
-                      {venue.fullCity}
-                    </p>
-                    <div className="mt-4 flex items-center justify-between border-t border-borderLight pt-3.5 text-sm">
-                      <span className="font-semibold text-textPrimary">{venue.capacityLabel}</span>
-                      <span className="font-bold text-accent-dark">{venue.tariff}</span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-              {vendors.slice(0, 3).map((vendor) => (
-                <Link
-                  key={vendor.id}
-                  href={`/browse/${vendor.id}`}
-                  className="card-lift group flex w-[82%] shrink-0 snap-start flex-col overflow-hidden rounded-[1.4rem] border border-ink/10 bg-white md:w-auto"
-                >
-                  <div className="relative h-32 w-full overflow-hidden bg-surfaceElevated">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={vendor.image}
-                      alt={vendor.name}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <span className="absolute left-3 top-3 rounded-full bg-ink/90 px-2.5 py-1 text-[10px] font-bold text-white">
-                      {vendor.category}
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h3 className="font-display text-lg font-bold tracking-tight text-textPrimary">
-                      {vendor.name}
-                    </h3>
-                    <p className="mt-1 flex items-center gap-1.5 text-sm text-textSecondary">
-                      <MapPin className="h-3.5 w-3.5 text-accent" />
-                      {vendor.city}
-                    </p>
-                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-textSecondary">
-                      {vendor.manifest}
-                    </p>
-                    <div className="mt-4 flex items-center justify-between border-t border-borderLight pt-3.5 text-sm">
-                      <span className="text-xs font-semibold text-textMuted">{vendor.tier}</span>
-                      <span className="font-bold text-accent-dark">{vendor.pricing}</span>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
+            <FeaturedPartnersShowcase venues={venues} vendors={vendors} />
           )}
-          <p className="mt-6 text-xs leading-relaxed text-textMuted">
-            Listing details are shared by venues and production partners. Confirm availability,
-            pricing, documents and terms directly with the venue or partner before paying any
-            advance.
+          <p className="mt-6 text-xs text-textMuted">
+            Partner-provided details — confirm availability and final quotes before booking.
           </p>
         </div>
       </section>
@@ -1069,35 +848,27 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ================= SMALL MCP / CONNECTORS SECTION ================= */}
-      <section className="border-b border-ink/10 bg-surface py-8">
+      {/* ================= JOIN AS A PARTNER STRIP ================= */}
+      <section className="border-b border-ink/10 bg-surface py-10">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-accent-dark">
-              Developer tools
+              For Venues &amp; Production Teams
             </p>
-            <h2 className="mt-0.5 font-display text-lg font-bold text-textPrimary">
-              MCP Server &amp; Connectors
+            <h2 className="mt-0.5 font-display text-xl font-bold text-textPrimary sm:text-2xl">
+              Own a venue or event service?
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-textSecondary sm:text-sm">
-              Connect supported tools through the Eventalogy MCP server and manage scoped connector
-              keys in Studio.
+            <p className="mt-1 max-w-xl text-sm text-textSecondary">
+              List your business once and get real, ready-to-book requests from hosts in your city.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <code className="rounded-full border border-borderLight bg-white px-3 py-1.5 font-mono text-[11px] text-textSecondary">
-              POST /mcp
-            </code>
-            <code className="rounded-full border border-borderLight bg-white px-3 py-1.5 font-mono text-[11px] text-textSecondary">
-              /api/connectors/keys
-            </code>
-            <Link
-              href="/releases"
-              className="inline-flex items-center gap-1.5 font-bold text-accent-dark transition hover:text-textPrimary"
-            >
-              Releases &amp; setup <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <Link
+            href="/partner"
+            className="gradient-cta inline-flex shrink-0 items-center gap-2 self-start rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition lg:self-auto"
+          >
+            <span>Join as a Partner</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
         </div>
       </section>
 

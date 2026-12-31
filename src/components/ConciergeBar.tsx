@@ -16,7 +16,7 @@ export default function ConciergeBar() {
 
   return (
     <>
-      {/* Desktop compact floating WhatsApp button (avoids overlapping footer/CTA links) */}
+      {/* Desktop compact floating WhatsApp button */}
       {!hideFloatingOn && (
         <a
           href={WHATSAPP_URL}
@@ -24,9 +24,9 @@ export default function ConciergeBar() {
           rel="noopener noreferrer"
           aria-label="Chat with Eventalogy support on WhatsApp"
           title="Chat with Eventalogy support"
-          className="group fixed bottom-5 right-5 z-40 hidden h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-ink text-white shadow-card transition-all hover:scale-105 hover:bg-accent-dark md:inline-flex"
+          className="group fixed bottom-4 right-4 z-40 hidden h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-ink/95 text-white shadow-lg transition-all hover:scale-105 hover:bg-accent-dark md:inline-flex"
         >
-          <MessageCircle className="h-5 w-5 text-emerald-400 transition-colors group-hover:text-white" />
+          <MessageCircle className="h-[18px] w-[18px] text-emerald-400 transition-colors group-hover:text-white" />
           <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink bg-emerald-400" />
           <span className="pointer-events-none absolute right-14 whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-[11px] font-semibold text-white opacity-0 shadow-card transition-opacity group-hover:opacity-100">
             Chat on WhatsApp

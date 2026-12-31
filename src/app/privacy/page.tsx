@@ -166,7 +166,7 @@ export default function PrivacyPolicyPage() {
             <p><strong>10.2</strong> We do not knowingly collect data from children without verified parental consent.</p>
           </section>
 
-          <section className="space-y-2">
+          <section id="grievance" className="scroll-mt-24 space-y-2">
             <h2 className="text-lg font-bold text-[#18181B]">11. Grievance Redressal</h2>
             <p><strong>11.1</strong> In compliance with Indian law, we have appointed a Grievance Officer:</p>
             <ul className="pl-5 list-disc space-y-1">

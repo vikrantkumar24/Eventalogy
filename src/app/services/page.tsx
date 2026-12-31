@@ -20,14 +20,14 @@ export default function ServicesPage() {
           title: "Venues, catering, decor & production",
           body: "Plan venues, catering, decor, photography and production for weddings, sangeets and receptions.",
           href: "/browse?tab=venues",
-          cta: "Browse venues",
+          cta: "Browse Venue Partners",
         },
         {
           tag: "Corporate events",
           title: "Summits, launches & award nights",
           body: "Find convention halls and production teams and compare their quotes against the same brief.",
           href: "/browse?tab=vendors",
-          cta: "Browse vendors",
+          cta: "Browse Vendor Partners",
         },
         {
           tag: "Concerts & shows",

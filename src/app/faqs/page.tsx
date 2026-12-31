@@ -19,9 +19,9 @@ const FAQ_ITEMS = [
   {
     tag: "Quotes",
     title: "How do vendor quotes work?",
-    body: "Vendors reply with itemised quotes. Compare them and accept the ones you want; accepting a quote records a payment milestone for that booking.",
-    href: "/browse?tab=vendors",
-    cta: "Browse vendors",
+    body: "Partners send clear, line-by-line quotes. Compare them side by side and accept only the ones that fit — then pick your payment plan.",
+    href: "/browse",
+    cta: "Browse Partners",
   },
   {
     tag: "Payments",
@@ -43,6 +43,13 @@ const FAQ_ITEMS = [
     body: "No. Floorplan checks are planning aids that flag possible issues like narrow exits. Always confirm final layouts with the venue and qualified professionals.",
     href: "/terms",
     cta: "Read the terms",
+  },
+  {
+    tag: "Refunds",
+    title: "What is the refund timeline if I cancel?",
+    body: "Cancellation eligibility depends on the partner's written policy and payments already recorded. Once a refund is approved, it is initiated back to your original payment method — bank/UPI credit typically takes 5–7 business days.",
+    href: "/refund-policy",
+    cta: "Read refund policy",
   },
   {
     tag: "Support",

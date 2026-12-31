@@ -65,7 +65,7 @@ export default function SitemapPageShell({
               href="/browse"
               className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
             >
-              <span>Browse venues &amp; vendors</span>
+              <span>Browse Partners</span>
             </Link>
           </div>
         </div>

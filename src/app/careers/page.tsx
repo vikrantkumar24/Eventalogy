@@ -4,7 +4,7 @@ import SitemapPageShell from "@/components/SitemapPageShell";
 export const metadata: Metadata = {
   title: "Careers",
   description:
-    "Work with the Eventalogy team across web and Flutter engineering, venue and vendor partnerships, and customer support in India.",
+    "Work with the Eventalogy team across web and Flutter engineering, partner onboarding, and customer support in India.",
   alternates: { canonical: "/careers" },
 };
 
@@ -24,7 +24,7 @@ export default function CareersPage() {
         },
         {
           tag: "Partnerships",
-          title: "Venue & vendor onboarding",
+          title: "Partner onboarding",
           body: "We work with venues, caterers and production teams to keep listings accurate and helpful.",
         },
         {

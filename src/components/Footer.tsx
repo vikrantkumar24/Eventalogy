@@ -9,7 +9,7 @@ const FOOTER_LINKS = [
     title: "Product",
     links: [
       { label: "Our Services", href: "/services" },
-      { label: "Venues & Vendors", href: "/browse" },
+      { label: "Partners", href: "/browse" },
       { label: "Cost Estimate", href: "/cost-estimator" },
       { label: "Create Your Event", href: "/app" },
       { label: "Pricing", href: "/pricing" },
@@ -22,7 +22,7 @@ const FOOTER_LINKS = [
       { label: "Case Studies", href: "/resources/case-studies" },
       { label: "Event Templates", href: "/resources/templates" },
       { label: "How payments work", href: "/escrow" },
-      { label: "MCP server & connectors", href: "/releases" },
+      { label: "Refund Policy", href: "/refund-policy" },
     ],
   },
   {
@@ -74,7 +74,8 @@ export default function Footer() {
               />
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
-              Plan your event with venues, vendors and a clear budget — with milestone payments
+              Plan your event with venue &amp; vendor partners and a clear budget — with 4 flexible
+              payment plans (80-20, 30-50-20, 50-50, 100%)
               and support on event day.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -152,21 +153,34 @@ export default function Footer() {
             <span className="hidden text-slate-400 sm:inline"> · CIN: U56210CT2026PTC021046</span>
           </p>
           <div className="flex flex-wrap items-center gap-5 md:pr-16">
+            <Link href="/partner" className="font-semibold text-[#F5D77A] transition-colors hover:text-white">
+              Join as a Partner
+            </Link>
+            <Link href="/refund-policy" className="text-slate-300 transition-colors hover:text-white">
+              Refund Policy
+            </Link>
+            <Link href="/privacy#grievance" className="text-slate-300 transition-colors hover:text-white">
+              Grievance Officer
+            </Link>
             <Link href="/terms" className="text-slate-300 transition-colors hover:text-white">
               Terms
             </Link>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("eventalogy:open-consent"))}
+              className="text-slate-300 transition-colors hover:text-white"
+            >
+              Cookie settings
+            </button>
             <Link href="/privacy" className="text-slate-300 transition-colors hover:text-white">
               Privacy
             </Link>
             <Link href="/escrow" className="text-slate-300 transition-colors hover:text-white">
-              Escrow
+              Protected Payments
             </Link>
-            <Link href="/releases" className="text-slate-300 transition-colors hover:text-white">
+            <Link href="/releases" className="text-slate-400 transition-colors hover:text-white">
               Releases
             </Link>
-            <a href="/llms.txt" className="text-slate-300 transition-colors hover:text-white">
-              llms.txt
-            </a>
           </div>
         </div>
       </div>

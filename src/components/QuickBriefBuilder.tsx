@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   Sparkles,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 
 const EVENT_TYPES = [
@@ -61,10 +62,30 @@ function getNextMonths(count = 12): string[] {
 export default function QuickBriefBuilder() {
   const monthOptions = useMemo(() => getNextMonths(12), []);
   const [eventType, setEventType] = useState<(typeof EVENT_TYPES)[number]["label"]>("Wedding");
+  const [selectedPkg, setSelectedPkg] = useState("");
   const [city, setCity] = useState("");
   const [date, setDate] = useState("");
   const [guests, setGuests] = useState("");
   const [budget, setBudget] = useState("");
+
+  // Pre-fill brief when navigated from /pricing templates or /browse empty states
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paramType = params.get("type");
+    if (paramType && EVENT_TYPES.some((t) => t.label.toLowerCase() === paramType.toLowerCase())) {
+      const matched = EVENT_TYPES.find((t) => t.label.toLowerCase() === paramType.toLowerCase());
+      if (matched) setEventType(matched.label);
+    }
+    const paramPkg = params.get("pkg");
+    if (paramPkg) setSelectedPkg(paramPkg);
+    const paramCity = params.get("city");
+    if (paramCity) setCity(paramCity);
+    const paramGuests = params.get("guests");
+    if (paramGuests && Number(paramGuests) > 0) setGuests(paramGuests);
+    const paramBudget = params.get("budget");
+    if (paramBudget && Number(paramBudget) > 0) setBudget(paramBudget);
+  }, []);
 
   const formattedBudget = useMemo(() => formatInr(budget), [budget]);
   const fullInrBudget = useMemo(() => {
@@ -75,7 +96,7 @@ export default function QuickBriefBuilder() {
   }, [budget]);
 
   const brief = useMemo(() => {
-    const parts = [`${eventType} event`];
+    const parts = [selectedPkg ? `${selectedPkg} (${eventType})` : `${eventType} event`];
     if (city.trim()) parts.push(`in ${city.trim()}`);
     if (date) parts.push(`around ${date}`);
     const guestNum = Number(guests);
@@ -88,7 +109,7 @@ export default function QuickBriefBuilder() {
       );
     }
     return `Hi Eventalogy! I want to plan a ${parts.join(" ")}. Please help me with venues, production partners and a budget plan.`;
-  }, [eventType, city, date, guests, fullInrBudget, formattedBudget]);
+  }, [eventType, selectedPkg, city, date, guests, fullInrBudget, formattedBudget]);
 
   const briefParam = brief
     .replace(/^Hi Eventalogy! I want to plan a /, "")
@@ -121,7 +142,7 @@ export default function QuickBriefBuilder() {
               into the planning studio or straight to our team on WhatsApp.
             </p>
             <div className="hidden flex-wrap gap-2 pt-2 lg:flex">
-              {["No spam calls", "Clear budget split", "25/50/25 escrow"].map((item) => (
+              {["No spam calls", "Clear budget split", "4 flexible payment plans"].map((item) => (
                 <span
                   key={item}
                   className="rounded-full border border-ink/10 bg-white px-3 py-1.5 text-[11px] font-semibold text-textSecondary"
@@ -135,6 +156,21 @@ export default function QuickBriefBuilder() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-8">
             {/* Form */}
             <div className="rounded-[1.6rem] border border-ink/10 bg-white p-5 shadow-soft sm:p-6">
+              {selectedPkg && (
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[#D4AF37]/45 bg-[#FFFDF6] px-3 py-2 text-xs font-semibold text-[#6F4E0E]">
+                  <span className="truncate">
+                    Customizing: <strong>{selectedPkg}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Clear selected package"
+                    onClick={() => setSelectedPkg("")}
+                    className="shrink-0 rounded-full p-0.5 hover:bg-black/5"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-textMuted">
                 Event type
               </p>
@@ -166,7 +202,7 @@ export default function QuickBriefBuilder() {
                     <input
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      placeholder="Raipur, Delhi, Mumbai…"
+                      placeholder="e.g. Raipur"
                       className="w-full rounded-xl border border-borderLight bg-background py-2.5 pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
                     />
                   </span>
@@ -205,7 +241,7 @@ export default function QuickBriefBuilder() {
                       value={guests}
                       onChange={(e) => setGuests(e.target.value)}
                       placeholder="e.g. 450"
-                      className="w-full rounded-xl border border-borderLight bg-background py-2.5 pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-borderLight bg-background py-2.5 pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted [appearance:textfield] focus:border-accent focus:bg-white focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                   </span>
                 </label>
@@ -222,9 +258,14 @@ export default function QuickBriefBuilder() {
                       value={budget}
                       onChange={(e) => setBudget(e.target.value)}
                       placeholder="e.g. 1500000"
-                      className="w-full rounded-xl border border-borderLight bg-background py-2.5 pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-borderLight bg-background py-2.5 pl-9 pr-3 text-sm text-textPrimary placeholder:text-textMuted [appearance:textfield] focus:border-accent focus:bg-white focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                     />
                   </span>
+                  {fullInrBudget && (
+                    <span className="mt-1 block text-[10px] font-semibold text-accent-dark">
+                      {fullInrBudget} ({formattedBudget})
+                    </span>
+                  )}
                 </label>
               </div>
 

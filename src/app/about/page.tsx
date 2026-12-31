@@ -51,10 +51,10 @@ export default function AboutPage() {
         {
           tag: "For customers",
           title: "Plan and compare in one workspace",
-          body: "Describe your event, review matching venues and vendor quotes, and see the itemised budget before you commit.",
+          body: "Tell us your event, compare local partner quotes side by side, and see every rupee clearly before you book.",
         },
         {
-          tag: "For venues & vendors",
+          tag: "For partners",
           title: "Clear briefs, fewer calls",
           body: "Partners receive structured requests with dates, guest counts and requirements, and can send quotes from their dashboard.",
         },

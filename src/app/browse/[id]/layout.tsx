@@ -61,9 +61,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   return {
-    title: "Venue & Vendor Listing",
+    title: "Partner Listing",
     description:
-      "View venue or production vendor details, pricing info and request quotes through Eventalogy.",
+      "View venue or vendor partner details, pricing info and request quotes through Eventalogy.",
     alternates: { canonical },
   };
 }

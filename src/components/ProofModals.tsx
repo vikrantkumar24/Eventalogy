@@ -17,30 +17,105 @@ import {
 
 export type ProofModalKind = "breakdown" | "escrow" | "checklist" | null;
 
-const ESCROW_STAGES = [
+const PAYMENT_MODELS_MODAL: Array<{
+  id: string;
+  label: string;
+  stages: Array<{
+    pct: string;
+    label: string;
+    title: string;
+    trigger: string;
+    holds: string;
+    signoff: string;
+  }>;
+}> = [
   {
-    pct: "25%",
-    label: "Booking",
-    title: "Venue & crew locked",
-    trigger: "Signed scope & approved plan",
-    holds: "Booking deposit held safely while dates, deliverables and GST terms are confirmed.",
-    signoff: "Host approves plan + admin review passes before vendor enquiries release.",
+    id: "80-20",
+    label: "80-20",
+    stages: [
+      {
+        pct: "80%",
+        label: "Booking",
+        title: "Fast venue & inventory lock",
+        trigger: "Signed scope & approved quote",
+        holds: "Locks priority dates and core production resources upfront on your booking record.",
+        signoff: "Host approves quote and completes verified Razorpay checkout.",
+      },
+      {
+        pct: "20%",
+        label: "Completion",
+        title: "Final delivery balance",
+        trigger: "Event-day completion sign-off",
+        holds: "Remaining 20% stays due until the event wraps per agreed scope.",
+        signoff: "Host confirms completion inside the workspace and clears final payment.",
+      },
+    ],
   },
   {
-    pct: "50%",
-    label: "Production",
-    title: "Prep & fabrication ready",
-    trigger: "Vendor milestones & layout check",
-    holds: "Production tranche unlocks only once decor, stage, AV and setup specs are confirmed.",
-    signoff: "Coordinator verifies technical rider, exit widths and capacity checklist.",
+    id: "30-50-20",
+    label: "30-50-20",
+    stages: [
+      {
+        pct: "30%",
+        label: "Booking",
+        title: "Venue & crew locked",
+        trigger: "Signed scope & approved plan",
+        holds: "Initial deposit confirms dates, deliverables and tax-clear terms.",
+        signoff: "Host approves plan and completes first verified payment.",
+      },
+      {
+        pct: "50%",
+        label: "Production",
+        title: "Prep & fabrication ready",
+        trigger: "Production milestones & layout check",
+        holds: "Production payment unlocks once decor, stage, sound and setup details are confirmed.",
+        signoff: "Coordinator reviews technical rider, layout checks and load-in readiness.",
+      },
+      {
+        pct: "20%",
+        label: "Completion",
+        title: "Show completed & signed off",
+        trigger: "D-day delivery verification",
+        holds: "Final 20% settles only after event execution concludes cleanly.",
+        signoff: "Host confirms completion inside the workspace.",
+      },
+    ],
   },
   {
-    pct: "25%",
-    label: "Event Day",
-    title: "Show completed & signed off",
-    trigger: "D-day delivery verification",
-    holds: "Final balance stays protected until the event concludes cleanly per agreed scope.",
-    signoff: "Host confirms completion inside the workspace and final payout settles.",
+    id: "50-50",
+    label: "50-50",
+    stages: [
+      {
+        pct: "50%",
+        label: "Booking",
+        title: "Half upfront to confirm",
+        trigger: "Signed scope & accepted quote",
+        holds: "Simple two-part split locking venue and production commitment equally.",
+        signoff: "Host accepts quote and pays the opening 50% step.",
+      },
+      {
+        pct: "50%",
+        label: "Completion",
+        title: "Half on completion",
+        trigger: "Event-day delivery sign-off",
+        holds: "Remaining 50% clears once the event concludes as agreed.",
+        signoff: "Host confirms completion and records final settlement.",
+      },
+    ],
+  },
+  {
+    id: "100",
+    label: "100% at once",
+    stages: [
+      {
+        pct: "100%",
+        label: "Full Payment",
+        title: "Paid in a single checkout",
+        trigger: "Accepted quote & checkout",
+        holds: "One verified Razorpay transaction clears the entire booking balance with zero follow-up dues.",
+        signoff: "Server verifies payment signature and marks the booking paid immediately.",
+      },
+    ],
   },
 ];
 
@@ -60,6 +135,7 @@ export default function ProofModals({
   open: ProofModalKind;
   onClose: () => void;
 }) {
+  const [paymentModelId, setPaymentModelId] = useState("30-50-20");
   const [escrowStep, setEscrowStep] = useState(0);
   const [checked, setChecked] = useState<string[]>(["handover", "safety", "av"]);
 
@@ -77,7 +153,10 @@ export default function ProofModals({
   };
 
   const progressPct = Math.round((checked.length / INITIAL_CHECKLIST.length) * 100);
-  const currentEscrow = ESCROW_STAGES[escrowStep];
+  const activeModel =
+    PAYMENT_MODELS_MODAL.find((m) => m.id === paymentModelId) || PAYMENT_MODELS_MODAL[1];
+  const safeStep = Math.min(escrowStep, activeModel.stages.length - 1);
+  const currentEscrow = activeModel.stages[safeStep];
 
   return (
     <AnimatePresence>
@@ -120,7 +199,7 @@ export default function ProofModals({
               </span>
             </div>
             <h3 id="proof-modal-title" className="mt-3 pr-10 font-display text-2xl font-extrabold tracking-tight text-textPrimary sm:text-3xl">
-              From scattered quotes to one itemised plan
+              From scattered quotes to one clear plan
             </h3>
             <p className="mt-1.5 text-sm text-textSecondary">
               See how Eventalogy organizes unformatted vendor messages into clear categories before
@@ -201,25 +280,57 @@ export default function ProofModals({
           </div>
         )}
 
-        {/* 2. INTERACTIVE 25/50/25 ESCROW FLOW */}
+        {/* 2. INTERACTIVE 4-MODEL PAYMENT PLAN FLOW */}
         {open === "escrow" && (
           <div>
             <div className="pr-12">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-goldLight px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-goldDark sm:text-[11px]">
                 <LockKeyhole className="h-3.5 w-3.5 shrink-0" />
-                Interactive preview
+                4 payment models
               </span>
             </div>
             <h3 id="proof-modal-title" className="mt-3 pr-10 font-display text-2xl font-extrabold tracking-tight text-textPrimary sm:text-3xl">
-              How 25 / 50 / 25 milestone escrow protects both sides
+              Choose the payment model that fits your event
             </h3>
             <p className="mt-1.5 text-sm text-textSecondary">
-              Click any milestone below to see what unlocks each payment release.
+              Switch between 80-20, 30-50-20, 50-50, and 100% at once to inspect every step.
             </p>
 
-            <div className="mt-6 grid grid-cols-3 gap-2.5">
-              {ESCROW_STAGES.map((stage, idx) => {
-                const active = idx === escrowStep;
+            {/* Model selector tabs */}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {PAYMENT_MODELS_MODAL.map((m) => {
+                const selected = m.id === paymentModelId;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setPaymentModelId(m.id);
+                      setEscrowStep(0);
+                    }}
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                      selected
+                        ? "bg-ink text-white shadow-sm"
+                        : "border border-borderLight bg-background text-textSecondary hover:border-ink/30"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className={`mt-5 grid gap-2.5 ${
+                activeModel.stages.length === 1
+                  ? "grid-cols-1"
+                  : activeModel.stages.length === 2
+                  ? "grid-cols-2"
+                  : "grid-cols-3"
+              }`}
+            >
+              {activeModel.stages.map((stage, idx) => {
+                const active = idx === safeStep;
                 return (
                   <button
                     key={stage.label}
@@ -252,7 +363,7 @@ export default function ProofModals({
 
             <div className="mt-5 rounded-2xl border border-borderLight bg-background p-5">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-accent-dark">
-                Milestone 0{escrowStep + 1} · {currentEscrow.pct} ({currentEscrow.label})
+                Step 0{safeStep + 1} · {currentEscrow.pct} ({currentEscrow.label})
               </p>
               <h4 className="mt-1 font-display text-xl font-bold text-textPrimary">
                 {currentEscrow.title}
@@ -292,7 +403,7 @@ export default function ProofModals({
                 onClick={onClose}
                 className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold text-white"
               >
-                Plan with escrow <ArrowRight className="h-3.5 w-3.5" />
+                Plan with protected payments <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>

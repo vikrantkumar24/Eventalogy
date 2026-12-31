@@ -61,8 +61,29 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
 
   if (status === "loading") {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-sm text-textSecondary">Loading listing...</p>
+      <div className="min-h-screen bg-background">
+        <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 lg:px-8 animate-pulse">
+          <div className="h-4 w-32 rounded bg-surfaceElevated" />
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="space-y-6 lg:col-span-7">
+              <div className="h-72 rounded-2xl bg-surfaceElevated sm:h-96" />
+              <div className="space-y-4 rounded-2xl border border-borderLight bg-surface p-6 sm:p-8">
+                <div className="h-8 w-2/3 rounded bg-surfaceElevated" />
+                <div className="h-4 w-1/3 rounded bg-surfaceElevated" />
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <div className="h-20 rounded-xl bg-background" />
+                  <div className="h-20 rounded-xl bg-background" />
+                </div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-borderLight bg-surface p-6 space-y-4 lg:col-span-5">
+              <div className="h-4 w-28 rounded bg-surfaceElevated" />
+              <div className="h-8 w-1/2 rounded bg-surfaceElevated" />
+              <div className="h-12 w-full rounded-full bg-surfaceElevated" />
+              <div className="h-12 w-full rounded-full bg-background" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -100,9 +121,9 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
   const image = venue ? venue.image : vendor!.image;
   const rating = venue ? venue.rating : vendor!.rating;
   const priceLabel = venue ? venue.tariff : vendor!.pricing;
-  const listingBadge = isVenue ? "Listed venue" : "Listed partner";
+  const listingBadge = isVenue ? "Venue Partner" : "Vendor Partner";
   const tags = venue ? venue.tags : [];
-  const backHref = isVenue ? "/browse?tab=venues" : "/browse?tab=vendors";
+  const backHref = "/browse";
 
   return (
     <div className="bg-background text-textPrimary">
@@ -120,25 +141,41 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-textSecondary transition-colors hover:text-textPrimary"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to {isVenue ? "venues" : "vendors"}</span>
+          <span>Back to Partners</span>
         </Link>
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-7">
             <div className="relative h-72 overflow-hidden rounded-2xl border border-borderLight bg-surfaceElevated sm:h-96">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image} alt={title} className="h-full w-full object-cover" />
+              <img
+                src={image}
+                alt={title}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = isVenue
+                    ? "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?q=80&w=1000&auto=format&fit=crop"
+                    : "https://images.unsplash.com/photo-1519225421980-715cb0215aed?q=80&w=1000&auto=format&fit=crop";
+                }}
+                className="h-full w-full object-cover"
+              />
               <div className="absolute left-4 top-4 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-3 py-1 text-xs font-semibold text-textPrimary shadow-sm">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold shadow-sm ${
+                    isVenue
+                      ? "border border-[#D4AF37]/60 bg-[#FFFDF6]/95 text-[#7A540E]"
+                      : "bg-ink/90 text-[#F5D77A]"
+                  }`}
+                >
                   {isVenue ? (
-                    <Building2 className="h-3.5 w-3.5 text-brand-goldDark" />
+                    <Building2 className="h-3.5 w-3.5" />
                   ) : (
-                    <Users className="h-3.5 w-3.5 text-brand-goldDark" />
+                    <Users className="h-3.5 w-3.5" />
                   )}
-                  <span>{venue ? venue.spaceType : vendor!.category}</span>
+                  <span>{listingBadge}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-surface/95 px-3 py-1 text-xs font-semibold text-textPrimary shadow-sm">
-                  <span>{listingBadge}</span>
+                  <span>{venue ? venue.spaceType : vendor!.category}</span>
                 </span>
               </div>
               {rating && (
@@ -219,6 +256,24 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                   </div>
                 </>
               )}
+
+              <div className="space-y-2 border-t border-borderLight pt-5">
+                <h2 className="text-sm font-semibold text-textPrimary">How booking works</h2>
+                <ul className="space-y-2 text-xs leading-relaxed text-textSecondary">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>No payment is charged here — click &ldquo;Plan with this {isVenue ? "venue" : "vendor"}&rdquo; to include them in your brief.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>Exact street address, availability, and final pricing are shared directly in a written quote before booking.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <span>Choose any of the 4 payment plans at checkout: 80-20, 30-50-20, 50-50, or 100% at once.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 
