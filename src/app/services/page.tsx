@@ -1,42 +1,43 @@
 import type { Metadata } from "next";
-import SitemapPageShell from "@/components/SitemapPageShell";
+import Link from "next/link";
+import { ArrowRight, Sparkles } from "lucide-react";
+import PageHero from "@/components/PageHero";
+import ServicesClientView from "@/components/ServicesClientView";
 
 export const metadata: Metadata = {
-  title: "Event Planning Services",
+  title: "Event Planning Services | Weddings, Birthdays, Corporate & Govt Functions",
   description:
-    "Plan weddings, corporate summits, product launches and live concerts with listed venues, catering, decor, stage, audio, lighting and power partners on Eventalogy.",
+    "Plan weddings, birthdays, anniversaries, family functions, corporate summits, college fests, concerts, and government programmes with Eventalogy partners across venues, makeup, mehendi, DJ, artists, tents, furniture, catering, decor, photography, security, transport, and power backup.",
   alternates: { canonical: "/services" },
 };
 
 export default function ServicesPage() {
   return (
-    <SitemapPageShell
-      eyebrow="What you can plan"
-      title="Plan the whole event, or just the part you need quotes for"
-      subtitle="Eventalogy is built around real venue and vendor listings and quotes. Start with a short brief and add to it as you go."
-      cards={[
-        {
-          tag: "Weddings & celebrations",
-          title: "Venues, catering, decor & production",
-          body: "Plan venues, catering, decor, photography and production for weddings, sangeets and receptions.",
-          href: "/browse?tab=venues",
-          cta: "Browse Venue Partners",
-        },
-        {
-          tag: "Corporate events",
-          title: "Summits, launches & award nights",
-          body: "Find convention halls and production teams and compare their quotes against the same brief.",
-          href: "/browse?tab=vendors",
-          cta: "Browse Vendor Partners",
-        },
-        {
-          tag: "Concerts & shows",
-          title: "Stage, audio, lighting & power",
-          body: "Put stage, audio, lighting and power requirements in one brief so vendors quote on the same scope.",
-          href: "/app",
-          cta: "Start a plan",
-        },
-      ]}
-    />
+    <div className="bg-background text-textPrimary">
+      <PageHero
+        eyebrow="What you can plan"
+        title="Every event type. Every service under one roof."
+        subtitle="From intimate birthdays and anniversaries to grand weddings, concerts, and government functions — book a single service or bundle venues, artists, tents, security, transport, and production together."
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/#quick-brief"
+            className="gradient-cta inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white shadow-glow transition"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Plan your event</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <a
+            href="#all-services"
+            className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/85 px-6 py-3 text-sm font-bold text-textPrimary transition hover:border-accent hover:bg-white"
+          >
+            <span>Jump to all 18 services ↓</span>
+          </a>
+        </div>
+      </PageHero>
+
+      <ServicesClientView />
+    </div>
   );
 }
