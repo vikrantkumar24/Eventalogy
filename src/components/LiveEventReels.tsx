@@ -38,7 +38,7 @@ export default function LiveEventReels() {
   };
 
   return (
-    <div className="mt-10 border-t border-white/10 pt-8">
+    <div className="mt-7 border-t border-white/10 pt-6 sm:mt-10 sm:pt-8">
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent">

@@ -60,21 +60,21 @@ export default function ToolWalkthroughStrip({
     <section
       className={
         dark
-          ? "border-b border-white/10 bg-[#141518] py-16 text-white lg:py-22"
-          : "border-b border-ink/10 bg-surface py-16 text-textPrimary lg:py-22"
+          ? "border-b border-white/10 bg-[#141518] py-11 text-white sm:py-16 lg:py-20"
+          : "border-b border-ink/10 bg-surface py-11 text-textPrimary sm:py-16 lg:py-20"
       }
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="grid grid-cols-1 items-center gap-7 sm:gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left: Clean nowadays.ai-style interactive step list */}
-          <div className="space-y-6 lg:col-span-5">
+          <div className="space-y-4 sm:space-y-6 lg:col-span-5">
             <div className="flex items-center justify-between gap-2">
               <p
                 className={`text-xs font-bold uppercase tracking-[0.2em] ${
                   dark ? "text-[#D4AF37]" : "text-accent-dark"
                 }`}
               >
-                Inside Eventalogy Studio
+                See it in action
               </p>
               <button
                 type="button"
@@ -93,15 +93,16 @@ export default function ToolWalkthroughStrip({
 
             <div>
               <h2 className="font-display text-3xl font-extrabold leading-[1.06] tracking-[-0.035em] sm:text-4xl">
-                How the tool{" "}
-                <span className="gradient-text">actually works.</span>
+                From idea to{" "}
+                <span className="gradient-text">show-ready.</span>
               </h2>
               <p
-                className={`mt-2.5 text-sm leading-relaxed ${
+                className={`mt-2 text-sm leading-relaxed ${
                   dark ? "text-white/65" : "text-textSecondary"
                 }`}
               >
-                Pick a step to watch a silent clip of the real 2D planner and 3D venue preview.
+                Watch real clips of Eventalogy Studio — plan in 2D, walk in 3D, and check guest flow
+                before you book.
               </p>
             </div>
 

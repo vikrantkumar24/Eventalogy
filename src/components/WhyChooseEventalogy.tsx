@@ -60,7 +60,7 @@ export default function WhyChooseEventalogy() {
   const [view, setView] = useState<"compare" | "flow">("compare");
 
   return (
-    <section className="border-b border-ink/10 bg-[#FAF8F5] py-24 lg:py-32">
+    <section className="border-b border-ink/10 bg-[#FAF8F5] py-11 sm:py-16 lg:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Open Editorial Header — zero enclosing card */}
         <div className="flex flex-col justify-between gap-8 md:flex-row md:items-end">
@@ -123,7 +123,7 @@ export default function WhyChooseEventalogy() {
               {COMPARE_ROWS.map((row, idx) => (
                 <div
                   key={row.id}
-                  className="grid grid-cols-1 items-center gap-6 py-9 lg:grid-cols-12 lg:gap-10 lg:py-11"
+                  className="grid grid-cols-1 items-center gap-4 py-6 sm:gap-6 sm:py-8 lg:grid-cols-12 lg:gap-10 lg:py-10"
                 >
                   {/* Left: Unboxed Title */}
                   <div className="lg:col-span-3">

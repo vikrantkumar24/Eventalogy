@@ -161,7 +161,7 @@ export default function EventVisuals() {
   const focusedNode = activePlan.nodes[Math.min(escrowFocus, activePlan.nodes.length - 1)];
 
   return (
-    <section className="border-b border-ink/10 bg-surface py-24 lg:py-32">
+    <section className="border-b border-ink/10 bg-surface py-11 sm:py-16 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-4">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
@@ -175,7 +175,7 @@ export default function EventVisuals() {
           </p>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="mt-8 grid grid-cols-1 items-start gap-7 sm:mt-10 sm:gap-10 lg:grid-cols-12 lg:gap-16">
           {/* ─── LEFT: OPEN-CANVAS BUDGET DONUT CHART (NO OUTER BOX) ─── */}
           <div className="lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-3">

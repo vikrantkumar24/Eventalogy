@@ -118,7 +118,7 @@ export default function QuickBriefBuilder() {
   const whatsappHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(brief)}`;
 
   return (
-    <section id="quick-brief" className="relative overflow-hidden border-y border-ink/10 bg-background py-24 lg:py-32 scroll-mt-16">
+    <section id="quick-brief" className="relative overflow-hidden border-y border-ink/10 bg-background py-11 sm:py-16 lg:py-24 scroll-mt-16">
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -127,7 +127,7 @@ export default function QuickBriefBuilder() {
         }}
       />
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="grid grid-cols-1 items-start gap-7 sm:gap-10 lg:grid-cols-12 lg:gap-16">
           <div className="space-y-3 lg:col-span-4">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
               30-second brief

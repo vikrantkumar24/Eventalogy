@@ -47,7 +47,6 @@ import EventVisuals from "@/components/EventVisuals";
 import OutreachInboxModal from "@/components/OutreachInboxModal";
 import { PlanningRoadmap, TrustFaq } from "@/components/TrustExtras";
 import WhyChooseEventalogy from "@/components/WhyChooseEventalogy";
-import ProductMotionReel from "@/components/ProductMotionReel";
 import FeaturedPartnersShowcase from "@/components/FeaturedPartnersShowcase";
 import LiveEventReels from "@/components/LiveEventReels";
 import ToolWalkthroughStrip from "@/components/ToolWalkthroughStrip";
@@ -235,7 +234,7 @@ export default function HomePage() {
           }}
         />
 
-        <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 pb-12 pt-10 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8 lg:pb-24 lg:pt-24">
+        <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-7 px-4 pb-8 pt-6 sm:gap-10 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8 lg:pb-24 lg:pt-24">
           <div className="space-y-5 sm:space-y-7 lg:col-span-7">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -573,7 +572,7 @@ export default function HomePage() {
         </div>
 
         {/* Live stats strip with rolling counters */}
-        <Reveal className="relative mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+        <Reveal className="relative mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:pb-12 lg:px-8">
           <div className="grid grid-cols-2 gap-3 rounded-[1.6rem] border border-ink/10 bg-white p-4 shadow-soft sm:gap-4 lg:grid-cols-4 lg:p-6">
             {[
               { node: <CountUpNumber value={counts.venues} fallback={statVenues} />, label: "Venues listed", icon: Building2 },
@@ -641,9 +640,7 @@ export default function HomePage() {
       <WhyChooseEventalogy />
 
       {/* ================= LIVE ANIMATED PRODUCT REEL ================= */}
-      <ProductMotionReel />
-
-      <ToolWalkthroughStrip />
+      <ToolWalkthroughStrip dark />
 
       {/* ================= VISUAL PLANNING CHARTS (DONUT + PAYMENT CURVE) ================= */}
       <EventVisuals />
@@ -655,7 +652,7 @@ export default function HomePage() {
       <QuickBriefBuilder />
 
       {/* ================= LIVE CATALOG ================= */}
-      <section className="bg-background py-24 lg:py-32">
+      <section className="bg-background py-11 sm:py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div className="max-w-2xl space-y-3">
@@ -730,7 +727,7 @@ export default function HomePage() {
       </section>
 
       {/* ================= PAST WORK / TRACTION ================= */}
-      <section className="relative overflow-hidden bg-ink py-16 text-white lg:py-24">
+      <section className="relative overflow-hidden bg-ink py-11 text-white sm:py-16 lg:py-24">
         <div className="pointer-events-none absolute inset-0 tech-grid-dark opacity-50" />
         <div
           className="pointer-events-none absolute inset-0"
@@ -934,7 +931,7 @@ export default function HomePage() {
       <TrustFaq />
 
       {/* ================= CLOSING CTA ================= */}
-      <section className="bg-background py-24 lg:py-32">
+      <section className="bg-background py-11 sm:py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="relative overflow-hidden rounded-[2.2rem] border border-ink/10 bg-white p-7 shadow-card sm:p-10 lg:p-14">
             <div
