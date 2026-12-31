@@ -62,6 +62,7 @@ Current snapshot (28 Dec 2026):
 ### Operations / financial (backend-only via Admin SDK)
 - `users` (role: user/vendor/admin), `events`, `bookings`, `payments`, `settlements`, `allocations`, `enquiries`, `rfqs`, `quotations`, `vendor_rfqs`, `rfq_batches`, `notifications`, `ai_plans`, `agent_logs`, `agent_tasks`, `agent_workflows`, `audit_logs`, `channel_*`, `user_channel_identities`, `analytics_events`, `data_audits`, `launch_config`, `event_designs*`, `_agent_checkpoints` etc.
 - Payments: Razorpay only (no Paytm). Milestone ledger is internal; no real escrow/nodal payout configured (`payout_not_configured`).
+- Platform V2 (added 31 Dec 2026, backend Admin SDK only): `partner_onboarding`, `partner_documents`, `partner_document_chunks`, `partner_digilocker_states`, `partner_digilocker_links`, `partner_inventory`, `partner_leads`, `work_orders`, `work_order_versions`, `work_order_changes`, `work_order_shares`, `planning_parties`, `notification_outbox`, and `config/planning_fees` (flat per-tier client planning fees, defaults Tier1 ₹4,999 / Tier2 ₹9,999 / Tier3 ₹19,999). Onboarding approval sets `approvalStatus:"approved"`, `verified:true`, `status:"active"`, `publishedAt` on the published vendors/venues doc; scraped records stay unapproved. Vendors receive 100% of accepted quote (planning fee billed to client separately).
 
 ## 5. Data quality rules (since 27 Dec 2026)
 
@@ -76,7 +77,7 @@ Current snapshot (28 Dec 2026):
 
 ## 6. Indexes & query rules
 
-- Composite indexes: `eventology_app/firestore.indexes.json` (54 total) — deployed with `firebase deploy --only firestore:indexes --project eventalogy-p1`.
+- Composite indexes: `eventology_app/firestore.indexes.json` (66 total, including 12 Platform V2 indexes added 31 Dec 2026 for `partner_onboarding`, `partner_documents`, `partner_inventory`, `partner_leads`, `work_orders`, `work_order_changes`, `planning_parties`) — deployed with `firebase deploy --only firestore:indexes --project eventalogy-p1`.
 - Critical indexes: `venues(status, createdAt DESC)`, `vendors(status, createdAt DESC)`, `locations(active, city)`, `venues(status, verified, locationId, [venueTypeId], capacity)`, `vendors(status, [categoryIds], locationId)`.
 - **Always filter active records**: `status == "active"` (venues/vendors) and `active == true` (locations). Exclude `duplicateOf` where client-side filtering is possible.
 - AI search tools (`eventology_backend/src/tools/venues.ts`, `vendors.ts`) use indexed Firestore queries (locationId IN up to 10, categoryIds array-contains, capacity range ordered by capacity) — do not add unindexed in-memory full-collection scans.
@@ -106,6 +107,7 @@ Current snapshot (28 Dec 2026):
 | `enrich-address-pincodes.js` | Background Nominatim pincode enrichment for venues/vendors |
 | `mark-quality-status.js` | Set `profileComplete` / `qualityStatus` / `missingFields` |
 | `src/scripts/seedOfficialPackages.ts` (`npm run seed:official-packages`) | Safe idempotent seed for the 3 curated official plans (`plan-essential`, `plan-celebration`, `plan-corporate`); dry-run by default, pass `--apply` to write |
+| `src/scripts/seedPlatformV2.ts` (`npm run seed:platform-v2`) | Safe idempotent Platform V2 seed: adds missing active VL-01 categories (`cat_legal_licensing`, `cat_digital_marketing`, `cat_props_costumes`, `cat_sfx_fireworks` — existing/inactive untouched) and seeds `config/planning_fees` defaults without overwriting admin values; dry-run default (no reads/writes), pass `--apply` to write |
 
 All scripts are **checkpointed/resumable** (checkpoints under `eventology_backend/data_audit/.checkpoints/`) and support `--dry-run` where noted. Generated reports live in `data_audit/` (root + backend copy) and are gitignored.
 
@@ -124,3 +126,4 @@ All scripts are **checkpointed/resumable** (checkpoints under `eventology_backen
 - **24–25 Dec 2026** — Scraped 37k pages (VenueLook 17.6k, BookEventz 18.9k, SetMyEvent 2.1k, WeddingBazaar 3k, Spalba), ingested 32,659 new verified records; brand/domain docs aligned to `eventalogy.com`.
 - **27 Dec 2026** — Phase 1: geocoded locations (715), backfilled 16.1k venues/vendors, added 6 indexes, indexed AI queries. Phase 2: completed locations via India Post (252 pincodes), taxonomy cleanup, dedupe (168 inactive) + removed shared phones (6,722 docs), address-geocode pincodes (+2,710 records). Quality flags added (`profileComplete` etc.) on all 40,297 active records.
 - **31 Dec 2026** — Added 3 curated official plan packages (`plan-essential` ₹49,000, `plan-celebration` ₹1,49,000, `plan-corporate` ₹2,25,000) with Tier 1/2/3 budget mapping, server fallback, and safe seed script (`npm run seed:official-packages -- --apply`). Production Firestore has not been seeded yet.
+- **31 Dec 2026 (Platform V2)** — Backend V2 rules implemented: partner onboarding/approval/DigiLocker/inventory CSV-XLSX import + partner leads + approved-only public suggestions; planning fee tiers (`config/planning_fees`, defaults ₹4,999 / ₹9,999 / ₹19,999 with 3D mode none/optional/included) and 100% vendor payout (removed default 20% vendor deduction; 4 payment plans remain client instalment timing only); dynamic vendor/venue work orders with 24h/36h response windows, login-gated share, change approvals adding delta to final unpaid milestone, outbox notifications (WhatsApp + email; SMS disabled/future); family party co-planning with role-gated design revisions. New collections are Admin-SDK-only in `eventology_app/firestore.rules`; 12 new indexes bring `firestore.indexes.json` to 66. Safe seed script `npm run seed:platform-v2` (dry-run default, `--apply` to add 4 missing VL-01 categories + planning fee defaults; production not seeded yet). API contract: `docs/PLATFORM_V2_API.md`.

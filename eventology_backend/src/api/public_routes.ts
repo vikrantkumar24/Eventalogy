@@ -11,6 +11,13 @@ import {
 } from "../services/package_catalog";
 import { recommendedOfficialPlanForBudget } from "../services/official_packages";
 import { classifyBudgetTier } from "../services/stud_tier_policy";
+import {
+  computePlanningFee,
+  loadPlanningFeesConfig,
+  parseEventValue,
+} from "../services/planning_fee_service";
+import { PartnerService } from "../services/partner_service";
+import { sendPlatformError } from "../services/platform_v2_common";
 
 export const publicRouter = express.Router();
 
@@ -558,13 +565,21 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
         ? [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
         : undefined;
 
-    const packages = publicPackages
-      ? publicPackages.slice(0, 12).map((summary) => ({
+    let packages: any[] = [];
+    if (publicPackages) {
+      const feeConfig = await loadPlanningFeesConfig();
+      packages = publicPackages.slice(0, 12).map((summary) => {
+        const fee = computePlanningFee(summary.effectivePrice || summary.price, feeConfig);
+        return {
           ...toPublicPackage(summary),
           description: summary.description.slice(0, 220),
           price: summary.price > 0 ? summary.price : null,
-        }))
-      : [];
+          planningFee: fee.planningFee,
+          threeDMode: fee.threeDMode,
+          planningTier: fee.tier,
+        };
+      });
+    }
 
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
     res.json({
@@ -590,12 +605,60 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
 });
 
 /**
+ * GET /api/public/partners/suggestions
+ * Public suggestions of partner-vetted vendors/venues. ONLY records with
+ * approvalStatus="approved" AND verified=true AND status="active" are returned
+ * — scraped/unapproved/partial vendor records never appear.
+ */
+publicRouter.get("/partners/suggestions", async (req: express.Request, res: express.Response) => {
+  try {
+    const result = await PartnerService.listPublicSuggestions({
+      type: typeof req.query.type === "string" ? req.query.type : undefined,
+      city: typeof req.query.city === "string" ? req.query.city : undefined,
+      categoryId: typeof req.query.categoryId === "string" ? req.query.categoryId : undefined,
+      q: typeof req.query.q === "string" ? req.query.q : undefined,
+      minCapacity:
+        req.query.minCapacity !== undefined && req.query.minCapacity !== ""
+          ? Number(req.query.minCapacity)
+          : undefined,
+      maxBudget:
+        req.query.maxBudget !== undefined && req.query.maxBudget !== ""
+          ? Number(req.query.maxBudget)
+          : undefined,
+      limit: req.query.limit !== undefined ? Number(req.query.limit) : undefined,
+    });
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=60");
+    return res.json({ success: true, items: result.items });
+  } catch (err: any) {
+    return sendPlatformError(res, err, "Could not load partner suggestions.");
+  }
+});
+
+/**
  * GET /api/public/packages
  * Public list of active event packages available for package checkout.
+ * Includes planningFee + threeDMode computed from the package price or an
+ * optional ?eventValue= override.
  */
-publicRouter.get("/packages", async (_req: express.Request, res: express.Response) => {
+publicRouter.get("/packages", async (req: express.Request, res: express.Response) => {
   try {
-    const packages = (await listPublicPackages()).map((pkg) => toPublicPackage(pkg));
+    const eventValueParam =
+      typeof req.query.eventValue === "string" ? req.query.eventValue.trim() : "";
+    const eventValueOverride = eventValueParam ? parseEventValue(eventValueParam) : undefined;
+    if (eventValueParam && eventValueOverride === undefined) {
+      return res.status(400).json({ success: false, error: "eventValue must be a positive number (INR)." });
+    }
+    const feeConfig = await loadPlanningFeesConfig();
+    const packages = (await listPublicPackages()).map((pkg) => {
+      const basis = eventValueOverride ?? (pkg.effectivePrice || pkg.price);
+      const fee = computePlanningFee(basis, feeConfig);
+      return {
+        ...toPublicPackage(pkg),
+        planningFee: fee.planningFee,
+        threeDMode: fee.threeDMode,
+        planningTier: fee.tier,
+      };
+    });
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
     return res.json({ success: true, packages });
   } catch (err: any) {
@@ -618,8 +681,27 @@ publicRouter.get("/packages/:packageId", async (req: express.Request, res: expre
     if (!summary) {
       return res.status(404).json({ success: false, error: "Package not found." });
     }
+    const eventValueParam =
+      typeof req.query.eventValue === "string" ? req.query.eventValue.trim() : "";
+    const eventValueOverride = eventValueParam ? parseEventValue(eventValueParam) : undefined;
+    if (eventValueParam && eventValueOverride === undefined) {
+      return res.status(400).json({ success: false, error: "eventValue must be a positive number (INR)." });
+    }
+    const feeConfig = await loadPlanningFeesConfig();
+    const fee = computePlanningFee(
+      eventValueOverride ?? (summary.effectivePrice || summary.price),
+      feeConfig
+    );
     res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
-    return res.json({ success: true, package: toPublicPackage(summary) });
+    return res.json({
+      success: true,
+      package: {
+        ...toPublicPackage(summary),
+        planningFee: fee.planningFee,
+        threeDMode: fee.threeDMode,
+        planningTier: fee.tier,
+      },
+    });
   } catch (err: any) {
     console.error("[PublicPackages] detail error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Package temporarily unavailable" });

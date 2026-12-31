@@ -1,0 +1,188 @@
+# Eventalogy Platform V2 — API Contract
+
+> Date: **31 Dec 2026** · Backend: `eventology_backend` (TypeScript + Express + Firebase Admin, Firestore database `user-data`).
+> All routes are under `/api`. Authenticated routes expect `Authorization: Bearer <Firebase ID token>`.
+> Admin routes additionally require the caller's `users/{uid}.role === "admin"` (or custom claim `role: "admin"`).
+> Output JSON uses `success: true|false`; errors return `{ success: false, error, code? }` plus field details where noted.
+
+## 1. Vendor / Venue Onboarding + Approval + DigiLocker + Inventory
+
+### 1.1 Partner lifecycle
+Status flow: `draft -> submitted -> under_review -> approved | rejected`. Rejected partners can edit and resubmit (`POST /api/partner/submit` or `POST /api/partner/register` resets rejected -> draft).
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/partner/register` | partner | Create/update onboarding record `partner_onboarding/{uid}` and draft catalog doc (`vendors/{partner_vendor_<uid>}` or `venues/{partner_venue_<uid>}`) with `approvalStatus:"draft"`, `verified:false`, `status:"draft"` (never public). |
+| GET | `/api/partner/me` | partner | Returns `{ partner, documents, inventory }`. |
+| POST | `/api/partner/submit` | partner | Validates mandatory VL-01 fields; sets status `submitted`. |
+| POST | `/api/partner/documents` | partner | Upload document metadata/content (multipart or JSON). |
+| GET | `/api/partner/documents` | partner | List own documents. |
+| GET | `/api/partner/documents/:id/download` | partner/admin | Download content (binary) or `{ url }` for URL documents. |
+| GET | `/api/partner/digilocker/status` | partner | `{ configured, linked, verified, provider:"digilocker", linkedAt, documents }`. |
+| GET | `/api/partner/digilocker/start` | partner | Returns `{ configured:true, url, state, expiresAt }`; `503 { configured:false, code:"DIGILOCKER_NOT_CONFIGURED" }` when env vars are absent. |
+| GET | `/api/partner/digilocker/callback?code=&state=` | provider redirect (no Firebase header) | Exchanges code, stores linked docs. Never marks verified without a real provider `verified:true` result. |
+
+**Register / update body** (`POST /api/partner/register`):
+```json
+{
+  "partnerType": "vendor",
+  "businessName": "Royal Catering Co",
+  "displayName": "Royal Catering",
+  "ownerName": "Aarav Sharma",
+  "email": "owner@example.com",
+  "phonePrimary": "9876543210",
+  "phoneSecondary": "9876543211",
+  "phoneBackup": "9876543212",
+  "whatsapp": "9876543210",
+  "entityType": "company",
+  "cin": "", "pan": "", "gstin": "22AAAAA0000A1Z5",
+  "address": "123 Main Road, Raipur",
+  "city": "Raipur", "state": "Chhattisgarh", "pincode": "492001",
+  "categoryIds": ["cat_catering"], "subCategories": ["Buffet"],
+  "eventTypes": ["et_wedding"], "serviceCities": ["Raipur", "Bhilai"],
+  "website": "https://example.com", "socialLinks": { "instagram": "..." },
+  "yearsExperience": 8, "bookingTerms": "...", "cancellationPolicy": "..."
+}
+```
+Response: `{ success:true, partnerId:"<uid>", status:"draft", partnerType:"vendor" }`.
+`partnerType` is immutable after first registration (`409 PARTNER_TYPE_IMMUTABLE`).
+
+**Mandatory fields validated at submit (`400 PARTNER_VALIDATION_FAILED` with `missingFields[]`):**
+`partnerType`, `businessName` (>=2 chars), `ownerName` (>=2 chars), valid `email`, valid `phonePrimary` (10–13 digits), `entityType` (`individual|company`; companies must supply at least one of `cin` / `gstin` / `pan`), `address` (>=5 chars), `city`, `state`, 6-digit `pincode`, non-empty `categoryIds[]`.
+
+**Documents** (`POST /api/partner/documents`):
+- Multipart: field `file` + text fields `type`, optional `name`.
+- JSON: `{ "type": "id_proof", "name": "aadhaar.pdf", "mimeType": "application/pdf", "size": 12345, "base64": "<base64 or data URL>" }` or `{ "type": "gst_certificate", "url": "https://..." }`.
+- Allowed `type`: `id_proof`, `gst_certificate`, `trade_licence`, `fssai`, `psara`, `dgca`, `vehicle_rc`, `fire_permission`, `portfolio`, `other`.
+- Max size 15 MB (`413 DOCUMENT_TOO_LARGE`). Storage: Google Cloud Storage when `PARTNER_UPLOAD_BUCKET` is configured (falls back to Firestore chunks on failure), otherwise chunked base64 docs in `partner_document_chunks` (~700 KB chunks). URL documents store metadata only.
+- Response `201`: `{ success:true, document:{ documentId, partnerId, type, name, mimeType, size, source, storage, url?, bucket?, objectPath?, chunkCount?, verified:false, ... } }`.
+
+**DigiLocker env names** (see `.env.example`): `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_REDIRECT_URI`, optional `DIGILOCKER_AUTH_URL`, `DIGILOCKER_TOKEN_URL`, `DIGILOCKER_USER_URL`, `DIGILOCKER_DOCS_URL`. Never commit secrets.
+
+### 1.2 Partner inventory (VL-01 §7)
+Collection: `partner_inventory`. Fields: `categoryId, itemName, specification, unit, quantity, rateType (rental|one_time|both), rentalRate, oneTimeRate, rateCover, extraCharge, manpowerIncluded, manpowerCharge, transportIncludedKm, transportCharge, setupTime, strikeTime, stagesIncluded[], photoUrl, licenseRef, notes`.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/partner/inventory?categoryId=` | partner | List own items. |
+| POST | `/api/partner/inventory` | partner | Create item. Requires `categoryId, itemName, unit, quantity>0`, valid rate for `rateType`. `photoUrl` optional for manual create. |
+| PUT | `/api/partner/inventory/:itemId` | partner (owner only) | Partial update (merged then re-validated). |
+| DELETE | `/api/partner/inventory/:itemId` | partner (owner only) | Delete item. |
+| GET | `/api/partner/inventory/template?categoryId=&format=csv\|xlsx` | partner | Downloads template with the 20 headers. CSV `text/csv`; XLSX `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. |
+| POST | `/api/partner/inventory/import` | partner | Multipart `file` or JSON `{ base64, filename?, format?:"csv"\|"xlsx", commit?:boolean, categoryId? }`. |
+
+**Import validation:** every row requires `unit`, `quantity > 0`, a valid rate (`rentalRate` for `rental`, `oneTimeRate` for `one_time`, both for `both`) and **at least one photo** (`photoUrl`, http/https URL). Invalid rows are returned with errors; `commit:true` saves only when `invalid === 0` (otherwise `committed:false, imported:0`).
+
+Import response:
+```json
+{
+  "success": true,
+  "rows": [{ "row": 2, "data": { "...": "normalised item" }, "valid": true, "errors": [] }],
+  "errors": [{ "row": 3, "field": "photoUrl", "message": "At least one photo is required (photoUrl)." }],
+  "summary": { "total": 2, "valid": 1, "invalid": 1, "imported": 0, "committed": false }
+}
+```
+
+### 1.3 Admin partner review & approval (`/api/admin`, admin role only)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/admin/partners?status=` | List onboarding records (optional status filter). |
+| GET | `/api/admin/partners/:id` | `{ partner, documents, inventory, catalogDoc }`. |
+| POST | `/api/admin/partners/:id/approve` | Requires status `submitted|under_review`, complete mandatory fields, and at least one verification document (`id_proof`, `gst_certificate`, `trade_licence`, `fssai`, `psara`, `dgca`) OR DigiLocker `verified:true`. Sets onboarding `approved`, catalog doc `approvalStatus:"approved", verified:true, status:"active", publishedAt`, source `partner_onboarding`. Existing/scraped catalog records are never modified by onboarding flows. |
+| POST | `/api/admin/partners/:id/reject` | Body `{ "reason": "..." }` (required). Sets rejected + `rejectionReason`; draft catalog stays non-public. |
+
+Errors: `409 PARTNER_DOCUMENTS_REQUIRED`, `409 PARTNER_NOT_SUBMITTED`, `409 PARTNER_ALREADY_APPROVED`, `400 REJECTION_REASON_REQUIRED`.
+
+### 1.4 Partner leads (`/api/partner-leads`, auth client; unlimited)
+- `POST /api/partner-leads` body `{ type:"vendor"|"venue", name, category?, contactPerson?, phone, whatsapp?, city?, notes?, eventId?, userId? }`. Lead `userId` is always the authenticated user's uid (client-supplied `userId` is stored only as `requestedUserId`). Returns `201 { lead }` with `status:"new"`.
+- `GET /api/partner-leads/mine` → `{ leads }` (own leads).
+- Admin: `GET /api/admin/partner-leads?status=`; `PATCH /api/admin/partner-leads/:id` body `{ status, note? }` with `status` in `new|contacted|interested|onboarding|onboarded|not_interested` (records `statusHistory[]`, `lastNote`).
+
+### 1.5 Public partner suggestions (no auth)
+`GET /api/public/partners/suggestions?type=vendor|venue&city=&categoryId=&q=&minCapacity=&maxBudget=&limit=20`
+
+Returns **only** records with `approvalStatus === "approved"` AND `verified === true` AND `status === "active"`. Scraped/unapproved/partial records never appear.
+```json
+{ "success": true, "items": [
+  { "id": "partner_vendor_<uid>", "type": "vendor", "name": "Royal Catering", "categoryIds": ["cat_catering"], "city": "Raipur", "priceFrom": 15000, "image": "https://...", "verified": true }
+] }
+```
+Venues may include `capacity` and `priceFrom`; filters `minCapacity` / `maxBudget` exclude records outside bounds.
+
+## 2. Planning Fee + Tier Gating + 100% Vendor Payout
+
+- Tiers (from `stud_tier_policy`): **Tier 1** `< ₹2,00,000`; **Tier 2** `₹2,00,000 – under ₹5,00,000`; **Tier 3** `₹5,00,000+`.
+- Flat one-time planning fee defaults (admin-configurable in Firestore `config/planning_fees` → `tiers.{tier_1,tier_2,tier_3}.{planningFee,threeDMode}`):
+  - Tier 1: **₹4,999**, `threeDMode: "none"`
+  - Tier 2: **₹9,999**, `threeDMode: "optional"`
+  - Tier 3: **₹19,999**, `threeDMode: "included"`
+- **Vendor payout = 100% of accepted quote.** No 20% vendor deduction in the new settlement/work-order flow. The planning fee is billed to the client separately. Explicit legacy `platformFeeBps` overrides remain accepted in settlement/quotation APIs for old contracts (default is now `0` bps → `vendorPoolBps: 10000`, split label `100/0`).
+- The 4 payment plans (`80_20`, `30_50_20`, `50_50`, `full_100`) are **client instalment timing only** and never change vendor payout.
+
+| Method | Path | Auth | Response highlights |
+|---|---|---|---|
+| GET | `/api/payments/planning-fee?eventValue=250000` | public | `{ success:true, tier:"tier_2", tierName:"Tier 2", tierLabel, eventValue:250000, planningFee:9999, currency:"INR", threeDMode:"optional", source:"config"\|"default" }`. Missing/invalid `eventValue` → 400. Accepts numbers or strings like `₹3,50,000`. |
+| GET | `/api/public/packages?eventValue=` | public | Each package includes `planningFee`, `threeDMode`, `planningTier`, computed from package `effectivePrice` (or `eventValue` override for all packages). |
+| GET | `/api/public/packages/:packageId?eventValue=` | public | Same `planningFee`, `threeDMode`, `planningTier` on the package object. |
+| GET | `/api/payments/checkout-quote?packageId=&eventValue=&paymentModel=80_20\|30_50_20\|50_50\|full_100` | public | `{ package:{...,planningFee,threeDMode,planningTier}, packagePrice, planningFee, planningTier, threeDMode, paymentModel, paymentSchedule:{ model, total, milestones:[{key,label,ratio,percent,amount,status}] }, totalPayable, planningFeeBilledSeparately:true }`. `totalPayable = packagePrice + planningFee`; instalments sum to packagePrice. |
+| POST | `/api/payments/create-order` | auth | Existing flow; response + order metadata now include `planningFee`, `threeDMode`, `planningTier`, `planningFeeBilledSeparately:true`. Planning fee is not deducted from vendor payout. |
+
+## 3. Dynamic Work Orders + Login-Gated Share + Automated Messages
+
+Collections: `work_orders`, `work_order_versions`, `work_order_changes`, `work_order_shares`, `notification_outbox`.
+
+**Work order fields:** `workOrderId, ownerId, eventId?, designId?, type:"vendor"|"venue", partnerId?, entityId?, externalContact?{name,phone,whatsapp?,email?,city?}, title, status, version, scopeItems[{itemName,specification?,unit,quantity,rateType,rate,amount,notes?}], schedule{eventDate?,loadIn?,setup?,show?,strike?}, venueDetails? (venue format), vendorRequirements? (vendor format), subtotal, taxes, quotedTotal, acceptedQuoteTotal, paymentSchedule{model,total,milestones[{key,label,ratio,amount,status,paidAt?}],creditAdjustments[]}, responseWindowHours, responseDueAt, createdAt, updatedAt`.
+Statuses: `draft | sent | accepted | declined | expired | change_pending_vendor | change_pending_owner | change_approved | cancelled`.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/api/work-orders/from-plan` | owner or admin | Body `{ designId?, eventId?, ownerId? (admin only), eventValue?, paymentModel?, schedule?, candidates:[{ type:"vendor"\|"venue", entityId?, name, external?:boolean, title?, contact?:{name,phone,whatsapp?,email?,city?} }] }`. Deterministic drafts (no AI prices; initial `rate:0, amount:0`). Vendor format: scope items from design BOM/objects + `vendorRequirements`. Venue format: venue layers (`catering/seating/stage/decor`) or a venue-hire line + `venueDetails`. Returns `201 { workOrders }`; each draft `version:1`, `status:"draft"`, window 24h (partner) or 36h (external). |
+| GET | `/api/work-orders?status=&type=` | auth | Admin: all. Partner: own by `partnerId` (uid / vendorId / catalog doc id). Client: own by `ownerId`. Auto-marks overdue `sent` work orders as `expired`. |
+| GET | `/api/work-orders/mine?ownerId=` | auth | Client owner list (non-admin cannot pass another `ownerId` → 403). |
+| GET | `/api/work-orders/:id` | authorized | Owner, assigned partner, or admin. |
+| POST | `/api/work-orders/:id/quote` | assigned partner (or admin) | Body `{ scopeItems|items:[...], taxes?, notes? }`. Computes `subtotal`, `quotedTotal = subtotal + taxes`; status stays `sent`. |
+| POST | `/api/work-orders/:id/accept` | assigned partner (or admin) | Body `{ quotedTotal?, items?/scopeItems?, taxes?, notes? }`. Sets `acceptedQuoteTotal`, `status:"accepted"`, recalculates client instalment schedule to the accepted total (paid milestones preserved). Requires a quote. Expired → `409 WORK_ORDER_EXPIRED`. |
+| POST | `/api/work-orders/:id/decline` | assigned partner (or admin) | Body `{ reason? }`; sets `declined`. |
+| POST | `/api/work-orders/expire` | admin | Expires all overdue `sent` work orders; returns `{ expired, count }`. Backup recommendations use existing `vendor_verification_service` when available. |
+| POST | `/api/work-orders/:id/share` | owner or admin | Body `{ expiresInHours? }`; creates token in `work_order_shares`; returns `{ token, path:"/work-order/<token>", expiresAt }`. |
+| GET | `/api/work-orders/shared/:token` | **Firebase login required** | Resolves token for any authenticated user; no unauthenticated/public route exists. Invalid/expired → 404. |
+| GET | `/api/work-orders/:id/changes` | authorized | List change requests. |
+| POST | `/api/work-orders/:id/changes` | owner (or admin) | Body `{ description, deltaItems?/updatedScopeItems?, requestedBy? }`. Creates change `pending_vendor`; work order → `change_pending_vendor`; notifies partner. |
+| POST | `/api/work-orders/:id/changes/:changeId/revise` | assigned partner (or admin) | Body `{ scopeItems, revisedTotal, notes? }`. Change → `pending_owner`; work order → `change_pending_owner`; notifies owner. |
+| POST | `/api/work-orders/:id/changes/:changeId/approve` | owner (or admin) | Computes `delta = revisedTotal - previousAcceptedTotal`; adds delta to the **final unpaid milestone** (if final is already paid, picks last remaining unpaid; never changes paid milestones; if all paid + positive delta appends an adjustment milestone; negative delta with all paid records a credit adjustment). Bumps `version`, applies revised scope/totals, status → `change_approved`, writes version snapshot, notifies partner. **No fresh admin approval required.** |
+| POST | `/api/work-orders/:id/changes/:changeId/reject` | owner (or admin) | Body `{ reason? }`. Change → `rejected`; work order returns to `accepted` (or `sent`); nothing confirmed. |
+
+**Response windows / expiry:** `24h` when `partnerId` exists (onboarded partner), `36h` when only an external contact exists. Override via admin send `{ responseWindowHours }`. Overdue `sent` work orders become `expired` on read/list, and accept/quote/decline return `409 WORK_ORDER_EXPIRED`.
+
+**Admin send:** `POST /api/admin/work-orders/:id/send` (admin only) body `{ responseWindowHours? }`. Only `draft` work orders. Sets `sent`, `sentAt`, `responseDueAt`, creates a share token, sends automated messages and returns `{ workOrder, share, outbox }`.
+
+**Automated messages / outbox:** recorded in `notification_outbox` (`outboxId, channel, to, subject?, body, status: queued|sent|skipped|failed, reason?, provider, workOrderId?, changeId?, createdAt, updatedAt, sentAt?`).
+- Channels: `whatsapp` (existing `whatsapp_messaging_service`, needs `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`), `email` (Resend via `RESEND_API_KEY` + `EMAIL_FROM`/`NOTIFICATION_EMAIL_FROM`).
+- Provider not configured → record `status:"skipped"` with reason `whatsapp_not_configured` / `email_not_configured`.
+- **SMS:** constant exported but **disabled / never sent** (`SMS_CHANNEL_ENABLED = false`, future channel; no SMS outbox records are created).
+- `GET /api/admin/notifications/outbox?status=&workOrderId=` (admin) lists outbox records + channel status.
+
+## 4. Family Party Co-Planning (in-app only, auth required)
+
+Collection `planning_parties`: `partyId, code (unique 8-char A-Z0-9), ownerId, name, designId?, eventId?, status:"open"|"locked", members[{uid,name,email,role:"owner"|"editor"|"viewer",joinedAt}], memberUids[], createdAt, lockedAt?, finalizedAt?, finalizedBy?`. No public/unauthenticated route. Non-members receive `403 PARTY_FORBIDDEN`.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/api/party` | auth | Body `{ name, designId?, eventId? }`. Creator becomes `owner`; returns `201 { party }` with unique 8-char `code`. |
+| GET | `/api/party/mine` | auth | Parties where the user is a member. |
+| GET | `/api/party/:id` | member | Party detail. |
+| POST | `/api/party/join` | auth | Body `{ code, role?:"editor"\|"viewer" }` (default `editor`). Invalid code → 404; locked party → 409 `PARTY_LOCKED`; already member → idempotent `alreadyMember:true` (never duplicates). |
+| PATCH | `/api/party/:id/members/:uid` | owner | Body `{ role:"editor"\|"viewer" }` or `{ remove:true }`. Owner cannot be changed/removed (400). |
+| POST | `/api/party/:id/lock` | owner | Sets `status:"locked"`, `lockedAt`. Blocks joins and design revisions. |
+| POST | `/api/party/:id/finalize` | owner | Records `finalizedAt` / `finalizedBy`; returns 409 `PARTY_LOCKED` if party is already locked. |
+| GET | `/api/party/:id/design` | member | Returns `{ party, design }` for the linked design (any member role can read). |
+| POST | `/api/party/:id/design/revision` | owner or editor (viewer → 403 `PARTY_ROLE_FORBIDDEN`) | Body `{ operations:[...], expectedVersion?, label? }` or `{ prompt }`. Reuses `DesignService.reviseDesign` so multiple members edit the same saved plan; bumps design version/revision and history. Locked party → 409 `PARTY_LOCKED`. |
+
+## 5. Database / Env / Migration Notes
+
+- Seed script: `npm run seed:platform-v2` (dry run, no Firestore reads/writes) / `npm run seed:platform-v2 -- --apply`.
+  - Adds missing active categories only if absent: `cat_legal_licensing` (Legal & Licensing), `cat_digital_marketing` (Digital Marketing), `cat_props_costumes` (Props & Costumes), `cat_sfx_fireworks` (SFX & Fireworks). Existing or inactive categories are never touched.
+  - Seeds `config/planning_fees` defaults; existing admin values are preserved (only missing tiers filled).
+- Indexes: `eventology_app/firestore.indexes.json` now 66 indexes (added `partner_onboarding(status,updatedAt)`, `partner_leads(status,createdAt)` + `(userId,createdAt)`, `partner_documents(partnerId,createdAt)`, `partner_inventory(partnerId,categoryId)`, `work_orders(ownerId,updatedAt)`, `(partnerId,updatedAt)`, `(partnerId,status)`, `(status,responseDueAt)`, `work_order_changes(workOrderId,createdAt)`, `planning_parties(memberUids CONTAINS,createdAt)`, `planning_parties(members CONTAINS,createdAt)`).
+- Rules: `eventology_app/firestore.rules` — all new collections are Admin SDK/API only (`allow write: if false`); safe read patterns only for owner/member/admin (see rules comments).
+- New env names (documented in `eventology_backend/.env.example`): `PARTNER_UPLOAD_BUCKET`, `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_REDIRECT_URI`, `DIGILOCKER_AUTH_URL`, `DIGILOCKER_TOKEN_URL`, `DIGILOCKER_USER_URL`, `DIGILOCKER_DOCS_URL`, `EMAIL_FROM`.

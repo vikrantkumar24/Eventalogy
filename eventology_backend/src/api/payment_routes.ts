@@ -12,7 +12,13 @@ import {
   resolveBookingPaymentSelection,
   computeTrancheAmountInPaise,
 } from "../services/payment_models";
-import { lookupPackageForCheckout, PackageSummary } from "../services/package_catalog";
+import { lookupPackageForCheckout, PackageSummary, toPublicPackage } from "../services/package_catalog";
+import { getPlanningFee } from "../services/planning_fee_service";
+import {
+  getTranchesForModel,
+  normalizeStoredPaymentModel,
+  type ResolvedPaymentModelKey,
+} from "../services/payment_models";
 
 export const paymentRoutes = Router();
 
@@ -47,6 +53,119 @@ paymentRoutes.get("/models", (_req, res) => {
     isTestMode,
     gatewayMode: isTestMode ? "test" : "live",
   });
+});
+
+/**
+ * GET /api/payments/planning-fee?eventValue=
+ * Tier-gated flat one-time planning fee + 3D mode for the given event value.
+ * Vendors keep 100% of their accepted quote; this fee is billed to the client
+ * separately. Admin-configurable in Firestore config/planning_fees.
+ */
+paymentRoutes.get("/planning-fee", async (req, res) => {
+  try {
+    const raw = req.query.eventValue;
+    if (raw === undefined || raw === null || String(raw).trim() === "") {
+      return res.status(400).json({
+        error: "eventValue query parameter is required (event value in INR).",
+        code: "EVENT_VALUE_REQUIRED",
+      });
+    }
+    const result = await getPlanningFee(String(raw));
+    if (result.eventValue === null) {
+      return res.status(400).json({
+        error: "eventValue must be a positive number (INR), e.g. 250000 or ₹2,50,000.",
+        code: "INVALID_EVENT_VALUE",
+      });
+    }
+    return res.status(200).json({ success: true, ...result });
+  } catch (error: any) {
+    console.error("[PaymentRoutes] Planning fee error:", error?.message || error);
+    return res.status(500).json({ error: "Failed to resolve planning fee." });
+  }
+});
+
+/**
+ * GET /api/payments/checkout-quote?packageId=&eventValue=&paymentModel=
+ * Read-only checkout quote: package price, planning fee + 3D mode, and the
+ * client instalment schedule for the selected payment plan. Payment plans are
+ * client instalment timing only — they never reduce the vendor payout.
+ */
+paymentRoutes.get("/checkout-quote", async (req, res) => {
+  try {
+    const packageId = typeof req.query.packageId === "string" ? req.query.packageId.trim() : "";
+    if (!packageId) {
+      return res.status(400).json({ error: "packageId query parameter is required." });
+    }
+    const lookup = await lookupPackageForCheckout(packageId);
+    if (!lookup.package) {
+      return res.status(lookup.status || 404).json({ error: lookup.error || "Package not found." });
+    }
+    const pkg = lookup.package;
+    const eventValueRaw =
+      typeof req.query.eventValue === "string" && req.query.eventValue.trim()
+        ? req.query.eventValue.trim()
+        : undefined;
+    const planning = await getPlanningFee(eventValueRaw ?? (pkg.effectivePrice || pkg.price));
+    if (eventValueRaw && planning.eventValue === null) {
+      return res.status(400).json({ error: "eventValue must be a positive number (INR)." });
+    }
+    const requestedModel =
+      typeof req.query.paymentModel === "string" && req.query.paymentModel.trim()
+        ? req.query.paymentModel.trim()
+        : "30_50_20";
+    if (!isValidPaymentModel(requestedModel)) {
+      return res.status(400).json({
+        error: "Invalid paymentModel. Allowed values: 80_20, 30_50_20, 50_50, full_100.",
+      });
+    }
+    const model = requestedModel as ResolvedPaymentModelKey;
+    const total = Math.round(pkg.effectivePrice * 100) / 100;
+    const tranches = getTranchesForModel(model);
+    let allocated = 0;
+    const milestones = tranches.map((t, index) => {
+      const isLast = index === tranches.length - 1;
+      const amount = isLast
+        ? Math.round(Math.max(0, total - allocated) * 100) / 100
+        : Math.round(total * t.ratio * 100) / 100;
+      allocated = Math.round((allocated + amount) * 100) / 100;
+      return {
+        key: t.key,
+        label: t.label,
+        ratio: t.ratio,
+        percent: Math.round(t.ratio * 100),
+        amount,
+        status: "pending",
+      };
+    });
+    return res.status(200).json({
+      success: true,
+      package: {
+        ...toPublicPackage(pkg),
+        planningFee: planning.planningFee,
+        threeDMode: planning.threeDMode,
+        planningTier: planning.tier,
+      },
+      packagePrice: total,
+      currency: "INR",
+      planningFee: planning.planningFee,
+      planningTier: planning.tier,
+      planningTierLabel: planning.tierLabel,
+      threeDMode: planning.threeDMode,
+      eventValue: planning.eventValue,
+      paymentModel: model,
+      paymentSchedule: {
+        model,
+        total,
+        milestones,
+        note: "Client instalment timing only; vendor receives 100% of the accepted quote.",
+      },
+      totalPayable: Math.round((total + planning.planningFee) * 100) / 100,
+      planningFeeBilledSeparately: true,
+    });
+  } catch (error: any) {
+    console.error("[PaymentRoutes] Checkout quote error:", error?.message || error);
+    return res.status(500).json({ error: "Failed to build checkout quote." });
+  }
 });
 
 /**
@@ -97,6 +216,7 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
     let selectionModel: string | undefined;
     let selectionTrancheKey: string | undefined;
     let bookingPackageUpdate: Record<string, any> | null = null;
+    let planningBasisInr: number | undefined;
 
     if (bookingId) {
       // 1. Retrieve booking to derive trusted amount and verify ownership
@@ -156,6 +276,10 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
 
         trustedTotalInPaise = Math.round(bookingAmount * 100);
       }
+
+      planningBasisInr = selectedPackage
+        ? selectedPackage.effectivePrice
+        : trustedTotalInPaise / 100;
 
       const paidMilestones = Array.isArray(bookingData.paidMilestones)
         ? bookingData.paidMilestones.map(String)
@@ -238,6 +362,10 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       }
 
       amountInPaise = Math.round(derivedAmount * 100);
+      planningBasisInr =
+        typeof eventData.budget === "number" && eventData.budget > 0
+          ? eventData.budget
+          : derivedAmount;
       purpose = `Event Deposit - ${eventData.title || eventId.substring(0, 8)}`;
     }
 
@@ -255,6 +383,13 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       ? milestoneTranche.trim()
       : undefined;
 
+    const planning = await getPlanningFee(planningBasisInr ?? amountInPaise / 100);
+    if (bookingPackageUpdate) {
+      bookingPackageUpdate.planningFee = planning.planningFee;
+      bookingPackageUpdate.threeDMode = planning.threeDMode;
+      bookingPackageUpdate.planningTier = planning.tier;
+    }
+
     const orderMetadata: {
       bookingId?: string;
       eventId?: string;
@@ -264,11 +399,17 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       packageName?: string;
       packageAmountInPaise?: number;
       packageSnapshot?: Record<string, any>;
+      planningFee?: number;
+      planningTier?: string;
+      threeDMode?: string;
     } = {
       bookingId: resolvedBookingId,
       eventId: resolvedEventId,
       paymentModel: selectionModel,
       milestoneTranche: effectiveTrancheKey,
+      planningFee: planning.planningFee,
+      planningTier: planning.tier,
+      threeDMode: planning.threeDMode,
     };
     if (selectedPackage) {
       orderMetadata.packageId = selectedPackage.packageId;
@@ -295,6 +436,10 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       paymentModel: selectionModel ?? null,
       milestoneTranche: effectiveTrancheKey ?? null,
       packageId: selectedPackage?.packageId ?? null,
+      planningFee: planning.planningFee,
+      threeDMode: planning.threeDMode,
+      planningTier: planning.tier,
+      planningFeeBilledSeparately: true,
     });
   } catch (error: any) {
     console.error("[PaymentRoutes] Create Order Error:", error?.message || error);
