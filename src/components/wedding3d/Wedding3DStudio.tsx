@@ -447,7 +447,7 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
   const tourStorageKey = user ? `eventalogy_live_studio_tour_seen_${user.uid}` : null;
 
   useEffect(() => {
-    if (!user || !tourStorageKey || newPlanOpen || drawingsOpen || photosOpen) return;
+    if (viewOnly || !user || !tourStorageKey || newPlanOpen || drawingsOpen || photosOpen) return;
     let alreadySeen = false;
     try {
       alreadySeen = window.localStorage.getItem(tourStorageKey) === "1";
@@ -459,7 +459,7 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
       setTourOpen(true);
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [user, tourStorageKey, newPlanOpen, drawingsOpen, photosOpen]);
+  }, [viewOnly, user, tourStorageKey, newPlanOpen, drawingsOpen, photosOpen]);
 
   const closeLiveTour = useCallback(() => {
     setTourOpen(false);
@@ -1876,15 +1876,17 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
         </div>
 
         <div data-tour="top-actions" className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setTourOpen(true)}
+          {!viewOnly && (
+            <button
+              type="button"
+              onClick={() => setTourOpen(true)}
             title="Start guided Studio tour"
             className="hidden items-center gap-1.5 rounded-xl border border-[#4d3d22] bg-[#1e1710] px-2.5 py-2 text-xs font-semibold text-[#f1d189] transition hover:border-[#d6b25e] hover:text-white sm:inline-flex"
           >
-            <Compass className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Tour</span>
-          </button>
+              <Compass className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Tour</span>
+            </button>
+          )}
           <span
             className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
               saving
@@ -2834,7 +2836,7 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
       )}
 
       {/* Real-UI guided spotlight tour (auto-starts once after sign-in/sign-up) */}
-      <LiveStudioTour open={tourOpen} onClose={closeLiveTour} />
+      <LiveStudioTour open={tourOpen && !viewOnly} onClose={closeLiveTour} />
 
       {/* Toast */}
       {toast && (

@@ -78,9 +78,9 @@ const ALL_LIVE_STEPS: LiveTourStep[] = [
   {
     id: "top-actions",
     selector: '[data-tour="top-actions"]',
-    badge: "Save & Export",
+    badge: "Auto-save",
     title: "Synced automatically across 2D & 3D",
-    body: "Every change saves to the same Eventalogy plan revision history. Export files, jump to Open in 2D Studio, or replay this guide anytime from Tour.",
+    body: "Every change saves to the same Eventalogy plan revision history automatically. Open the 2D Studio or replay this guide anytime from Tour.",
     hint: "You're all set — enjoy designing your event!",
     placement: "bottom",
     icon: Share2,
