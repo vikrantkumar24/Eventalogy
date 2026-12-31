@@ -42,7 +42,7 @@ const COMPARE_ROWS = [
     oldLabel: "Rigid lump-sum cash demands upfront",
     oldMetric: "All upfront",
     oldPct: 92,
-    newLabel: "4 flexible plans: 80-20 · 30-50-20 · 50-50 · 100%",
+    newLabel: "4 flexible payment plans",
     newMetric: "Your pace",
     newPct: 30,
   },
@@ -52,7 +52,7 @@ const FLOW_STEPS = [
   { num: "01", title: "Share a brief", sub: "City, guests, date and event vibe." },
   { num: "02", title: "See local matches", sub: "Only venues & crews right near you." },
   { num: "03", title: "Walk it in 3D", sub: "Edit 2D layout and preview sightlines." },
-  { num: "04", title: "Pick your plan", sub: "80-20, 30-50-20, 50-50, or 100%." },
+  { num: "04", title: "Pick your plan", sub: "4 flexible payment plans." },
   { num: "05", title: "Run show day", sub: "One calm checklist with your team." },
 ];
 

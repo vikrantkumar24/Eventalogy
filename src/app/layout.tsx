@@ -67,7 +67,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Eventalogy | Event Partners, Planning & Production Platform",
     description:
-      "Listed venue & vendor partners and 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) for weddings, corporate summits, and live events across India.",
+      "Listed venue & vendor partners and 4 flexible payment plans for weddings, corporate summits, and live events across India.",
     url: SITE_URL,
     siteName: "Eventalogy International",
     images: [
@@ -85,7 +85,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Eventalogy | Event Partners, Planning & Production Platform",
     description:
-      "Listed venue & vendor partners and 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) for weddings, corporate summits, and live events across India.",
+      "Listed venue & vendor partners and 4 flexible payment plans for weddings, corporate summits, and live events across India.",
     images: [
       "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop",
     ],

@@ -547,7 +547,7 @@ export default function HomePage() {
                           </div>
                         ))}
                         <p className="pt-1 text-[10px] text-white/55">
-                          Payment plans: 80-20 · 30-50-20 · 50-50 · 100% at once
+                          4 flexible payment plans
                         </p>
                       </motion.div>
                     )}

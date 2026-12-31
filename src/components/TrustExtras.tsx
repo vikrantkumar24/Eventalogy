@@ -41,7 +41,7 @@ const TIMELINE_PHASES = [
     startPct: 42,
     widthPct: 26,
     handles: "Exit widths, stage rigging, power backup, decor mockups & tech rider.",
-    approval: "Release the production step (on 30-50-20 plans) once setup looks right.",
+    approval: "Release the production milestone once setup looks right.",
   },
   {
     id: "dday",

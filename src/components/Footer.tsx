@@ -75,7 +75,7 @@ export default function Footer() {
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
               Plan your event with venue &amp; vendor partners and a clear budget — with 4 flexible
-              payment plans (80-20, 30-50-20, 50-50, 100%)
+              payment plans
               and support on event day.
             </p>
             <div className="flex flex-wrap gap-2">

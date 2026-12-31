@@ -221,7 +221,7 @@ export default function PackagesSection({
         <p className="mt-6 rounded-2xl border border-borderLight bg-white px-4 py-3 text-xs leading-relaxed text-textSecondary">
           Templates show typical elements you can add, remove, or swap — no invented fixed prices
           are shown. Exact pricing comes from written quotes by listed partners in your city, with
-          all 4 payment models (80-20, 30-50-20, 50-50, and 100% at once).
+          all 4 flexible payment plans.
         </p>
       </section>
 

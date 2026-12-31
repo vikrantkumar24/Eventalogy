@@ -38,7 +38,7 @@ const SCENES = [
     id: 3,
     tag: "04 · Pay",
     title: "Pick a plan that fits you",
-    sub: "80-20, 30-50-20, 50-50, or 100% at once.",
+    sub: "Choose from 4 flexible payment plans.",
   },
 ];
 

@@ -166,7 +166,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Track payments across 80-20, 30-50-20, 50-50 or 100% plans</span>
+                      <span>Track payments across 4 flexible payment plans</span>
                     </li>
                   </ul>
                 </div>

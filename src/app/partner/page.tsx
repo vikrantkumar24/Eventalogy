@@ -52,7 +52,7 @@ export default function PartnerPage() {
               {
                 icon: ShieldCheck,
                 title: "Transparent payment milestones",
-                body: "Hosts choose from 80-20, 30-50-20, 50-50, or 100% at once. Settlements are tracked clearly against each booking.",
+                body: "Hosts choose from 4 flexible payment plans. Settlements are tracked clearly against each booking.",
               },
               {
                 icon: CheckCircle2,

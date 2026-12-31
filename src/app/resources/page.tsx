@@ -241,7 +241,7 @@ export default function ResourcesPage() {
                 How payments work
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-textSecondary">
-                Understand our 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) and milestone
+                Understand our 4 flexible payment plans and milestone
                 verification.
               </p>
               <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-accent-dark">

@@ -234,7 +234,7 @@ export default function SupportPage() {
                   Milestones &amp; settlement
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-textSecondary">
-                  Understand our 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) and how
+                  Understand our 4 flexible payment plans and how
                   payments are verified.
                 </p>
               </div>

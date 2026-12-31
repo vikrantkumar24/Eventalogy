@@ -257,7 +257,7 @@ export default function AboutPage() {
                 Plain records, no surprises
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-textSecondary">
-                Quotes, approvals and 4 flexible payment plans (80-20, 30-50-20, 50-50, 100%) are
+                Quotes, approvals and 4 flexible payment plans are
                 recorded on each booking so both sides know what is confirmed.
               </p>
               <Link

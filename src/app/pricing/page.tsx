@@ -19,12 +19,12 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").
 export const metadata: Metadata = {
   title: "Pricing, Event Cost Guide & Protected Payments",
   description:
-    "Explore event packages on Eventalogy, understand how budgets split across venue, production and catering, and choose from 4 flexible Razorpay payment plans (80-20, 30-50-20, 50-50, 100%).",
+    "Explore event packages on Eventalogy, understand how budgets split across venue, production and catering, and choose from 4 flexible Razorpay payment plans.",
   alternates: { canonical: "/pricing" },
   openGraph: {
     title: "Pricing, Cost Guide & Protected Payments — Eventalogy",
     description:
-      "Packages, transparent line-by-line budget breakdown, and 4 flexible payment schedules (80-20, 30-50-20, 50-50, 100%) in one place.",
+      "Packages, transparent line-by-line budget breakdown, and 4 flexible payment schedules in one place.",
     url: `${SITE_URL}/pricing`,
   },
 };
