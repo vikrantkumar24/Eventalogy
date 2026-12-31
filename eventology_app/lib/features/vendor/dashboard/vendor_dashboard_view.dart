@@ -478,7 +478,7 @@ class VendorDashboardView extends StatelessWidget {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Inspect settlement proposals, deductions & status',
+                            'Inspect statements — 100% vendor payout, planning fee billed to client',
                             style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12,

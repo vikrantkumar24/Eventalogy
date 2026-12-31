@@ -179,7 +179,7 @@ class _VendorSettlementsLedgerViewState
                 const SizedBox(height: 16),
                 _buildDeductionsTransparencyCard(summary),
                 const SizedBox(height: 16),
-                _buildMarginGuardianCard(data),
+                _buildVendorPayoutCard(data),
                 const SizedBox(height: 20),
                 _buildFilterChips(),
                 const SizedBox(height: 16),
@@ -269,7 +269,7 @@ class _VendorSettlementsLedgerViewState
                 title: 'Approved Reserved',
                 subtitle: 'Internal ledger reserved',
                 amount: summary.formattedApprovedReserved,
-                accentColor: AppColors.accentBlue,
+                accentColor: AppColors.info,
                 icon: Icons.verified_user_rounded,
               ),
             ),
@@ -378,7 +378,7 @@ class _VendorSettlementsLedgerViewState
               ),
               SizedBox(width: 8),
               Text(
-                'Commercial Deduction Transparency',
+                'Vendor Payout Transparency',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -389,55 +389,51 @@ class _VendorSettlementsLedgerViewState
           ),
           const SizedBox(height: 12),
           _buildBreakdownRow(
-            'Total Proposed Gross',
+            'Total Accepted Quote Value',
             summary.formattedTotalGross,
             isBold: true,
           ),
           const Divider(color: AppColors.glassBorder, height: 16),
           _buildBreakdownRow(
-            'Platform Service Fee',
-            '- ${summary.formattedTotalPlatformFee}',
-            isDeduction: true,
-          ),
-          const SizedBox(height: 6),
-          _buildBreakdownRow(
-            'Withholding Tax (TDS)',
-            '- ${summary.formattedTotalWithholdingTax}',
-            isDeduction: true,
-          ),
-          const SizedBox(height: 6),
-          _buildBreakdownRow(
-            'Total Recorded Deductions',
-            '- ${summary.formattedTotalDeductions}',
-            isDeduction: true,
+            'Vendor Payout (100%)',
+            summary.formattedVendorPayout,
             isBold: true,
+            highlightColor: AppColors.success,
+          ),
+          const SizedBox(height: 6),
+          _buildBreakdownRow(
+            'Eventalogy Planning Fee',
+            'Billed to client separately',
           ),
           const Divider(color: AppColors.glassBorder, height: 16),
           _buildBreakdownRow(
-            'Net Disbursable Balance',
-            summary.formattedNetDisbursable,
+            'Net Vendor Payout',
+            summary.formattedVendorPayout,
             isBold: true,
             highlightColor: AppColors.primary,
           ),
+          if (summary.totalPlatformFeePaise > 0 ||
+              summary.totalWithholdingTaxPaise > 0 ||
+              summary.totalDeductionsPaise > 0) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Legacy margin/deduction fields on this statement are ignored. Under the current partner policy the vendor receives 100% of the accepted quote and Eventalogy’s planning fee is billed to the client separately.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildMarginGuardianCard(VendorSettlementHistoryResponseModel data) {
+  Widget _buildVendorPayoutCard(VendorSettlementHistoryResponseModel data) {
     final summary = data.summary;
-    final hasBreakdown = summary.hasMarginBreakdown;
-    String fmtPct(int bps) {
-      final pct = bps / 100.0;
-      return pct == pct.roundToDouble()
-          ? '${pct.toInt()}%'
-          : '${pct.toStringAsFixed(2)}%';
-    }
-
-    final vendorPoolPct = fmtPct(data.marginPolicyVendorPoolBpsOrDefault);
-    final marginPct = fmtPct(data.marginPolicyPlatformFeeBpsOrDefault);
-
     return Container(
+      key: const Key('vendor_payout_card'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surfaceLighter,
@@ -455,57 +451,50 @@ class _VendorSettlementsLedgerViewState
                 color: AppColors.primary,
               ),
               SizedBox(width: 8),
-              Text(
-                'Margin Guardian Split',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  'Vendor Payout — 100% of Accepted Quote',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            '$vendorPoolPct Vendor Pool / $marginPct Eventalogy Margin',
-            style: const TextStyle(
+          const SizedBox(height: 6),
+          const Text(
+            'No Eventalogy margin or vendor cut. Your planning fee is billed to the client separately.',
+            key: Key('vendor_payout_policy_text'),
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: AppColors.primary,
+              height: 1.35,
             ),
           ),
           const SizedBox(height: 10),
-          if (hasBreakdown) ...[
-            _buildBreakdownRow(
-              'Vendor Pool ($vendorPoolPct)',
-              summary.formattedVendorPool,
-              isBold: true,
+          _buildBreakdownRow(
+            'Accepted quote value',
+            summary.formattedTotalGross,
+          ),
+          const SizedBox(height: 6),
+          _buildBreakdownRow(
+            'Vendor payout (100%)',
+            summary.formattedVendorPayout,
+            isBold: true,
+            highlightColor: AppColors.success,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'The vendor receives 100% of the accepted quote. Eventalogy’s planning fee is billed to the client separately.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+              height: 1.35,
             ),
-            const SizedBox(height: 6),
-            _buildBreakdownRow(
-              'Eventalogy Margin ($marginPct)',
-              '- ${summary.formattedPlatformMargin}',
-              isDeduction: true,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              data.marginPolicyDescription ??
-                  'Applied to approved and paid statements. Standard 80/20 split; explicit overrides are shown where used.',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppColors.textSecondary,
-                height: 1.35,
-              ),
-            ),
-          ] else
-            Text(
-              'Detailed vendor pool and Eventalogy margin figures will appear here once settlement statements carry the margin breakdown. Standard split: $vendorPoolPct vendor pool / $marginPct Eventalogy margin.',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
+          ),
         ],
       ),
     );
@@ -751,7 +740,7 @@ class _VendorSettlementsLedgerViewState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Gross Proposed',
+                          'Accepted Quote',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -767,36 +756,17 @@ class _VendorSettlementsLedgerViewState
                       ],
                     ),
                     Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Deductions',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        Text(
-                          '- ${item.formattedDeductions}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.error,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         const Text(
-                          'Net Statement',
+                          'Vendor Payout (100%)',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
                           ),
                         ),
                         Text(
-                          item.formattedNet,
+                          item.formattedVendorPayout,
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -808,15 +778,20 @@ class _VendorSettlementsLedgerViewState
                   ],
                 ),
 
-                if (item.calculationBreakdown != null &&
-                    item.calculationBreakdown!.isAvailable) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Margin split ${item.calculationBreakdown!.effectiveSplitLabel}: '
-                    'Vendor pool ${item.calculationBreakdown!.formattedVendorPool} • '
-                    'Eventalogy margin ${item.calculationBreakdown!.formattedPlatformMargin}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
+                const SizedBox(height: 8),
+                const Text(
+                  'Vendor receives 100% of accepted quote · Eventalogy planning fee billed to client separately.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                if (item.hasLegacyDeductions) ...[
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Legacy deduction fields on this statement are not applied.',
+                    style: TextStyle(
+                      fontSize: 11,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -1088,10 +1063,10 @@ class _VendorSettlementsLedgerViewState
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.accentBlue.withValues(alpha: 0.1),
+          color: AppColors.info.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: AppColors.accentBlue.withValues(alpha: 0.4),
+            color: AppColors.info.withValues(alpha: 0.4),
           ),
         ),
         child: const Column(
@@ -1102,7 +1077,7 @@ class _VendorSettlementsLedgerViewState
                 Icon(
                   Icons.verified_user_rounded,
                   size: 16,
-                  color: AppColors.accentBlue,
+                  color: AppColors.info,
                 ),
                 SizedBox(width: 8),
                 Text(
@@ -1110,7 +1085,7 @@ class _VendorSettlementsLedgerViewState
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.accentBlue,
+                    color: AppColors.info,
                   ),
                 ),
               ],
@@ -1174,10 +1149,18 @@ class _VendorSettlementsLedgerViewState
             _buildModalRow('Gross Amount', item.formattedGross),
             const SizedBox(height: 4),
             _buildModalRow(
-              'Net Statement Amount',
-              item.formattedNet,
+              'Vendor Payout (100%)',
+              item.formattedVendorPayout,
               isBold: true,
+              highlightColor: AppColors.success,
             ),
+            if (item.netAmountPaise != item.grossAmountPaise) ...[
+              const SizedBox(height: 4),
+              _buildModalRow(
+                'Legacy Statement Net (not applied)',
+                item.formattedNet,
+              ),
+            ],
           ],
         ),
       );
@@ -1191,35 +1174,35 @@ class _VendorSettlementsLedgerViewState
       ),
       child: Column(
         children: [
-          _buildModalRow('Gross Proposed', breakdown.formattedGross),
+          _buildModalRow('Gross Accepted Quote', breakdown.formattedGross),
           const SizedBox(height: 6),
           _buildModalRow(
-            'Vendor Pool (${breakdown.vendorPoolPctLabel})',
-            breakdown.formattedVendorPool,
+            'Vendor Payout (100%)',
+            breakdown.formattedVendorPayout,
             highlightColor: AppColors.success,
           ),
           const Divider(color: AppColors.glassBorder, height: 14),
           _buildModalRow(
-            'Platform Service Fee',
-            '- ${breakdown.formattedPlatformFee}',
-            isDeduction: true,
+            'Eventalogy Planning Fee',
+            'Billed to client separately',
           ),
-          const SizedBox(height: 4),
-          _buildModalRow(
-            'Eventalogy Margin (${breakdown.marginPctLabel})',
-            breakdown.formattedPlatformMargin,
-            isDeduction: true,
-          ),
-          const SizedBox(height: 6),
-          _buildModalRow(
-            'Withholding Tax (TDS)',
-            '- ${breakdown.formattedWithholdingTax}',
-            isDeduction: true,
-          ),
+          if (breakdown.platformFeePaise > 0 ||
+              breakdown.withholdingTaxPaise > 0 ||
+              (breakdown.platformMarginPaise ?? 0) > 0) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Legacy platform fee / margin / TDS fields on this statement are not deducted from the vendor payout.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ],
           const Divider(color: AppColors.glassBorder, height: 14),
           _buildModalRow(
-            'Net Payable Amount',
-            breakdown.formattedNet,
+            'Net Payable to Vendor (100%)',
+            breakdown.formattedVendorPayout,
             isBold: true,
             highlightColor: AppColors.primary,
           ),
@@ -1324,7 +1307,7 @@ class _VendorSettlementsLedgerViewState
       case 'pending_approval':
         return AppColors.warning; // Amber
       case 'approved':
-        return AppColors.accentBlue;
+        return AppColors.info;
       case 'paid':
         return AppColors.success; // Emerald
       case 'rejected':

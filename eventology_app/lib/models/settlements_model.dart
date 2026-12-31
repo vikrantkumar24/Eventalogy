@@ -380,7 +380,8 @@ class VendorSettlementCalculationBreakdownModel {
   final String currency;
   final bool isAvailable;
 
-  // 80/20 Margin Guardian split (vendor pool vs Eventalogy margin)
+  // Legacy margin fields returned by older statements. They are parsed for
+  // safety but ignored: the vendor receives 100% of the accepted quote.
   final int? vendorPoolPaise;
   final int? vendorPoolBps;
   final int? platformMarginPaise;
@@ -426,23 +427,18 @@ class VendorSettlementCalculationBreakdownModel {
 
   static final NumberFormat _inrFormatter = NumberFormat('#,##,##0.00', 'en_IN');
 
-  static String _formatPct(int bps) {
-    final pct = bps / 100.0;
-    return pct == pct.roundToDouble()
-        ? pct.toStringAsFixed(0)
-        : pct.toStringAsFixed(2);
-  }
-
   double get grossAmountINR => grossAmountPaise / 100.0;
   double get platformFeeINR => platformFeePaise / 100.0;
   double get withholdingTaxINR => withholdingTaxPaise / 100.0;
   double get netAmountINR => netAmountPaise / 100.0;
 
-  int get effectiveVendorPoolPaise =>
-      vendorPoolPaise ?? (grossAmountPaise - platformFeePaise);
-  int get effectivePlatformMarginPaise => platformMarginPaise ?? platformFeePaise;
-  int get effectiveVendorPoolBps =>
-      vendorPoolBps ?? (10000 - platformFeeBps);
+  // Partner payout rule: the vendor receives 100% of the accepted quote.
+  // Eventalogy's planning fee is billed to the client separately. Legacy
+  // margin fields returned by older records are parsed for safety but never
+  // reduce the vendor payout.
+  int get effectiveVendorPoolPaise => grossAmountPaise;
+  int get effectivePlatformMarginPaise => 0;
+  int get effectiveVendorPoolBps => 10000;
 
   double get vendorPoolINR => effectiveVendorPoolPaise / 100.0;
   double get platformMarginINR => effectivePlatformMarginPaise / 100.0;
@@ -453,13 +449,13 @@ class VendorSettlementCalculationBreakdownModel {
   String get formattedWithholdingTax =>
       '₹${_inrFormatter.format(withholdingTaxINR)} (${(withholdingTaxBps / 100.0).toStringAsFixed(1)}%)';
   String get formattedNet => '₹${_inrFormatter.format(netAmountINR)}';
-  String get formattedVendorPool => '₹${_inrFormatter.format(vendorPoolINR)}';
+  String get formattedVendorPool => formattedGross;
+  String get formattedVendorPayout => formattedGross;
   String get formattedPlatformMargin =>
       '₹${_inrFormatter.format(platformMarginINR)}';
-  String get vendorPoolPctLabel => '${_formatPct(effectiveVendorPoolBps)}%';
-  String get marginPctLabel => '${_formatPct(platformFeeBps)}%';
-  String get effectiveSplitLabel =>
-      splitLabel ?? '${_formatPct(effectiveVendorPoolBps)}/${_formatPct(platformFeeBps)}';
+  String get vendorPoolPctLabel => '100%';
+  String get marginPctLabel => '0%';
+  String get effectiveSplitLabel => '100/0';
 }
 
 class VendorSettlementItemModel {
@@ -570,6 +566,18 @@ class VendorSettlementItemModel {
   String get formattedDeductions => '₹${_inrFormatter.format(deductionsINR)}';
   String get formattedNet => '₹${_inrFormatter.format(netAmountINR)}';
 
+  /// Vendor receives 100% of the accepted quote. Planning fee is billed to the
+  /// client separately.
+  int get vendorPayoutPaise => grossAmountPaise;
+  double get vendorPayoutINR => grossAmountINR;
+  String get formattedVendorPayout => formattedGross;
+
+  /// True when a legacy record still carries an old platform/margin deduction.
+  bool get hasLegacyDeductions =>
+      deductionsPaise > 0 ||
+      (calculationBreakdown?.platformFeePaise ?? 0) > 0 ||
+      (calculationBreakdown?.platformMarginPaise ?? 0) > 0;
+
   bool get isPendingApproval => status == 'pending_approval';
   bool get isApproved => status == 'approved';
   bool get isPaid => status == 'paid';
@@ -677,14 +685,19 @@ class VendorSettlementSummaryModel {
   String get formattedTotalDeductions => '₹${_inrFormatter.format(totalDeductionsINR)}';
   String get formattedNetDisbursable => '₹${_inrFormatter.format(netDisbursableINR)}';
 
+  /// Vendor payout is always 100% of the accepted quote value. The client is
+  /// billed Eventalogy's planning fee separately.
+  int get totalVendorPayoutPaise => totalGrossPaise;
+  double get totalVendorPayoutINR => totalVendorPayoutPaise / 100.0;
+  String get formattedVendorPayout => '₹${_inrFormatter.format(totalVendorPayoutINR)}';
+
   bool get hasMarginBreakdown =>
       totalVendorPoolPaise != null && totalPlatformMarginPaise != null;
 
   double get totalVendorPoolINR => (totalVendorPoolPaise ?? 0) / 100.0;
   double get totalPlatformMarginINR => (totalPlatformMarginPaise ?? 0) / 100.0;
 
-  String get formattedVendorPool =>
-      '₹${_inrFormatter.format(totalVendorPoolINR)}';
+  String get formattedVendorPool => formattedVendorPayout;
   String get formattedPlatformMargin =>
       '₹${_inrFormatter.format(totalPlatformMarginINR)}';
 }
@@ -733,21 +746,15 @@ class VendorSettlementHistoryResponseModel {
     );
   }
 
-  String get marginPolicySplitLabelOrDefault => marginPolicySplitLabel ?? '80/20';
-  int get marginPolicyPlatformFeeBpsOrDefault =>
-      marginPolicyPlatformFeeBps ?? 2000;
-  int get marginPolicyVendorPoolBpsOrDefault =>
-      marginPolicyVendorPoolBps ?? 8000;
+  // Current partner rule: 100% vendor payout, no Eventalogy margin cut.
+  String get marginPolicySplitLabelOrDefault => '100/0';
+  int get marginPolicyPlatformFeeBpsOrDefault => 0;
+  int get marginPolicyVendorPoolBpsOrDefault => 10000;
+
+  String get vendorPayoutPolicyLabel =>
+      'Vendor receives 100% of the accepted quote. Eventalogy’s planning fee is billed to the client separately.';
 
   String get marginPolicyPctLabels {
-    String fmt(int bps) {
-      final pct = bps / 100.0;
-      return pct == pct.roundToDouble()
-          ? pct.toStringAsFixed(0)
-          : pct.toStringAsFixed(2);
-    }
-
-    return '${fmt(marginPolicyVendorPoolBpsOrDefault)}% vendor pool / '
-        '${fmt(marginPolicyPlatformFeeBpsOrDefault)}% Eventalogy margin';
+    return '100% vendor payout / 0% Eventalogy margin';
   }
 }
