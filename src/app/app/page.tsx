@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ToolWalkthroughStrip from "@/components/ToolWalkthroughStrip";
 import {
   Laptop,
   Smartphone,
@@ -123,6 +124,8 @@ export default function WebAppGatewayPage() {
             </div>
           </div>
         </section>
+
+        <ToolWalkthroughStrip dark />
 
         {/* ── 3. Who It's Built For (3 Role Workspaces) ─────────────────────── */}
         <section className="py-16 md:py-20 px-4 sm:px-6 lg:px-8">

@@ -50,6 +50,7 @@ import WhyChooseEventalogy from "@/components/WhyChooseEventalogy";
 import ProductMotionReel from "@/components/ProductMotionReel";
 import FeaturedPartnersShowcase from "@/components/FeaturedPartnersShowcase";
 import LiveEventReels from "@/components/LiveEventReels";
+import ToolWalkthroughStrip from "@/components/ToolWalkthroughStrip";
 
 const PARTNER_LOGOS = [
   { name: "NIT Raipur", src: "/partners/nitrr.jpg" },
@@ -641,6 +642,8 @@ export default function HomePage() {
 
       {/* ================= LIVE ANIMATED PRODUCT REEL ================= */}
       <ProductMotionReel />
+
+      <ToolWalkthroughStrip />
 
       {/* ================= VISUAL PLANNING CHARTS (DONUT + PAYMENT CURVE) ================= */}
       <EventVisuals />
