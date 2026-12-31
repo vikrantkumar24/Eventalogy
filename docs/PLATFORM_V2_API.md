@@ -174,7 +174,8 @@ Collection `planning_parties`: `partyId, code (unique 8-char A-Z0-9), ownerId, n
 | POST | `/api/party/join` | auth | Body `{ code, role?:"editor"\|"viewer" }` (default `editor`). Invalid code → 404; locked party → 409 `PARTY_LOCKED`; already member → idempotent `alreadyMember:true` (never duplicates). |
 | PATCH | `/api/party/:id/members/:uid` | owner | Body `{ role:"editor"\|"viewer" }` or `{ remove:true }`. Owner cannot be changed/removed (400). |
 | POST | `/api/party/:id/lock` | owner | Sets `status:"locked"`, `lockedAt`. Blocks joins and design revisions. |
-| POST | `/api/party/:id/finalize` | owner | Records `finalizedAt` / `finalizedBy`; returns 409 `PARTY_LOCKED` if party is already locked. |
+| POST | `/api/party/:id/finalize` | owner | Records `finalizedAt` / `finalizedBy`, sets party `status:"locked"` (idempotent if already finalized; allowed after lock). |
+| POST | `/api/party/:id/complete` | owner | Marks the event completed (`status:"completed"`, `completedAt`); room becomes read-only. |
 | GET | `/api/party/:id/design` | member | Returns `{ party, design }` for the linked design (any member role can read). |
 | POST | `/api/party/:id/design/revision` | owner or editor (viewer → 403 `PARTY_ROLE_FORBIDDEN`) | Body `{ operations:[...], expectedVersion?, label? }` or `{ prompt }`. Reuses `DesignService.reviseDesign` so multiple members edit the same saved plan; bumps design version/revision and history. Locked party → 409 `PARTY_LOCKED`. |
 
