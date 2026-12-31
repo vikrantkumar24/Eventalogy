@@ -120,7 +120,7 @@ class MissingVendorProfileView extends StatelessWidget {
                       onCreateProfile!();
                     } else {
                       try {
-                        context.push('/become-vendor');
+                        context.push('/vendor/onboarding');
                       } catch (_) {}
                     }
                   },
@@ -598,7 +598,45 @@ class _VendorPendingApprovalViewState extends State<VendorPendingApprovalView> {
                   ],
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
+
+              // 3-step onboarding / application status
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  key: const Key('vendor_pending_onboarding_button'),
+                  icon: const Icon(
+                    Icons.assignment_ind_outlined,
+                    color: AppColors.primary,
+                    size: 18,
+                  ),
+                  label: Text(
+                    isRejectedOrDraft(vendor.status)
+                        ? 'Complete 3-step onboarding / Resubmit'
+                        : 'View onboarding & verification status',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: AppColors.primary.withValues(alpha: 0.5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  onPressed: () {
+                    try {
+                      context.push('/vendor/onboarding');
+                    } catch (_) {}
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
 
               // Check Status Button
               SizedBox(
@@ -673,6 +711,10 @@ class _VendorPendingApprovalViewState extends State<VendorPendingApprovalView> {
         ),
       ),
     );
+  }
+
+  bool isRejectedOrDraft(String status) {
+    return status == 'rejected' || status == 'draft' || status == 'pending';
   }
 
   Widget _buildDetailRow(String label, String value, {Color? valueColor}) {

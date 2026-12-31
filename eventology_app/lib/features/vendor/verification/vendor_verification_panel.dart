@@ -840,7 +840,7 @@ class _DenyReasonDialogState extends State<_DenyReasonDialog> {
           key: const Key('verification_deny_confirm_button'),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.error,
-            foregroundColor: Colors.white,
+            foregroundColor: Colors.black,
           ),
           onPressed: _submit,
           child: const Text('Deny request'),

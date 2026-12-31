@@ -21,28 +21,34 @@ class VendorShellScreen extends StatefulWidget {
 class _VendorShellScreenState extends State<VendorShellScreen> {
   static const List<IconData> _icons = [
     Icons.dashboard_outlined,
+    Icons.assignment_outlined,
     Icons.request_quote_outlined,
     Icons.event_available_outlined,
     Icons.account_balance_wallet_outlined,
     Icons.chat_bubble_outline_rounded,
+    Icons.inventory_2_outlined,
     Icons.person_outline_rounded,
   ];
 
   static const List<String> _labels = [
     'Dashboard',
+    'Work orders',
     'Quote requests',
     'Bookings',
     'Payments',
     'Event chat',
+    'Inventory',
     'Profile',
   ];
 
   static const List<String> _mobileLabels = [
-    'Dashboard',
+    'Home',
+    'Orders',
     'Quotes',
     'Bookings',
     'Payments',
     'Chat',
+    'Stock',
     'Profile',
   ];
 

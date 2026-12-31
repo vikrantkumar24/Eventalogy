@@ -44,6 +44,9 @@ import '../../features/user/operations/screens/live_ros_picker_screen.dart';
 import '../../features/user/operations/screens/crew_station_screen.dart';
 import '../../features/vendor/rfq/vendor_rfq_inbox_view.dart';
 import '../../features/vendor/chat/vendor_event_chat_view.dart';
+import '../../features/vendor/onboarding/partner_onboarding_screen.dart';
+import '../../features/vendor/inventory/vendor_inventory_view.dart';
+import '../../features/vendor/work_orders/vendor_work_orders_view.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/user/ai/screens/ai_workspace_screen.dart';
 import '../../features/user/design/design_studio_screen.dart';
@@ -80,6 +83,7 @@ String? routeGuard({
     if (role != 'vendor') {
       return location == '/partner-required' ? null : '/partner-required';
     }
+    if (location == '/become-vendor') return '/vendor/onboarding';
     return (location == '/vendor' || location.startsWith('/vendor/'))
         ? null
         : '/vendor';
@@ -184,6 +188,14 @@ final appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: '/vendor/work-orders',
+              builder: (context, state) => const VendorWorkOrdersView(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: '/vendor/enquiries',
               builder: (context, state) => const VendorEnquiriesView(),
             ),
@@ -216,12 +228,24 @@ final appRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: '/vendor/inventory',
+              builder: (context, state) => const VendorInventoryView(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: '/vendor/profile',
               builder: (context, state) => const VendorProfileView(),
             ),
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/vendor/onboarding',
+      builder: (context, state) => const PartnerOnboardingScreen(),
     ),
     GoRoute(
       path: '/vendor/availability',

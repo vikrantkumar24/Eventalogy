@@ -314,7 +314,7 @@ void main() {
       expect(find.textContaining('not proof of external bank transfers'), findsOneWidget);
     });
 
-    testWidgets('6. Renders commercial deduction transparency breakdown', (tester) async {
+    testWidgets('6. Renders vendor payout transparency with 100% payout and planning fee billed to client separately', (tester) async {
       configureViewport(tester);
 
       final mockApi = MockSettlementApiService(
@@ -330,14 +330,17 @@ void main() {
       await tester.pumpWidget(buildTestWidget(apiService: mockApi));
       await tester.pumpAndSettle();
 
-      expect(find.text('Commercial Deduction Transparency'), findsOneWidget);
-      expect(find.text('Total Proposed Gross'), findsOneWidget);
-      expect(find.text(sampleSummary.formattedTotalGross), findsOneWidget); // ₹3,500.00
-      expect(find.text('Platform Service Fee'), findsOneWidget);
-      expect(find.text('- ${sampleSummary.formattedTotalPlatformFee}'), findsNWidgets(2)); // Platform Fee & Total Deductions
-      expect(find.text('Withholding Tax (TDS)'), findsOneWidget);
-      expect(find.text('Net Disbursable Balance'), findsOneWidget);
-      expect(find.text(sampleSummary.formattedNetDisbursable), findsWidgets);
+      expect(find.text('Vendor Payout Transparency'), findsOneWidget);
+      expect(find.text('Total Accepted Quote Value'), findsOneWidget);
+      expect(find.text(sampleSummary.formattedTotalGross), findsWidgets); // ₹3,500.00
+      expect(find.text('Vendor Payout (100%)'), findsWidgets);
+      expect(find.text(sampleSummary.formattedVendorPayout), findsWidgets);
+      expect(find.text('Eventalogy Planning Fee'), findsOneWidget);
+      expect(find.text('Billed to client separately'), findsOneWidget);
+      expect(find.text('Net Vendor Payout'), findsOneWidget);
+      expect(find.text('Platform Service Fee'), findsNothing);
+      expect(find.textContaining('Total Recorded Deductions'), findsNothing);
+      expect(find.textContaining('Legacy margin/deduction fields'), findsOneWidget);
     });
 
     testWidgets('7. Filters settlements when filter chip is tapped', (tester) async {
@@ -484,10 +487,11 @@ void main() {
 
       expect(find.text('Detailed calculation breakdown unavailable for this record.'), findsOneWidget);
       expect(find.text('Gross Amount'), findsOneWidget);
-      expect(find.text('Net Statement Amount'), findsOneWidget);
+      expect(find.text('Vendor Payout (100%)'), findsWidgets);
+      expect(find.text('Net Statement Amount'), findsNothing);
     });
 
-    test('11. Parses Margin Guardian 80/20 fields from vendor-history response', () {
+    test('11. Parses legacy margin fields safely but keeps 100% vendor payout policy', () {
       final response = VendorSettlementHistoryResponseModel.fromMap({
         'vendorId': 'vnd_royal_catering',
         'marginPolicy': {
@@ -542,26 +546,33 @@ void main() {
         ],
       });
 
+      // Legacy fields are parsed for safety but never used as a vendor cut.
       expect(response.marginPolicySplitLabel, '80/20');
-      expect(response.marginPolicyPctLabels, '80% vendor pool / 20% Eventalogy margin');
+      expect(response.marginPolicyPctLabels, '100% vendor payout / 0% Eventalogy margin');
+      expect(response.marginPolicyVendorPoolBpsOrDefault, 10000);
+      expect(response.marginPolicyPlatformFeeBpsOrDefault, 0);
       final summary = response.summary;
       expect(summary.hasMarginBreakdown, isTrue);
       expect(summary.totalVendorPoolPaise, 80000);
       expect(summary.totalPlatformMarginPaise, 20000);
-      expect(summary.formattedVendorPool, '₹800.00');
+      expect(summary.formattedVendorPayout, '₹3,500.00');
+      expect(summary.formattedVendorPool, '₹3,500.00');
       expect(summary.formattedPlatformMargin, '₹200.00');
       final breakdown = response.settlements.single.calculationBreakdown!;
       expect(breakdown.vendorPoolBps, 8000);
       expect(breakdown.vendorPoolPaise, 80000);
       expect(breakdown.platformMarginPaise, 20000);
-      expect(breakdown.effectiveSplitLabel, '80/20');
-      expect(breakdown.vendorPoolPctLabel, '80%');
-      expect(breakdown.marginPctLabel, '20%');
-      expect(breakdown.formattedVendorPool, '₹800.00');
-      expect(breakdown.formattedPlatformMargin, '₹200.00');
+      // Effective payout ignores legacy 80/20 split.
+      expect(breakdown.effectiveSplitLabel, '100/0');
+      expect(breakdown.vendorPoolPctLabel, '100%');
+      expect(breakdown.marginPctLabel, '0%');
+      expect(breakdown.formattedVendorPool, '₹1,000.00');
+      expect(breakdown.formattedVendorPayout, '₹1,000.00');
+      expect(breakdown.formattedPlatformMargin, '₹0.00');
+      expect(response.vendorPayoutPolicyLabel, contains('100% of the accepted quote'));
     });
 
-    testWidgets('12. Shows 80% vendor pool / 20% Eventalogy margin breakdown on settlements screen', (tester) async {
+    testWidgets('12. Shows 100% vendor payout card and ignores legacy 20% margin split on settlements screen', (tester) async {
       configureViewport(tester);
 
       final marginSummary = VendorSettlementSummaryModel(
@@ -625,25 +636,33 @@ void main() {
       await tester.pumpWidget(buildTestWidget(apiService: mockApi));
       await tester.pumpAndSettle();
 
-      expect(find.text('Margin Guardian Split'), findsOneWidget);
-      expect(find.text('80% Vendor Pool / 20% Eventalogy Margin'), findsOneWidget);
-      expect(find.text('Vendor Pool (80%)'), findsWidgets);
-      expect(find.text('Eventalogy Margin (20%)'), findsOneWidget);
-      expect(find.text('₹800.00'), findsWidgets);
-      expect(find.text('- ₹200.00'), findsWidgets);
-      expect(
-        find.textContaining('Margin split 80/20: Vendor pool ₹800.00 • Eventalogy margin ₹200.00'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('vendor_payout_card')), findsOneWidget);
+      expect(find.text('Vendor Payout — 100% of Accepted Quote'), findsOneWidget);
+      expect(find.textContaining('No Eventalogy margin or vendor cut'), findsOneWidget);
+      expect(find.text('Vendor payout (100%)'), findsWidgets);
+      expect(find.text('₹1,000.00'), findsWidgets);
+      expect(find.text('Margin Guardian Split'), findsNothing);
+      expect(find.text('80% Vendor Pool / 20% Eventalogy Margin'), findsNothing);
+      expect(find.text('Eventalogy Margin (20%)'), findsNothing);
+      expect(find.text('- ₹200.00'), findsNothing);
+      expect(find.textContaining('Margin split 80/20'), findsNothing);
+      expect(find.textContaining('Legacy deduction fields on this statement are not applied.'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('PROP_MARGIN_01'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('PROP_MARGIN_01'));
       await tester.pumpAndSettle();
       expect(find.text('Statement #PROP_MARGIN_01'), findsOneWidget);
-      expect(find.text('Vendor Pool (80%)'), findsWidgets);
-      expect(find.text('Eventalogy Margin (20%)'), findsWidgets);
+      expect(find.text('Gross Accepted Quote'), findsOneWidget);
+      expect(find.text('Vendor Payout (100%)'), findsWidgets);
+      expect(find.text('Net Payable to Vendor (100%)'), findsOneWidget);
+      expect(find.text('Eventalogy Planning Fee'), findsWidgets);
+      expect(find.text('Billed to client separately'), findsWidgets);
+      expect(find.textContaining('Legacy platform fee / margin / TDS fields'), findsOneWidget);
+      expect(find.text('Eventalogy Margin (20%)'), findsNothing);
     });
 
-    testWidgets('13. Shows planned 80/20 note when backend lacks margin breakdown fields', (tester) async {
+    testWidgets('13. Shows 100% payout policy note when backend lacks margin breakdown fields', (tester) async {
       configureViewport(tester);
       final mockApi = MockSettlementApiService(
         onFetchHistory: ({status, limit}) async {
@@ -658,12 +677,11 @@ void main() {
       await tester.pumpWidget(buildTestWidget(apiService: mockApi));
       await tester.pumpAndSettle();
 
-      expect(find.text('Margin Guardian Split'), findsOneWidget);
-      expect(find.text('80% Vendor Pool / 20% Eventalogy Margin'), findsOneWidget);
-      expect(
-        find.textContaining('Detailed vendor pool and Eventalogy margin figures will appear here'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('vendor_payout_card')), findsOneWidget);
+      expect(find.text('Vendor Payout — 100% of Accepted Quote'), findsOneWidget);
+      expect(find.textContaining('billed to the client separately'), findsWidgets);
+      expect(find.textContaining('receives 100% of the accepted quote'), findsWidgets);
+      expect(find.text('Margin Guardian Split'), findsNothing);
     });
   });
 }

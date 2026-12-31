@@ -30,6 +30,8 @@ import 'admin_agent_logs_tab.dart';
 import 'admin_design_quality_tab.dart';
 import 'admin_plan_approvals_tab.dart';
 import 'admin_analytics_tab.dart';
+import 'admin_partner_approvals_tab.dart';
+import 'admin_partner_leads_tab.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -841,7 +843,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return [
       _buildConsoleAccessTile(
         title: 'Catalog & KYC',
-        subtitle: 'Review vendor verification and manage venues, services, packages and locations.',
+        subtitle: 'Review partner approvals & leads, vendor verification, and manage venues, services, packages and locations.',
         icon: Icons.storefront_outlined,
         meta: _loadingMetrics
             ? 'Vendor verification queue'
@@ -970,6 +972,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       'Locations',
       'Equipment & Kits',
       'Kits',
+      'Partner approvals',
+      'Partner leads',
     ];
     return Column(
       children: [
@@ -986,7 +990,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             3 => const AdminPackagesTab(),
             4 => const AdminLocationsTab(),
             5 => const AdminEquipmentTab(),
-            _ => const AdminKitsTab(),
+            6 => const AdminKitsTab(),
+            7 => const AdminPartnerApprovalsTab(),
+            _ => const AdminPartnerLeadsTab(),
           },
         ),
       ],
