@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   ThumbsDown,
-  ThumbsUp,
 } from "lucide-react";
 import { listDesigns } from "@/components/wedding3d/api";
 import { getIdTokenSafe } from "@/components/wedding3d/firebaseAuth";
@@ -22,12 +21,12 @@ import {
   approveWorkOrderChange,
   createWorkOrderFromPlan,
   formatInr,
+  getRememberedPlanPartners,
   listMyWorkOrders,
   rejectWorkOrderChange,
-  respondToWorkOrderQuote,
+  type RememberedPartner,
   type WorkOrder,
   type WorkOrderChange,
-  type WorkOrderQuote,
 } from "./studioApi";
 import { joinStudioPath, useStudioBase } from "./studioPaths";
 
@@ -57,8 +56,8 @@ function statusText(status: string): string {
   return status.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function isPending(status: string): boolean {
-  return /(pending|sent|requested|open|await|submitted)/.test(status.toLowerCase());
+function awaitingOwnerApproval(status: string): boolean {
+  return status.toLowerCase() === "pending_owner";
 }
 
 function scheduleLine(entry: any, index: number): string {
@@ -91,7 +90,10 @@ export default function WorkOrders() {
   const [myDesigns, setMyDesigns] = useState<DesignPlan[]>([]);
   const [designId, setDesignId] = useState("");
   const [eventValue, setEventValue] = useState("");
-  const [paymentModel, setPaymentModel] = useState("50-50");
+  const [paymentModel, setPaymentModel] = useState("30_50_20");
+  const [planPartners, setPlanPartners] = useState<RememberedPartner[]>([]);
+  const [manualPartnerType, setManualPartnerType] = useState<"vendor" | "venue">("vendor");
+  const [manualPartnerName, setManualPartnerName] = useState("");
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [createNote, setCreateNote] = useState<string | null>(null);
@@ -138,6 +140,10 @@ export default function WorkOrders() {
       })
       .catch(() => setMyDesigns([]));
   }, [token]);
+
+  useEffect(() => {
+    setPlanPartners(getRememberedPlanPartners(designId));
+  }, [designId]);
 
   const replaceOrder = (updated: WorkOrder | null, fallbackId: string, mutate: (order: WorkOrder) => WorkOrder) => {
     setOrders((prev) => prev.map((order) => (order.id === updated?.id || order.id === fallbackId ? (updated ? { ...order, ...updated } : mutate(order)) : order)));
@@ -188,34 +194,28 @@ export default function WorkOrders() {
     );
   };
 
-  const onQuoteAction = (order: WorkOrder, itemId: string, quote: WorkOrderQuote, action: "accept" | "decline") => {
-    if (!token) return;
-    void act(
-      `quote:${order.id}:${quote.id}:${action}`,
-      async () => {
-        const updated = await respondToWorkOrderQuote(token, order.id, quote.id, action);
-        const nextStatus = action === "accept" ? "accepted" : "declined";
-        replaceOrder(updated, order.id, (o) => ({
-          ...o,
-          scopeItems: o.scopeItems.map((item) =>
-            item.id === itemId
-              ? {
-                  ...item,
-                  quotes: item.quotes.map((q) => (q.id === quote.id ? { ...q, status: nextStatus } : q)),
-                }
-              : item
-          ),
-        }));
-      },
-      `${action === "accept" ? "Accepted" : "Declined"} quote${quote.vendorName ? ` from ${quote.vendorName}` : ""}.`
-    );
-  };
-
   const createDraft = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token || createBusy) return;
     if (!designId) {
       setCreateError("Pick one of your saved plans first.");
+      return;
+    }
+    const candidates: Array<{
+      type: "vendor" | "venue";
+      entityId?: string;
+      name: string;
+    }> = planPartners.map((partner) => ({
+      type: partner.type,
+      entityId: partner.id,
+      name: partner.name,
+    }));
+    const manualName = manualPartnerName.trim();
+    if (manualName) {
+      candidates.push({ type: manualPartnerType, name: manualName });
+    }
+    if (candidates.length === 0) {
+      setCreateError("Pick verified partners in the planner, or enter a partner name below.");
       return;
     }
     setCreateBusy(true);
@@ -227,6 +227,7 @@ export default function WorkOrders() {
         designId,
         paymentModel,
         ...(Number.isFinite(value) && value > 0 ? { eventValue: value } : {}),
+        candidates,
       });
       setCreateNote(
         created?.id
@@ -234,6 +235,7 @@ export default function WorkOrders() {
           : "Draft work order requested — it will appear here once our team prepares it."
       );
       setEventValue("");
+      setManualPartnerName("");
       setReloadTick((n) => n + 1);
     } catch (err) {
       setCreateError(errText(err, "Could not create a draft work order from this plan."));
@@ -243,7 +245,11 @@ export default function WorkOrders() {
   };
 
   const pendingChanges = useMemo(
-    () => orders.reduce((sum, o) => sum + o.changes.filter((c) => isPending(c.status)).length, 0),
+    () =>
+      orders.reduce(
+        (sum, o) => sum + o.changes.filter((c) => awaitingOwnerApproval(c.status)).length,
+        0
+      ),
     [orders]
   );
 
@@ -357,10 +363,10 @@ export default function WorkOrders() {
                     className={FIELD}
                     disabled={createBusy}
                   >
-                    <option value="100" className="bg-[#15110d]">100% on booking</option>
-                    <option value="50-50" className="bg-[#15110d]">50 / 50</option>
-                    <option value="30-50-20" className="bg-[#15110d]">30 / 50 / 20</option>
-                    <option value="80-20" className="bg-[#15110d]">80 / 20</option>
+                    <option value="full_100" className="bg-[#15110d]">100% on booking</option>
+                    <option value="50_50" className="bg-[#15110d]">50 / 50</option>
+                    <option value="30_50_20" className="bg-[#15110d]">30 / 50 / 20</option>
+                    <option value="80_20" className="bg-[#15110d]">80 / 20</option>
                   </select>
                 </label>
                 <label className="block">
@@ -376,6 +382,54 @@ export default function WorkOrders() {
                     disabled={createBusy}
                   />
                 </label>
+              </div>
+              <div className="mt-3 rounded-2xl border border-[#2c251c] bg-[#120f0c] p-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#d6b25e]">
+                  Partner for this work order
+                </p>
+                {planPartners.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {planPartners.map((partner) => (
+                      <span
+                        key={`${partner.type}:${partner.id}`}
+                        className="rounded-full border border-[#2b4a36] bg-[#12241a] px-2.5 py-1 text-[10px] font-semibold text-[#8fe3b3]"
+                      >
+                        {partner.name} · {partner.type}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[10.5px] text-[#8f8069]">
+                    No verified partners saved with this plan. Add one below or pick partners in
+                    the planner first.
+                  </p>
+                )}
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <label className="block">
+                    <span className={LABEL}>Partner type</span>
+                    <select
+                      value={manualPartnerType}
+                      onChange={(event) =>
+                        setManualPartnerType(event.target.value === "venue" ? "venue" : "vendor")
+                      }
+                      className={FIELD}
+                      disabled={createBusy}
+                    >
+                      <option value="vendor" className="bg-[#15110d]">Vendor</option>
+                      <option value="venue" className="bg-[#15110d]">Venue</option>
+                    </select>
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className={LABEL}>Add partner name (optional)</span>
+                    <input
+                      value={manualPartnerName}
+                      onChange={(event) => setManualPartnerName(event.target.value)}
+                      placeholder="e.g. Royal Catering"
+                      className={FIELD}
+                      disabled={createBusy}
+                    />
+                  </label>
+                </div>
               </div>
               {createError && (
                 <p className="mt-3 rounded-xl border border-[#6b2d34] bg-[#2a1317] px-3 py-2 text-[11px] text-[#ffb4bc]">
@@ -442,7 +496,7 @@ export default function WorkOrders() {
             <div className="space-y-4">
               {orders.map((order) => {
                 const isOpen = expanded[order.id] !== false;
-                const pending = order.changes.filter((c) => isPending(c.status));
+                const pending = order.changes.filter((c) => awaitingOwnerApproval(c.status));
                 return (
                   <section
                     key={order.id}
@@ -497,6 +551,22 @@ export default function WorkOrders() {
                           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
                             Scope &amp; vendor quotations
                           </p>
+                          <div className="mt-2 flex flex-wrap gap-2 text-[10.5px] text-[#b8aa93]">
+                            <span className="rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1">
+                              Status: <span className="font-semibold text-[#e8dcc8]">{statusText(order.status)}</span>
+                            </span>
+                            <span className="rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1">
+                              Vendor quote: <span className="font-semibold text-[#f2d593]">{formatInr(order.quotedTotal)}</span>
+                            </span>
+                            <span className="rounded-full border border-[#3a3024] bg-[#17120e] px-2.5 py-1">
+                              Accepted: <span className="font-semibold text-[#8fe3b3]">{formatInr(order.acceptedQuoteTotal)}</span>
+                            </span>
+                            {order.raw?.declineReason ? (
+                              <span className="rounded-full border border-[#5a2f35] bg-[#1d1113] px-2.5 py-1 text-[#ffb9c0]">
+                                Declined: {String(order.raw.declineReason)}
+                              </span>
+                            ) : null}
+                          </div>
                           {order.scopeItems.length === 0 ? (
                             <p className="mt-2 text-[11px] text-[#8f8069]">
                               No scope items listed yet. Our team adds scope and vendor quotations before sending.
@@ -538,72 +608,14 @@ export default function WorkOrders() {
                                       </span>
                                     )}
                                   </div>
-                                  {item.quotes.length > 0 && (
-                                    <div className="mt-2.5 space-y-1.5">
-                                      {item.quotes.map((quote) => {
-                                        const quotePending = isPending(quote.status);
-                                        return (
-                                          <div
-                                            key={quote.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2c251c] bg-[#15110d] px-3 py-2"
-                                          >
-                                            <div className="min-w-0">
-                                              <p className="text-[11px] font-semibold text-[#e8dcc8]">
-                                                {quote.vendorName || "Vendor quote"}
-                                                {quote.amount !== undefined && (
-                                                  <span className="ml-1.5 font-bold text-[#f2d593]">
-                                                    {formatInr(quote.amount)}
-                                                  </span>
-                                                )}
-                                              </p>
-                                              <p className="mt-0.5 text-[10px] text-[#8f8069]">
-                                                {quote.notes ? `${quote.notes} · ` : ""}
-                                                {quote.validUntil ? `valid till ${quote.validUntil} · ` : ""}
-                                                <span className="font-semibold text-[#b8aa93]">
-                                                  {statusText(quote.status)}
-                                                </span>
-                                              </p>
-                                            </div>
-                                            {quotePending ? (
-                                              <div className="flex gap-1.5">
-                                                <button
-                                                  type="button"
-                                                  disabled={busyKey !== null}
-                                                  onClick={() => onQuoteAction(order, item.id, quote, "accept")}
-                                                  className="inline-flex items-center gap-1 rounded-lg border border-[#2b4a36] bg-[#12241a] px-2.5 py-1.5 text-[10px] font-bold text-[#8fe3b3] transition hover:border-[#4a7a5c] disabled:opacity-45"
-                                                >
-                                                  {busyKey === `quote:${order.id}:${quote.id}:accept` ? (
-                                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                                  ) : (
-                                                    <ThumbsUp className="h-3 w-3" />
-                                                  )}
-                                                  Accept quote
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  disabled={busyKey !== null}
-                                                  onClick={() => onQuoteAction(order, item.id, quote, "decline")}
-                                                  className="inline-flex items-center gap-1 rounded-lg border border-[#5a2f35] bg-[#1d1113] px-2.5 py-1.5 text-[10px] font-bold text-[#ffb9c0] transition hover:border-[#a14a54] disabled:opacity-45"
-                                                >
-                                                  {busyKey === `quote:${order.id}:${quote.id}:decline` ? (
-                                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                                  ) : (
-                                                    <ThumbsDown className="h-3 w-3" />
-                                                  )}
-                                                  Decline
-                                                </button>
-                                              </div>
-                                            ) : (
-                                              <span
-                                                className={`rounded-full border px-2 py-0.5 text-[9.5px] font-semibold ${statusTone(quote.status)}`}
-                                              >
-                                                {statusText(quote.status)}
-                                              </span>
-                                            )}
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+                                  {item.rate !== undefined && (
+                                    <p className="mt-1 text-[10.5px] text-[#b8aa93]">
+                                      Rate: {formatInr(item.rate)}
+                                      {item.rateType ? ` ? ${item.rateType.replace(/_/g, " ")}` : ""}
+                                      {item.amount !== undefined && item.amount > 0
+                                        ? ` ? line total ${formatInr(item.amount)}`
+                                        : ""}
+                                    </p>
                                   )}
                                 </div>
                               ))}
@@ -640,7 +652,7 @@ export default function WorkOrders() {
                           ) : (
                             <div className="mt-2 space-y-2">
                               {order.changes.map((change) => {
-                                const changePending = isPending(change.status);
+                                const changePending = awaitingOwnerApproval(change.status);
                                 return (
                                   <div
                                     key={change.id}

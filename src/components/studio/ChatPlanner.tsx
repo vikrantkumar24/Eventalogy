@@ -80,6 +80,7 @@ import {
   formatInr,
   formatShortInr,
   rememberPlanEventValue,
+  rememberPlanPartners,
   type PlanningFeeInfo,
 } from "./studioApi";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
@@ -850,6 +851,18 @@ export default function ChatPlanner() {
         }
       }
       if (eventValue) rememberPlanEventValue(designId, eventValue);
+      const selectedPartnerIds = draft.selectedPartnerIds || [];
+      const selectedPartnerNames = draft.selectedPartnerNames || [];
+      if (selectedPartnerIds.length > 0) {
+        rememberPlanPartners(
+          designId,
+          selectedPartnerIds.map((id, index) => ({
+            id,
+            name: selectedPartnerNames[index] || "Partner",
+            type: /venue/i.test(id) ? "venue" : "vendor",
+          }))
+        );
+      }
       const valueParam = eventValue ? `&eventValue=${Math.round(eventValue)}` : "";
       if (mode === "3d") {
         window.location.assign(

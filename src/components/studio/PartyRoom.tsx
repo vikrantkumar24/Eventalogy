@@ -14,7 +14,6 @@ import {
   RefreshCw,
   RotateCw,
   Trash2,
-  Unlock,
   Users,
 } from "lucide-react";
 import { getIdTokenSafe } from "@/components/wedding3d/firebaseAuth";
@@ -330,17 +329,16 @@ export default function PartyRoom() {
     }
   };
 
-  const toggleLock = async () => {
-    if (!token || !activeRoom || !isOwner) return;
+  const lockRoom = async () => {
+    if (!token || !activeRoom || !isOwner || isLocked) return;
     setActionError(null);
     setActionBusy("lock");
     try {
-      const nextLocked = !isLocked;
-      const updated = await setPartyLocked(token, activeRoom.id, nextLocked);
+      const updated = await setPartyLocked(token, activeRoom.id, true);
       if (updated) setActiveRoom(updated);
-      else setActiveRoom({ ...activeRoom, locked: nextLocked });
+      else setActiveRoom({ ...activeRoom, locked: true, status: "locked" });
     } catch (error) {
-      setActionError(errText(error, "Could not lock or unlock this room."));
+      setActionError(errText(error, "Could not lock this room."));
     } finally {
       setActionBusy(null);
     }
@@ -999,24 +997,22 @@ export default function PartyRoom() {
                     {isOwner ? (
                       <>
                         <p className="mt-1.5 text-[10.5px] leading-relaxed text-[#8f8069]">
-                          Locking pauses edits from everyone (you can unlock again). Finalizing closes
+                          Locking pauses edits from everyone. Finalizing closes
                           the room permanently as the agreed shared plan.
                         </p>
                         <div className="mt-3 flex flex-col gap-2">
                           <button
                             type="button"
-                            onClick={() => void toggleLock()}
-                            disabled={actionBusy !== null || isFinalized}
+                            onClick={() => void lockRoom()}
+                            disabled={actionBusy !== null || isFinalized || isLocked}
                             className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#4a3c24] bg-[#1c160e] px-3.5 py-2.5 text-xs font-bold text-[#f1d189] transition hover:border-[#d6b25e] disabled:opacity-45"
                           >
                             {actionBusy === "lock" ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : isLocked ? (
-                              <Unlock className="h-3.5 w-3.5" />
                             ) : (
                               <Lock className="h-3.5 w-3.5" />
                             )}
-                            {isLocked ? "Unlock room" : "Lock room (pause edits)"}
+                            {isLocked ? "Room locked" : "Lock room (pause edits)"}
                           </button>
                           <button
                             type="button"

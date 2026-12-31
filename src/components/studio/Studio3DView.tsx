@@ -83,7 +83,7 @@ export default function Studio3DView() {
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[#a99c88]">
             Plans with an event value under ₹2L include the 2D planner and 2D exports. 3D view is
-            optional from ₹2L to ₹5L ({formatInr(4999)} planning fee) and included above ₹5L.
+            optional from ₹2L to ₹5L ({formatInr(9999)} planning fee) and included above ₹5L.
           </p>
           <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
             <a
