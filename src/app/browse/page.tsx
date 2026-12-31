@@ -39,7 +39,20 @@ interface UnifiedVendorPartner extends VendorItem {
 type UnifiedPartner = UnifiedVenuePartner | UnifiedVendorPartner;
 
 const VENUE_TYPES = ["All", "Heritage Palace", "Convention Hall", "Resort", "Outdoor Lawn"] as const;
-const VENDOR_CATEGORIES = ["All", "Audio", "Lighting", "Catering", "Power", "Decor", "Photography", "Mehendi"] as const;
+const VENDOR_CATEGORY_CHIPS = [
+  { label: "All", id: "" },
+  { label: "Decor", id: "cat_decor" },
+  { label: "Photography", id: "cat_photography" },
+  { label: "Planners", id: "cat_planners" },
+  { label: "Artists", id: "cat_entertainment" },
+  { label: "Catering", id: "cat_catering" },
+  { label: "Makeup", id: "cat_makeup_beauty" },
+  { label: "Mehendi", id: "cat_mehendi" },
+  { label: "DJ / AV", id: "cat_av_sound" },
+  { label: "Tent", id: "cat_tent_rentals" },
+  { label: "Security", id: "cat_staffing" },
+  { label: "Transport", id: "cat_transport" },
+] as const;
 
 function matchesVenueSpaceType(spaceType: string, selected: string): boolean {
   if (selected === "All") return true;
@@ -100,9 +113,10 @@ function BrowseContent() {
   const [partnerFilter, setPartnerFilter] = useState<PartnerFilter>(initialFilter);
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [radiusKm, setRadiusKm] = useState<number>(initialRadius);
+  const initialCatId = searchParams.get("categoryId") ?? "";
   const [selectedSpaceType, setSelectedSpaceType] = useState<string>("All");
   const [minCapacity, setMinCapacity] = useState<number>(0);
-  const [selectedVendorCategory, setSelectedVendorCategory] = useState<string>("All");
+  const [selectedVendorCategoryId, setSelectedVendorCategoryId] = useState<string>(initialCatId);
   const [sortBy, setSortBy] = useState<"recommended" | "capacity" | "name" | "rating">("recommended");
   const [planModal, setPlanModal] = useState<{ open: boolean; name: string; type: "venue" | "vendor"; city: string }>({
     open: false,
@@ -135,6 +149,10 @@ function BrowseContent() {
     let cancelled = false;
     const apiTab = partnerFilter === "all" ? "partners" : partnerFilter;
     const qParam = searchQuery.trim() ? `&q=${encodeURIComponent(searchQuery.trim())}` : "";
+    const catParam =
+      partnerFilter === "vendors" && selectedVendorCategoryId
+        ? `&categoryId=${encodeURIComponent(selectedVendorCategoryId)}`
+        : "";
 
     const load = async () => {
       if (page === 1) {
@@ -146,7 +164,7 @@ function BrowseContent() {
 
       try {
         const res = await fetch(
-          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}`
+          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}${catParam}`
         );
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
@@ -215,13 +233,13 @@ function BrowseContent() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [partnerFilter, page, searchQuery, radiusKm, reloadKey]);
+  }, [partnerFilter, page, searchQuery, radiusKm, selectedVendorCategoryId, reloadKey]);
 
   const handleFilterChange = (next: PartnerFilter) => {
     setPartnerFilter(next);
     setSelectedSpaceType("All");
     setMinCapacity(0);
-    setSelectedVendorCategory("All");
+    setSelectedVendorCategoryId("");
     setPage(1);
     setSortBy("recommended");
     router.replace(next === "all" ? "/browse" : `/browse?tab=${next}`, { scroll: false });
@@ -233,8 +251,6 @@ function BrowseContent() {
     if (p.partnerType === "venue") {
       if (!matchesVenueSpaceType(p.spaceType, selectedSpaceType)) return false;
       if (p.capacityPax < minCapacity) return false;
-    } else {
-      if (selectedVendorCategory !== "All" && p.categoryKey !== selectedVendorCategory) return false;
     }
     return true;
   });
@@ -253,7 +269,9 @@ function BrowseContent() {
   });
 
   const hasSubFilter =
-    selectedSpaceType !== "All" || minCapacity > 0 || selectedVendorCategory !== "All";
+    selectedSpaceType !== "All" || minCapacity > 0 || Boolean(selectedVendorCategoryId);
+  const selectedCategoryLabel =
+    VENDOR_CATEGORY_CHIPS.find((c) => c.id === selectedVendorCategoryId)?.label || "";
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit">
@@ -415,18 +433,21 @@ function BrowseContent() {
               )}
 
               {partnerFilter === "vendors" &&
-                VENDOR_CATEGORIES.map((cat) => (
+                VENDOR_CATEGORY_CHIPS.map((cat) => (
                   <button
-                    key={cat}
+                    key={cat.label}
                     type="button"
-                    onClick={() => setSelectedVendorCategory(cat)}
-                    className={`rounded-full px-3.5 py-2 text-xs font-bold ${
-                      selectedVendorCategory === cat
+                    onClick={() => {
+                      setSelectedVendorCategoryId(cat.id);
+                      setPage(1);
+                    }}
+                    className={`rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap ${
+                      selectedVendorCategoryId === cat.id
                         ? "gradient-cta text-white shadow-sm"
                         : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
                     }`}
                   >
-                    {cat}
+                    {cat.label}
                   </button>
                 ))}
 
@@ -553,6 +574,14 @@ function BrowseContent() {
                   Share brief for {geoInfo.city}
                 </Link>
               )}
+              {!geoInfo.city && selectedCategoryLabel && selectedCategoryLabel !== "All" && (
+                <Link
+                  href={`/?pkg=${encodeURIComponent(selectedCategoryLabel)}#quick-brief`}
+                  className="gradient-cta inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-bold text-white"
+                >
+                  Request {selectedCategoryLabel} quotes
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -560,7 +589,7 @@ function BrowseContent() {
                   setGeoInfo({ locked: false, city: null });
                   setSelectedSpaceType("All");
                   setMinCapacity(0);
-                  setSelectedVendorCategory("All");
+                  setSelectedVendorCategoryId("");
                   setPage(1);
                 }}
                 className="rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white"
