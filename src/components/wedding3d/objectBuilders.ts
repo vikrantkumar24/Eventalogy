@@ -2763,6 +2763,477 @@ function buildCc0ArchBackdrop(o: DesignObject, env: BuilderEnv): THREE.Group {
   return group;
 }
 
+/* ------------------------------------------------------------------ */
+/* Staging & rigging (original parametric pieces, planning only)       */
+/* Reference: docs/STUDIO_3D_TRUSS_REFERENCE.md                        */
+/* ------------------------------------------------------------------ */
+
+const TRUSS_290 = 0.29;
+const STAGING_BASE_TOP = 0.1;
+
+function unitRod(radius: number, length: number, a: THREE.Vector3, b: THREE.Vector3): THREE.Matrix4 {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = Math.max(0.001, dir.length() || length);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  const mid = a.clone().addScaledVector(dir, 0.5);
+  const m = new THREE.Matrix4();
+  m.compose(mid, q, new THREE.Vector3(radius, len, radius));
+  return m;
+}
+
+/**
+ * Merged box-truss geometry: 4 chords + zig-zag lacing on all four faces.
+ * Local X is the span, cross-section is centred on the local origin.
+ */
+function buildBoxTrussGeometry(
+  length: number,
+  cross: { y: number; z: number },
+  opts: { bay?: number; chordRadius?: number; braceRadius?: number } = {}
+): { chords: THREE.BufferGeometry; braces: THREE.BufferGeometry; connectors: THREE.BufferGeometry | null } {
+  const L = Math.max(0.2, length);
+  const sy = Math.max(0.08, cross.y);
+  const sz = Math.max(0.08, cross.z);
+  const chordR = opts.chordRadius ?? Math.max(0.008, Math.min(sy, sz) * 0.087);
+  const braceR = opts.braceRadius ?? Math.max(0.004, Math.min(sy, sz) * 0.042);
+  const hy = sy / 2 - chordR;
+  const hz = sz / 2 - chordR;
+  const unitCyl = cylGeo(1, 1, 1, 8);
+  const unitBox = boxGeo(1, 1, 1);
+  const chordParts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
+  const braceParts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
+  const connectorParts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
+  const corners: Array<[number, number]> = [
+    [1, 1],
+    [1, -1],
+    [-1, -1],
+    [-1, 1],
+  ];
+  for (const [sySign, szSign] of corners) {
+    const y = sySign * hy;
+    const z = szSign * hz;
+    chordParts.push({
+      geo: unitCyl,
+      matrix: unitRod(chordR, L, new THREE.Vector3(-L / 2, y, z), new THREE.Vector3(L / 2, y, z)),
+    });
+  }
+  const bays = Math.max(1, Math.round(L / (opts.bay ?? Math.max(0.3, Math.min(sy, sz) * 1.7))));
+  const bayLen = L / bays;
+  const faces: Array<(x: number, side: number) => THREE.Vector3> = [
+    (x, s) => new THREE.Vector3(x, hy, s * hz), // top face (varies z)
+    (x, s) => new THREE.Vector3(x, -hy, s * hz), // bottom face (varies z)
+    (x, s) => new THREE.Vector3(x, s * hy, hz), // front face (varies y)
+    (x, s) => new THREE.Vector3(x, s * hy, -hz), // back face (varies y)
+  ];
+  for (const face of faces) {
+    for (let i = 0; i < bays; i++) {
+      const x0 = -L / 2 + i * bayLen;
+      const x1 = x0 + bayLen;
+      const flip = i % 2 === 0;
+      const a = face(x0, flip ? -1 : 1);
+      const b = face(x1, flip ? 1 : -1);
+      braceParts.push({ geo: unitCyl, matrix: unitRod(braceR, 0, a, b) });
+    }
+  }
+  for (const end of [-1, 1]) {
+    // Connector tabs sit just inside the chord ends so the span stays within its planned length.
+    const x = end * (L / 2 - 0.03);
+    for (const [sySign, szSign] of corners) {
+      const block = Math.max(0.035, chordR * 2.1);
+      connectorParts.push({
+        geo: unitBox,
+        matrix: xform([x, sySign * hy, szSign * hz], [0.06, block, block]),
+      });
+    }
+  }
+  const chords = mergeTransformed(chordParts) as THREE.BufferGeometry;
+  const braces = mergeTransformed(braceParts) as THREE.BufferGeometry;
+  const connectors = mergeTransformed(connectorParts);
+  return { chords, braces, connectors };
+}
+
+function createBoxTrussSpan(
+  length: number,
+  cross: { y: number; z: number },
+  env: BuilderEnv,
+  mats: { chord?: THREE.Material; brace?: THREE.Material; connector?: THREE.Material; castShadow?: boolean } = {}
+): THREE.Group {
+  const group = new THREE.Group();
+  const geo = buildBoxTrussGeometry(length, cross);
+  const chordMesh = owned(new THREE.Mesh(geo.chords, mats.chord ?? env.materials.silver));
+  chordMesh.castShadow = mats.castShadow ?? true;
+  group.add(chordMesh);
+  const braceMesh = owned(new THREE.Mesh(geo.braces, mats.brace ?? env.materials.metal));
+  braceMesh.castShadow = false;
+  group.add(braceMesh);
+  if (geo.connectors) {
+    const connectorMesh = owned(new THREE.Mesh(geo.connectors, mats.connector ?? env.materials.metal));
+    connectorMesh.castShadow = false;
+    group.add(connectorMesh);
+  }
+  return group;
+}
+
+function placeBoxTrussSpan(
+  parent: THREE.Object3D,
+  length: number,
+  cross: { y: number; z: number },
+  axis: "x" | "y" | "z",
+  center: [number, number, number],
+  env: BuilderEnv,
+  mats?: { chord?: THREE.Material; brace?: THREE.Material; connector?: THREE.Material; castShadow?: boolean }
+): THREE.Group {
+  const span = createBoxTrussSpan(length, cross, env, mats);
+  if (axis === "y") span.rotation.z = Math.PI / 2;
+  else if (axis === "z") span.rotation.y = Math.PI / 2;
+  span.position.set(center[0], center[1], center[2]);
+  parent.add(span);
+  return span;
+}
+
+/** Steel base plate, collar and outrigger pads for ground-support truss legs/towers. */
+function addTrussBasePlate(
+  parent: THREE.Object3D,
+  x: number,
+  z: number,
+  footX: number,
+  footZ: number,
+  env: BuilderEnv
+): void {
+  const m = env.materials;
+  addBox(parent, 0.44, 0.04, 0.44, m.black, x, 0.02, z, { castShadow: true, receiveShadow: true });
+  addBox(parent, 0.5, 0.02, 0.5, m.metal, x, 0.05, z, { castShadow: true });
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCyl(parent, 0.018, 0.018, 0.022, m.silver, x + sx * 0.17, 0.07, z + sz * 0.17, { seg: 8, castShadow: false });
+    }
+  }
+  // base collar that the truss leg slots into
+  addBox(parent, 0.33, 0.055, 0.33, m.metal, x, 0.085, z, { castShadow: false });
+
+  const armLenZ = footZ / 2 - 0.27;
+  if (armLenZ > 0.02) {
+    for (const sz of [-1, 1]) {
+      addCyl(parent, 0.022, 0.022, armLenZ, m.metal, x, 0.055, z + sz * (0.25 + armLenZ / 2), {
+        rx: Math.PI / 2,
+        seg: 8,
+        castShadow: false,
+      });
+      addBox(parent, 0.16, 0.035, 0.16, m.black, x, 0.0175, z + sz * (footZ / 2 - 0.08), {
+        castShadow: false,
+        receiveShadow: true,
+      });
+    }
+  }
+  const armLenX = footX / 2 - 0.27;
+  if (armLenX > 0.02) {
+    for (const sx of [-1, 1]) {
+      addCyl(parent, 0.022, 0.022, armLenX, m.metal, x + sx * (0.25 + armLenX / 2), 0.055, z, {
+        rz: Math.PI / 2,
+        seg: 8,
+        castShadow: false,
+      });
+      addBox(parent, 0.16, 0.035, 0.16, m.black, x + sx * (footX / 2 - 0.08), 0.0175, z, {
+        castShadow: false,
+        receiveShadow: true,
+      });
+    }
+  }
+}
+
+function buildStagingBoxTruss(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const length = Math.max(0.4, Math.min(8, o.width || 2));
+  const crossY = Math.max(0.12, Math.min(1.2, o.heightM ?? TRUSS_290));
+  const crossZ = Math.max(0.12, Math.min(1.2, o.depth || TRUSS_290));
+  const span = createBoxTrussSpan(length, { y: crossY, z: crossZ }, env, {
+    chord: env.materials.silver,
+    brace: env.materials.metal,
+    connector: env.materials.metal,
+  });
+  span.position.set(0, crossY / 2, 0);
+  group.add(span);
+  return group;
+}
+
+function buildStagingTrussGoalpost(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(2.0, Math.min(12, o.width || 6));
+  const h = Math.max(2.2, Math.min(9, o.heightM ?? 4.2));
+  const d = Math.max(0.5, Math.min(2.4, o.depth || 0.8));
+  const size = TRUSS_290;
+  // Inset legs so the 0.5m base plates stay inside the planned footprint width.
+  const legX = w / 2 - 0.25;
+  const beamBottom = h - size;
+  const legLen = Math.max(0.6, beamBottom - STAGING_BASE_TOP);
+  for (const sx of [-1, 1]) {
+    addTrussBasePlate(group, sx * legX, 0, 0, d, env);
+    placeBoxTrussSpan(group, legLen, { y: size, z: size }, "y", [sx * legX, STAGING_BASE_TOP + legLen / 2, 0], env);
+  }
+  placeBoxTrussSpan(group, w, { y: size, z: size }, "x", [0, beamBottom + size / 2, 0], env);
+  for (const sx of [-1, 1]) {
+    addBox(group, size + 0.02, size + 0.02, size + 0.02, m.metal, sx * legX, beamBottom + size / 2 - 0.01, 0, {
+      castShadow: true,
+    });
+  }
+  return group;
+}
+
+function buildStagingTrussTowerPar(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(1.0, Math.min(8, o.width || 2.4));
+  const h = Math.max(2.4, Math.min(9, o.heightM ?? 4.5));
+  const d = Math.max(0.6, Math.min(3.0, o.depth || 1.2));
+  const size = TRUSS_290;
+  const barBottom = h - size;
+  const towerLen = Math.max(1.2, barBottom - STAGING_BASE_TOP);
+  addTrussBasePlate(group, 0, 0, Math.min(w, d), d, env);
+  placeBoxTrussSpan(group, towerLen, { y: size, z: size }, "y", [0, STAGING_BASE_TOP + towerLen / 2, 0], env);
+  placeBoxTrussSpan(group, w, { y: size, z: size }, "x", [0, barBottom + size / 2, 0], env);
+  addBox(group, size + 0.04, size + 0.04, size + 0.04, m.metal, 0, h - (size + 0.04) / 2, 0, {
+    castShadow: true,
+  });
+
+  // Par cans clamped along the top light bar, aimed down/forward at the audience.
+  const count = Math.max(1, Math.min(6, Math.floor(w / 0.55)));
+  const spread = Math.max(0, w - 0.55);
+  const beamColors = [0xffd29a, 0xff9fbe, 0xbcd4ff, 0xffe2b0];
+  for (let i = 0; i < count; i++) {
+    const fx = count === 1 ? 0 : -spread / 2 + (i / (count - 1)) * spread;
+    const fy = barBottom - 0.12;
+    // clamp + yoke
+    addBox(group, 0.05, 0.12, 0.06, m.black, fx, barBottom - 0.035, 0.12, { castShadow: false });
+    addBox(group, 0.34, 0.03, 0.04, m.metal, fx, fy - 0.02, 0.03, { castShadow: false });
+    for (const sx of [-1, 1]) {
+      addBox(group, 0.025, 0.17, 0.04, m.metal, fx + sx * 0.16, fy - 0.085, 0.03, { castShadow: false });
+    }
+    const can = new THREE.Group();
+    can.position.set(fx, fy - 0.13, 0.08);
+    can.rotation.x = 0.5;
+    addCyl(can, 0.105, 0.09, 0.22, m.black, 0, 0, 0, { rx: Math.PI / 2, seg: 16, castShadow: false });
+    addCyl(can, 0.09, 0.09, 0.02, m.candle, 0, 0, 0.115, { rx: Math.PI / 2, seg: 16, castShadow: false });
+    addCyl(can, 0.06, 0.06, 0.05, m.metal, 0, 0, -0.12, { rx: Math.PI / 2, seg: 12, castShadow: false });
+    group.add(can);
+    addSweepBeam(group, beamColors[i % beamColors.length], 0.5, 2.6, fx, fy - 0.14, 0.2, {
+      baseX: -0.38,
+      baseZ: 0,
+      swingX: 0.06,
+      swingZ: 0.1,
+      speed: 0.45 + i * 0.05,
+      phase: i * 1.4,
+      opacity: 0.055,
+    });
+  }
+  // power drop cable hint down the tower
+  addBox(group, 0.03, Math.max(0.4, towerLen * 0.45), 0.03, m.black, size / 2 + 0.035, STAGING_BASE_TOP + towerLen * 0.32, 0.06, {
+    castShadow: false,
+  });
+  return group;
+}
+
+function buildStagingStageDeck(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(0.6, Math.min(8, o.width || 2));
+  const d = Math.max(0.6, Math.min(8, o.depth || 1));
+  const h = Math.max(0.12, Math.min(2.4, o.heightM ?? 0.4));
+  const deckT = 0.055;
+  const frameT = 0.085;
+  const topY = h;
+  const edge = 0.045;
+  // black anti-slip deck top
+  addBox(group, w, deckT, d, m.black, 0, topY - deckT / 2, 0, { castShadow: true, receiveShadow: true });
+  // aluminium perimeter edge extrusion (sits just under the deck top)
+  addBox(group, w, 0.08, edge, m.metal, 0, topY - 0.045, d / 2 - edge / 2, { castShadow: false });
+  addBox(group, w, 0.08, edge, m.metal, 0, topY - 0.045, -d / 2 + edge / 2, { castShadow: false });
+  addBox(group, edge, 0.08, d - edge * 2, m.metal, w / 2 - edge / 2, topY - 0.045, 0, { castShadow: false });
+  addBox(group, edge, 0.08, d - edge * 2, m.metal, -w / 2 + edge / 2, topY - 0.045, 0, { castShadow: false });
+  // subtle raised anti-slip grooves merged into one mesh
+  const stripCount = Math.max(2, Math.min(18, Math.round(w / 0.14)));
+  const stripParts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
+  for (let i = 1; i < stripCount; i++) {
+    const x = -w / 2 + (i / stripCount) * w;
+    stripParts.push({
+      geo: boxGeo(1, 1, 1),
+      matrix: xform([x, topY + 0.0015, 0], [0.014, 0.003, Math.max(0.1, d - edge * 2 - 0.08)]),
+    });
+  }
+  const strips = mergeTransformed(stripParts);
+  if (strips) {
+    const stripMesh = owned(new THREE.Mesh(strips, m.glassDark));
+    stripMesh.castShadow = false;
+    group.add(stripMesh);
+  }
+  // sub-frame
+  const frameY = topY - deckT - frameT / 2;
+  const frameInset = 0.06;
+  addBox(group, w - frameInset * 2, frameT, 0.06, m.metal, 0, frameY, d / 2 - frameInset, { castShadow: false });
+  addBox(group, w - frameInset * 2, frameT, 0.06, m.metal, 0, frameY, -d / 2 + frameInset, { castShadow: false });
+  addBox(group, 0.06, frameT, d - frameInset * 2, m.metal, w / 2 - frameInset, frameY, 0, { castShadow: false });
+  addBox(group, 0.06, frameT, d - frameInset * 2, m.metal, -w / 2 + frameInset, frameY, 0, { castShadow: false });
+  const crossCount = Math.max(1, Math.round(w / 1.0));
+  for (let i = 1; i < crossCount; i++) {
+    const x = -w / 2 + (i / crossCount) * w;
+    addBox(group, 0.05, frameT * 0.75, d - frameInset * 2, m.metal, x, frameY + 0.005, 0, { castShadow: false });
+  }
+  // telescopic legs (more legs on larger decks)
+  const legH = Math.max(0.06, topY - deckT - frameT);
+  const legXs = w > 2.4 ? [-w / 2 + 0.12, 0, w / 2 - 0.12] : [-w / 2 + 0.12, w / 2 - 0.12];
+  const legZs = d > 1.6 ? [-d / 2 + 0.12, 0, d / 2 - 0.12] : [-d / 2 + 0.12, d / 2 - 0.12];
+  for (const lx of legXs) {
+    for (const lz of legZs) {
+      addBox(group, 0.13, 0.018, 0.13, m.black, lx, 0.009, lz, { castShadow: false, receiveShadow: true });
+      const lowerH = legH * 0.48;
+      addBox(group, 0.04, lowerH, 0.04, m.silver, lx, 0.018 + lowerH / 2, lz, { castShadow: false });
+      const upperH = legH * 0.56;
+      addBox(group, 0.058, upperH, 0.058, m.metal, lx, topY - deckT - frameT - upperH / 2 + 0.01, lz, {
+        castShadow: false,
+      });
+      addBox(group, 0.078, 0.04, 0.078, m.silver, lx, 0.018 + lowerH - 0.02, lz, { castShadow: false });
+    }
+  }
+  return group;
+}
+
+function buildStagingStageSteps(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(0.6, Math.min(4, o.width || 1.2));
+  const d = Math.max(0.5, Math.min(3, o.depth || 0.9));
+  const h = Math.max(0.2, Math.min(2.4, o.heightM ?? 0.6));
+  const steps = Math.max(1, Math.min(10, Math.round(h / 0.18)));
+  const riser = h / steps;
+  const tread = d / steps;
+  // aluminium side stringers rising toward -Z (stage side), kept inside the planned box
+  const slope = Math.atan2(h, d);
+  const stringerT = 0.08;
+  const stringerLen = Math.max(0.2, (h - stringerT * Math.cos(slope)) / Math.max(0.05, Math.sin(slope)));
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.04, stringerT, stringerLen, m.metal, sx * (w / 2 - 0.025), h / 2, 0, {
+      rx: slope,
+      castShadow: true,
+    });
+  }
+  for (let i = 0; i < steps; i++) {
+    const top = riser * (i + 1);
+    const prev = riser * i;
+    const zFront = d / 2 - tread * i;
+    const zc = zFront - tread / 2;
+    // anti-slip tread
+    addBox(group, w - 0.07, 0.045, tread, m.black, 0, top - 0.0225, zc, { castShadow: true, receiveShadow: true });
+    // aluminium nosing strip flush with the front edge of the tread
+    addBox(group, w - 0.07, 0.05, 0.03, m.silver, 0, top - 0.025, zFront - 0.015, { castShadow: false });
+    // closed riser panel between steps
+    const riserH = Math.max(0.03, riser - 0.045);
+    addBox(group, w - 0.09, riserH, 0.025, m.black, 0, prev + riserH / 2, zFront - 0.02, { castShadow: false });
+    // support bracket under tread
+    addBox(group, w - 0.09, 0.03, 0.04, m.metal, 0, top - 0.065, zc, { castShadow: false });
+  }
+  // base feet under both stringers
+  for (const sx of [-1, 1]) {
+    addBox(group, 0.07, 0.025, 0.14, m.black, sx * (w / 2 - 0.04), 0.0125, d / 2 - 0.07, {
+      castShadow: false,
+      receiveShadow: true,
+    });
+    addBox(group, 0.07, 0.025, 0.14, m.black, sx * (w / 2 - 0.04), 0.0125, -d / 2 + 0.07, {
+      castShadow: false,
+      receiveShadow: true,
+    });
+  }
+  return group;
+}
+
+function buildStagingTrussLedWall(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const m = env.materials;
+  const w = Math.max(2.0, Math.min(12, o.width || 4));
+  const h = Math.max(2.0, Math.min(8, o.heightM ?? 2.8));
+  const d = Math.max(0.5, Math.min(2.4, o.depth || 0.7));
+  const size = TRUSS_290;
+  const beamBottom = h - size;
+  // Legs inset so base plates stay inside the footprint width.
+  const legX = w / 2 - 0.25;
+  const legLen = Math.max(0.8, beamBottom - STAGING_BASE_TOP);
+  for (const sx of [-1, 1]) {
+    addTrussBasePlate(group, sx * legX, 0, 0, d, env);
+    placeBoxTrussSpan(group, legLen, { y: size, z: size }, "y", [sx * legX, STAGING_BASE_TOP + legLen / 2, 0], env);
+  }
+  placeBoxTrussSpan(group, w, { y: size, z: size }, "x", [0, beamBottom + size / 2, 0], env);
+  for (const sx of [-1, 1]) {
+    addBox(group, size + 0.02, size + 0.02, size + 0.02, m.metal, sx * legX, beamBottom + size / 2 - 0.01, 0, {
+      castShadow: true,
+    });
+  }
+
+  // LED cabinet wall between the legs, under the top beam
+  const innerW = Math.max(0.8, w - 0.9);
+  const bottomY = Math.max(0.22, Math.min(0.55, h * 0.12));
+  const topY = beamBottom - 0.08;
+  const screenH = Math.max(0.5, topY - bottomY);
+  const screenCY = (topY + bottomY) / 2;
+  const cabinetD = 0.085;
+  const zFront = 0.02 + cabinetD / 2;
+  addBox(group, innerW, screenH, cabinetD, m.black, 0, screenCY, 0.02, { castShadow: true });
+  const screen = addMesh(group, planeGeo(innerW, screenH), m.ledScreen, 0, screenCY, zFront + 0.003, {
+    castShadow: false,
+  });
+  screen.renderOrder = 1;
+  // slim aluminium frame around the screen
+  addBox(group, innerW + 0.05, 0.035, 0.035, m.metal, 0, topY + 0.02, zFront - 0.01, { castShadow: false });
+  addBox(group, innerW + 0.05, 0.035, 0.035, m.metal, 0, bottomY - 0.02, zFront - 0.01, { castShadow: false });
+  addBox(group, 0.035, screenH + 0.07, 0.035, m.metal, innerW / 2 + 0.02, screenCY, zFront - 0.01, { castShadow: false });
+  addBox(group, 0.035, screenH + 0.07, 0.035, m.metal, -innerW / 2 - 0.02, screenCY, zFront - 0.01, { castShadow: false });
+  // LED cabinet seams merged into one mesh
+  const cols = Math.max(2, Math.min(20, Math.round(innerW / 0.5)));
+  const rows = Math.max(1, Math.min(12, Math.round(screenH / 0.5)));
+  const seamParts: Array<{ geo: THREE.BufferGeometry; matrix: THREE.Matrix4 }> = [];
+  const unitBox = boxGeo(1, 1, 1);
+  for (let i = 1; i < cols; i++) {
+    const x = -innerW / 2 + (i / cols) * innerW;
+    seamParts.push({ geo: unitBox, matrix: xform([x, screenCY, zFront + 0.008], [0.012, screenH, 0.008]) });
+  }
+  for (let j = 1; j < rows; j++) {
+    const y = bottomY + (j / rows) * screenH;
+    seamParts.push({ geo: unitBox, matrix: xform([0, y, zFront + 0.008], [innerW, 0.012, 0.008]) });
+  }
+  const seams = mergeTransformed(seamParts);
+  if (seams) {
+    const seamMesh = owned(new THREE.Mesh(seams, m.black));
+    seamMesh.castShadow = false;
+    group.add(seamMesh);
+  }
+  // mounting rails behind the screen + cable drop
+  for (const fy of [bottomY + screenH * 0.25, bottomY + screenH * 0.75]) {
+    addBox(group, Math.max(0.4, innerW + 0.12), 0.05, 0.05, m.metal, 0, fy, -cabinetD / 2 + 0.03, {
+      castShadow: false,
+    });
+  }
+  addBox(group, 0.035, Math.max(0.2, bottomY), 0.035, m.black, innerW / 2 - 0.15, bottomY / 2, -0.02, {
+    castShadow: false,
+  });
+  return group;
+}
+
+function buildStagingAsset(type: string, o: DesignObject, env: BuilderEnv): THREE.Group {
+  switch (type) {
+    case "staging_box_truss":
+      return buildStagingBoxTruss(o, env);
+    case "staging_truss_goalpost":
+      return buildStagingTrussGoalpost(o, env);
+    case "staging_truss_tower_par":
+      return buildStagingTrussTowerPar(o, env);
+    case "staging_stage_deck":
+      return buildStagingStageDeck(o, env);
+    case "staging_stage_steps":
+      return buildStagingStageSteps(o, env);
+    case "staging_truss_led_wall":
+      return buildStagingTrussLedWall(o, env);
+    default:
+      return buildGeneric(o, env);
+  }
+}
+
 function buildCc0Asset(type: string, o: DesignObject, env: BuilderEnv): THREE.Group {
   switch (type) {
     case "cc0_chiavari_chair":
@@ -2799,6 +3270,8 @@ export function buildObjectGroup(o: DesignObject, env: BuilderEnv): THREE.Group 
     group = buildCustomComponent(o, env);
   } else if (type.startsWith("cc0_")) {
     group = buildCc0Asset(type, o, env);
+  } else if (type.startsWith("staging_")) {
+    group = buildStagingAsset(type, o, env);
   } else if (type === "stage" || (o.layer === "stage" && hay.includes("stage") && !hay.includes("extension"))) {
     if (env.eventType === "wedding") {
       group = buildStage(o, env);

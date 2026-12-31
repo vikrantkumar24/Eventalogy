@@ -522,6 +522,13 @@ export default function StudioRightPanel({
                         CC0 public-domain planning visual · no price
                       </p>
                     )}
+                    {selected.metadata?.planningOnly === true &&
+                      selected.metadata?.cc0 !== true &&
+                      selected.type !== "custom_component" && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#5c4a29] bg-[#211a10] px-2 py-0.5 text-[9.5px] font-semibold text-[#e6c27a]">
+                          Planning-only {selected.layer === "rigging" ? "rigging" : "staging"} visual · no price · not for fabrication
+                        </p>
+                      )}
                   </div>
                   {selected.locked && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#6f5730] bg-[#2a2012] px-2 py-0.5 text-[10px] font-bold text-[#e6c27a]">

@@ -217,6 +217,7 @@ export interface CatalogEquipmentItem {
 
 export type LibraryCategory =
   | "Structure"
+  | "Staging"
   | "Seating"
   | "Catering"
   | "Production"
