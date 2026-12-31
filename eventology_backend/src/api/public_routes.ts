@@ -420,8 +420,11 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       tab === "all" ? db.collection("packages").limit(12).get() : Promise.resolve(null),
     ]);
 
+    const TEST_LISTING_RE = /\bqa\s*test\b|\btest\s+production\b|\bdummy\s+(?:venue|vendor|partner)\b|\bsmoke\s*test\b/i;
     const annotateAndSort = (items: any[], partnerType: "venue" | "vendor") => {
-      let out = items.map((item) => {
+      let out = items
+        .filter((item) => !TEST_LISTING_RE.test(String(item?.name || "")))
+        .map((item) => {
         const locId = String(item._locationId || "");
         const mappedGeo = locDistMap.get(locId);
         let geoMatch: "exact" | "nearby" | "text" | "none" = mappedGeo?.match || "exact";
