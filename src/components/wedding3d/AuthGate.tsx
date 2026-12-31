@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Gem, Lock, Mail, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Eye, Gem, Lock, Mail, ShieldCheck } from "lucide-react";
+import StudioInteractiveTour from "./StudioInteractiveTour";
 import {
   friendlyAuthError,
   signInWithEmail,
@@ -14,6 +16,11 @@ export default function AuthGate() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"email" | "google" | "handoff" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const closeTour = () => {
+    setPreviewOpen(false);
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -76,11 +83,30 @@ export default function AuthGate() {
             "radial-gradient(900px circle at 15% 15%, rgba(214,178,94,0.16), transparent 60%), radial-gradient(700px circle at 85% 85%, rgba(232,160,168,0.12), transparent 60%)",
         }}
       />
-      <div className="relative mx-auto flex min-h-full max-w-6xl flex-col items-center justify-center px-4 py-10 lg:flex-row lg:gap-16">
+      {/* Clean top bar so users are never trapped on /studio/3d */}
+      <div className="relative mx-auto flex max-w-6xl items-center justify-between px-4 pt-5 sm:px-6">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 rounded-full border border-[#3b3123] bg-[#16120e]/90 px-4 py-2 text-xs font-semibold text-[#e6dac3] transition hover:border-[#c9a24f] hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 text-[#dfbd72]" />
+          <span>Back to Eventalogy</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setPreviewOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#5d4a27] bg-[#1f1912] px-4 py-2 text-xs font-semibold text-[#f1d184] transition hover:border-[#dfbd72] hover:bg-[#2a2117]"
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>Take guided tour</span>
+        </button>
+      </div>
+
+      <div className="relative mx-auto flex min-h-[calc(100%-64px)] max-w-6xl flex-col items-center justify-center px-4 py-10 lg:flex-row lg:gap-16">
         <div className="hidden max-w-lg lg:block">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#493c28] bg-[#17130f] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dfbd72]">
             <Gem className="h-3.5 w-3.5" />
-            Eventalogy Web Studio ? Weddings ? Corporate ? Concerts ? Campus
+            Eventalogy Web Studio · Weddings · Corporate · Concerts · Campus
           </div>
           <h1 className="font-display text-5xl font-extrabold leading-[1.05] tracking-[-0.03em] text-[#f7f0e2]">
             3D Event
@@ -93,6 +119,14 @@ export default function AuthGate() {
             Walk through a realistic venue for weddings, corporate summits, birthdays, concerts or campus events, drag pieces
             into place, and shape the plan in 3D with your AI planning assistant beside you.
           </p>
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#5d4a27] bg-[#1b150e] px-5 py-2.5 text-xs font-bold text-[#f1d184] transition hover:border-[#dfbd72] hover:bg-[#251c12]"
+          >
+            <Eye className="h-4 w-4" />
+            <span>Take the 6-step guided Studio tour before signing in</span>
+          </button>
           <ul className="mt-7 space-y-3 text-sm text-[#d9cfbd]">
             {[
               "Drag, rotate and remove pieces with live collision and safe-spacing checks",
@@ -221,10 +255,12 @@ export default function AuthGate() {
             . Vendors and venues use the Eventalogy Partner app.
           </p>
           <p className="mt-3 text-center text-[10px] leading-relaxed text-[#6b6051]">
-            Sign-in is required. We never post or send enquiries from this page.
+            Sign-in is required to edit &amp; save plans. We never post or send enquiries from this page.
           </p>
         </div>
       </div>
+
+      <StudioInteractiveTour open={previewOpen} onClose={closeTour} />
     </div>
   );
 }
