@@ -291,6 +291,56 @@ async function getCatalogMeta() {
   return metaCache;
 }
 
+/** Queries Firestore directly by categoryId (array-contains) so ALL 9k+ vendors are searchable regardless of import order. */
+async function fetchVendorsByCategoryId(categoryId: string, maxDocs = 120) {
+  if (!categoryId) return [];
+  try {
+    const snap = await db
+      .collection("vendors")
+      .where("status", "==", "active")
+      .where("categoryIds", "array-contains", categoryId)
+      .limit(maxDocs)
+      .get();
+    return snap.docs;
+  } catch (err: any) {
+    console.warn(`[PublicCatalog] categoryId+status query fallback for ${categoryId}:`, err?.message || err);
+    try {
+      const snap = await db
+        .collection("vendors")
+        .where("categoryIds", "array-contains", categoryId)
+        .limit(maxDocs)
+        .get();
+      return snap.docs;
+    } catch {
+      return [];
+    }
+  }
+}
+
+/** Fetches a balanced round-robin sample across vendor categories so page 1 isn't 100% one imported category (e.g. Mehendi). */
+async function fetchDiversifiedVendors(categoryIds: string[], targetTotal = 48) {
+  if (categoryIds.length === 0) {
+    return fetchOrderedCollection("vendors", targetTotal).then((s) => s.docs);
+  }
+  const perCat = Math.max(2, Math.ceil(targetTotal / Math.min(categoryIds.length, 16)));
+  const buckets = await Promise.all(
+    categoryIds.slice(0, 16).map((catId) => fetchVendorsByCategoryId(catId, perCat))
+  );
+  const seen = new Set<string>();
+  const interleaved: any[] = [];
+  const maxLen = Math.max(0, ...buckets.map((b) => b.length));
+  for (let i = 0; i < maxLen; i++) {
+    for (const bucket of buckets) {
+      const doc = bucket[i];
+      if (doc && !seen.has(doc.id)) {
+        seen.add(doc.id);
+        interleaved.push(doc);
+      }
+    }
+  }
+  return interleaved;
+}
+
 /** Queries Firestore directly by matching locationIds (chunks of 30) so ALL 31k+ venues are searched. */
 async function fetchByLocationIds(colName: string, locationIds: string[], maxPerBatch = 40) {
   if (locationIds.length === 0) return [];
@@ -446,9 +496,13 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       }
     }
 
-    const wantVenues = tab === "all" || tab === "venues" || tab === "partners";
+    const wantVenues = (tab === "all" || tab === "venues" || tab === "partners") && !(categoryId && tab !== "all");
     const wantVendors = tab === "all" || tab === "vendors" || tab === "partners";
     const fetchLimit = q ? 300 : page * limit;
+
+    const preferredCategoryIds = Array.from(meta.categoryMap.keys());
+    const useCategoryQuery = Boolean(categoryId);
+    const useDiversifiedVendors = !q && !categoryId && page === 1 && wantVendors;
 
     const [venuesDocs, vendorsDocs, publicPackages] = await Promise.all([
       !wantVenues
@@ -458,6 +512,10 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
         : fetchOrderedCollection("venues", fetchLimit).then((s) => s.docs),
       !wantVendors
         ? Promise.resolve(null)
+        : useCategoryQuery
+        ? fetchVendorsByCategoryId(categoryId, q ? 250 : Math.max(60, page * limit))
+        : useDiversifiedVendors
+        ? fetchDiversifiedVendors(preferredCategoryIds, Math.max(limit * 2, 48))
         : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
         ? fetchByLocationIds("vendors", [...exactLocIds, ...nearbyLocIds], 50)
         : fetchOrderedCollection("vendors", fetchLimit).then((s) => s.docs),
@@ -502,6 +560,10 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       });
       if (q) out = out.filter((i) => i.geoMatch !== "none");
       const rank = (m: string) => (m === "exact" ? 0 : m === "text" ? 1 : m === "nearby" ? 2 : 3);
+      // Preserve round-robin category diversity when browsing unfiltered page 1
+      if (!q && partnerType === "vendor" && useDiversifiedVendors) {
+        return out;
+      }
       return out.sort((a, b) => {
         const dr = rank(a.geoMatch) - rank(b.geoMatch);
         if (dr !== 0) return dr;
@@ -555,7 +617,18 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     };
     const partners =
       tab === "partners"
-        ? [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
+        ? !q && !categoryId && page === 1
+          ? (() => {
+              // Interleave venues & diversified vendors so All Partners shows real variety on page 1
+              const mixed: any[] = [];
+              const maxLen = Math.max(allVenues.length, rawVendors.length);
+              for (let i = 0; i < maxLen; i++) {
+                if (allVenues[i]) mixed.push(allVenues[i]);
+                if (rawVendors[i]) mixed.push(rawVendors[i]);
+              }
+              return mixed.slice(0, limit);
+            })()
+          : [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
         : undefined;
 
     const packages = publicPackages
