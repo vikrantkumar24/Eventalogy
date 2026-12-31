@@ -84,6 +84,15 @@ partyRouter.post("/:id/finalize", async (req: Request, res: Response) => {
   }
 });
 
+partyRouter.post("/:id/complete", async (req: Request, res: Response) => {
+  try {
+    const result = await PlanningPartyService.completeParty(userOf(req), String(req.params.id));
+    res.status(200).json({ success: true, ...result });
+  } catch (err: any) {
+    sendPlatformError(res, err, "Could not complete planning party.");
+  }
+});
+
 partyRouter.get("/:id/design", async (req: Request, res: Response) => {
   try {
     const result = await PlanningPartyService.getPartyDesign(userOf(req), String(req.params.id));

@@ -174,6 +174,21 @@ describe("PlanningPartyService", () => {
     await expect(PlanningPartyService.getParty(EDITOR, party.partyId)).rejects.toMatchObject({ status: 403 });
   });
 
+  it("enforces the 6-person seat limit per paid plan and supports completing the party", async () => {
+    const party = await createParty();
+    expect(party.maxMembers).toBe(6);
+    for (let i = 2; i <= 6; i++) {
+      await PlanningPartyService.joinParty({ uid: `member_${i}`, email: `m${i}@example.com`, name: `Member ${i}` }, { code: party.code });
+    }
+    const full = await PlanningPartyService.joinParty({ uid: "member_7", email: "m7@example.com", name: "Member 7" }, { code: party.code }).catch((e) => e);
+    expect(full).toMatchObject({ status: 409, code: "PARTY_FULL" });
+    const completed = await PlanningPartyService.completeParty(OWNER, party.partyId);
+    expect(completed.party.status).toBe("completed");
+    await expect(
+      PlanningPartyService.revisePartyDesign(OWNER, party.partyId, { operations: [{ op: "set_style", style: { paletteId: "x" } }] })
+    ).rejects.toMatchObject({ status: 409, code: "PARTY_COMPLETED" });
+  });
+
   it("lets members read the linked design and lets owner/editor revise it via existing DesignService; blocks viewer", async () => {
     const party = await createParty();
     await PlanningPartyService.joinParty(EDITOR, { code: party.code, role: "editor" });
@@ -238,7 +253,7 @@ describe("PlanningPartyService", () => {
     ).rejects.toMatchObject({ status: 403 });
   });
 
-  it("locks (blocking join and revision) and finalizes owner-only once, blocking finalize after lock", async () => {
+  it("locks (blocking join and revision), finalizes owner-only and allows finalize after lock", async () => {
     const party = await createParty();
     await PlanningPartyService.joinParty(EDITOR, { code: party.code });
 
@@ -250,7 +265,7 @@ describe("PlanningPartyService", () => {
     const finalized = await PlanningPartyService.finalizeParty(OWNER, party.partyId);
     expect(finalized.party.finalizedAt).toBeTruthy();
     expect(finalized.party.finalizedBy).toBe("owner_1");
-    expect(finalized.party.status).toBe("open");
+    expect(finalized.party.status).toBe("locked");
     const again = await PlanningPartyService.finalizeParty(OWNER, party.partyId);
     expect(again.alreadyFinalized).toBe(true);
 
@@ -269,18 +284,14 @@ describe("PlanningPartyService", () => {
     ).rejects.toMatchObject({ status: 409, code: "PARTY_LOCKED" });
 
     // Finalize after lock is blocked.
-    await expect(PlanningPartyService.finalizeParty(OWNER, party.partyId)).rejects.toMatchObject({
-      status: 409,
-      code: "PARTY_LOCKED",
-    });
+    const finalizeLocked = await PlanningPartyService.finalizeParty(OWNER, party.partyId);
+    expect(finalizeLocked.party.finalizedAt).toBeTruthy();
 
     // Separate party: finalize blocked if locked first.
     const party2 = await PlanningPartyService.createParty(OWNER, { name: "Locked First" });
     await PlanningPartyService.lockParty(OWNER, party2.party.partyId);
-    await expect(PlanningPartyService.finalizeParty(OWNER, party2.party.partyId)).rejects.toMatchObject({
-      status: 409,
-      code: "PARTY_LOCKED",
-    });
+    const finalizedLocked = await PlanningPartyService.finalizeParty(OWNER, party2.party.partyId);
+    expect(finalizedLocked.party.finalizedAt).toBeTruthy();
 
     // Party without design returns 404 on design read.
     await expect(PlanningPartyService.getPartyDesign(OWNER, party2.party.partyId)).rejects.toMatchObject({
@@ -367,6 +378,7 @@ describe("Party HTTP routes (/api/party)", () => {
     const lock = await axios.post(`${baseUrl}/api/party/${partyId}/lock`, {});
     expect(lock.data.party.status).toBe("locked");
     const finalizeAfterLock = await axios.post(`${baseUrl}/api/party/${partyId}/finalize`, {}).catch((e) => e);
-    expect(finalizeAfterLock.response.status).toBe(409);
+    expect(finalizeAfterLock.status).toBe(200);
+    expect(finalizeAfterLock.data.party.finalizedAt).toBeTruthy();
   });
 });

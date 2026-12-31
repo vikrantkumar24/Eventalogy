@@ -19,7 +19,10 @@ import {
 export const PLANNING_PARTIES_COLLECTION = "planning_parties";
 
 export type PlanningPartyRole = "owner" | "editor" | "viewer";
-export type PlanningPartyStatus = "open" | "locked";
+export type PlanningPartyStatus = "open" | "locked" | "completed";
+
+/** One paid event plan includes up to 6 collaborators (owner + 5). */
+export const MAX_PARTY_MEMBERS = 6;
 
 export interface PlanningPartyMember {
   uid: string;
@@ -37,6 +40,8 @@ export interface PlanningPartyRecord {
   designId?: string | null;
   eventId?: string | null;
   status: PlanningPartyStatus;
+  maxMembers: number;
+  seatLimit: number;
   members: PlanningPartyMember[];
   memberUids: string[];
   createdAt: string;
@@ -90,10 +95,18 @@ function normalizeParty(id: string, data: Record<string, any>): PlanningPartyRec
         joinedAt: String(m.joinedAt || ""),
       }))
     : [];
+  const status: PlanningPartyStatus =
+    data.status === "locked" || data.status === "completed" ? data.status : "open";
+  const maxMembers =
+    Number.isFinite(Number(data.maxMembers)) && Number(data.maxMembers) > 0
+      ? Math.min(MAX_PARTY_MEMBERS, Math.max(1, Math.round(Number(data.maxMembers))))
+      : MAX_PARTY_MEMBERS;
   return {
     ...data,
     partyId: String(data.partyId || id),
-    status: data.status === "locked" ? "locked" : "open",
+    status,
+    maxMembers,
+    seatLimit: maxMembers,
     members,
     memberUids: Array.from(new Set(members.map((m) => m.uid).filter(Boolean))),
   } as PlanningPartyRecord;
@@ -178,6 +191,8 @@ export class PlanningPartyService {
       designId: cleanString(input.designId, 200) || null,
       eventId: cleanString(input.eventId, 200) || null,
       status: "open",
+      maxMembers: MAX_PARTY_MEMBERS,
+      seatLimit: MAX_PARTY_MEMBERS,
       members: [
         {
           uid,
@@ -249,11 +264,21 @@ export class PlanningPartyService {
     const party = normalizeParty(docs[0].id, docs[0].data);
     const uid = cleanString(user?.uid, 200);
     if (!uid) throw platformError("Authentication required.", 401, "UNAUTHENTICATED");
+    if (party.status === "completed") {
+      throw platformError("This event is completed. The party is read-only.", 409, "PARTY_COMPLETED");
+    }
     if (party.status === "locked") {
       throw platformError("This party is locked and cannot accept new members.", 409, "PARTY_LOCKED");
     }
     if (this.findMember(party, uid)) {
       return { party, alreadyMember: true };
+    }
+    if (party.members.length >= party.maxMembers) {
+      throw platformError(
+        `This party is full. One paid event plan includes up to ${party.maxMembers} people.`,
+        409,
+        "PARTY_FULL"
+      );
     }
     const now = new Date().toISOString();
     party.members.push({
@@ -302,6 +327,9 @@ export class PlanningPartyService {
   static async lockParty(user: any, partyId: string): Promise<{ party: PlanningPartyRecord }> {
     const party = await this.readParty(partyId);
     this.assertMember(party, user, ["owner"]);
+    if (party.status === "completed") {
+      throw platformError("This event is completed. The party is read-only.", 409, "PARTY_COMPLETED");
+    }
     if (party.status === "locked") {
       return { party };
     }
@@ -319,8 +347,8 @@ export class PlanningPartyService {
   ): Promise<{ party: PlanningPartyRecord; alreadyFinalized?: boolean }> {
     const party = await this.readParty(partyId);
     this.assertMember(party, user, ["owner"]);
-    if (party.status === "locked") {
-      throw platformError("Party is already locked and cannot be finalized again.", 409, "PARTY_LOCKED");
+    if (party.status === "completed") {
+      throw platformError("This event is already completed.", 409, "PARTY_COMPLETED");
     }
     if (party.finalizedAt) {
       return { party, alreadyFinalized: true };
@@ -328,6 +356,23 @@ export class PlanningPartyService {
     const now = new Date().toISOString();
     party.finalizedAt = now;
     party.finalizedBy = String(user.uid);
+    party.status = "locked";
+    party.lockedAt = party.lockedAt || now;
+    party.updatedAt = now;
+    const saved = await this.saveParty(party);
+    return { party: saved };
+  }
+
+  /** Archive the party once the event is completed (owner only). */
+  static async completeParty(user: any, partyId: string): Promise<{ party: PlanningPartyRecord }> {
+    const party = await this.readParty(partyId);
+    this.assertMember(party, user, ["owner"]);
+    if (party.status === "completed") {
+      return { party };
+    }
+    const now = new Date().toISOString();
+    party.status = "completed";
+    party.completedAt = now;
     party.updatedAt = now;
     const saved = await this.saveParty(party);
     return { party: saved };
@@ -366,6 +411,9 @@ export class PlanningPartyService {
   }> {
     const party = await this.readParty(partyId);
     this.assertMember(party, user, ["owner", "editor"]);
+    if (party.status === "completed") {
+      throw platformError("This event is completed. The party plan is read-only.", 409, "PARTY_COMPLETED");
+    }
     if (party.status === "locked") {
       throw platformError("This party is locked; the plan can no longer be edited.", 409, "PARTY_LOCKED");
     }
