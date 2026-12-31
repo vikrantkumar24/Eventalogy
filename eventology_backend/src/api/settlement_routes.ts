@@ -2,10 +2,22 @@ import { Router, Request, Response } from "express";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { settlementService } from "../services/settlement_service";
 import { paymentProviderService } from "../services/payment_provider_service";
+import { MarginGuardianService } from "../services/margin_guardian_service";
 import { db } from "../config/firebase";
 import { Timestamp } from "firebase-admin/firestore";
 
 export const settlementRoutes = Router();
+
+/**
+ * GET /api/settlements/margin-policy
+ * Returns the default 80/20 margin policy (20% Eventalogy margin / 80% vendor pool).
+ */
+settlementRoutes.get("/margin-policy", verifyFirebaseToken, (_req: Request, res: Response) => {
+  return res.status(200).json({
+    success: true,
+    policy: MarginGuardianService.getPolicyMetadata(),
+  });
+});
 
 /**
  * POST /api/settlements/webhook/razorpayx
@@ -125,13 +137,8 @@ settlementRoutes.post("/propose", verifyFirebaseToken, async (req: Request, res:
       return res.status(400).json({ error: "Missing required parameters: paymentId and allocationId are required." });
     }
 
-    if (platformFeeBps === undefined || platformFeeBps === null) {
-      return res.status(400).json({
-        error:
-          "Missing approved platform fee policy: platformFeeBps must be explicitly supplied by an authorized administrator until a canonical commercial policy is configured.",
-      });
-    }
-
+    // 80/20 Margin Guardian: omitted platformFeeBps now defaults to 2000 bps (20%);
+    // explicit overrides are still accepted and validated by the service.
     const result = await settlementService.proposeSettlement({
       paymentId,
       allocationId,

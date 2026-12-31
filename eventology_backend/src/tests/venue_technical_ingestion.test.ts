@@ -147,6 +147,8 @@ function createTestState(overrides: Partial<StateType> = {}): StateType {
     conversationId: "conv-venue-tech-101",
     userId: "user-tech-evaluator",
     eventId: null,
+    budgetTier: "tier_1",
+    activeAgents: [],
     currentAgent: "engineering_verification_agent",
     currentStage: "budget",
     userMessage: "",

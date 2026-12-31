@@ -103,6 +103,8 @@ describe("STEP-ARCH-ARTIFACT-FLOW-01: End-to-End Backend Artifact Flow Tests", (
     conversationId: "conv-test-artifacts-01",
     userId: "user-test-owner",
     eventId: "event-heritage-wedding-01",
+    budgetTier: "tier_1",
+    activeAgents: [],
     currentAgent: "event_planning_agent",
     currentStage: "planning",
     userMessage: "Plan a heritage wedding for 250 guests in Udaipur with INR 25,00,000 budget",

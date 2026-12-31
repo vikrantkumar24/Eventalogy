@@ -43,6 +43,7 @@ quotationRoutes.post("/", verifyFirebaseToken, async (req: Request, res: Respons
       exclusions,
       notes,
       validityDays,
+      platformFeeBps,
     } = req.body;
 
     if (!enquiryId) {
@@ -61,6 +62,7 @@ quotationRoutes.post("/", verifyFirebaseToken, async (req: Request, res: Respons
       exclusions: exclusions ?? [],
       notes,
       validityDays: validityDays ?? 7,
+      ...(platformFeeBps !== undefined ? { platformFeeBps } : {}),
       submittedBy: user.uid,
     });
 

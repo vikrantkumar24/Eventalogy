@@ -10,6 +10,7 @@ import {
   toPublicPackage,
 } from "../services/package_catalog";
 import { recommendedOfficialPlanForBudget } from "../services/official_packages";
+import { classifyBudgetTier } from "../services/stud_tier_policy";
 
 export const publicRouter = express.Router();
 
@@ -761,6 +762,8 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
       .filter((v) => !city || cityLower === "india" || v.city.toLowerCase().includes(cityLower))
       .slice(0, 5);
 
+    const tierClassification = classifyBudgetTier({ budgetInr });
+
     const briefParam = encodeURIComponent(
       `Plan a ${guestCount}-guest ${eventType} in ${city} with budget INR ${budgetInr.toLocaleString("en-IN")}${
         selectedVenueOrVendor ? ` featuring ${selectedVenueOrVendor}` : ""
@@ -783,10 +786,15 @@ publicRouter.post("/pre-plan", async (req: express.Request, res: express.Respons
       recommendedTier: `${recommendedPlan.name} (${recommendedPlan.priceLabel})`,
       recommendedBudgetTier: recommendedPlan.budgetTier,
       recommendedBudgetRange: recommendedPlan.budgetRangeLabel,
+      budgetTier: tierClassification.tier,
+      tierName: tierClassification.tierName,
+      tierLabel: tierClassification.tierLabel,
+      activeAgentCount: tierClassification.activeAgentCount,
+      activeAgents: tierClassification.activeAgents,
       officialPlans: [
-        { packageId: "plan-essential", name: "Essential", budgetRange: "Under ₹2L", priceLabel: "From ₹49,000" },
-        { packageId: "plan-celebration", name: "Celebration", budgetRange: "₹2L–₹5L", priceLabel: "From ₹1,49,000" },
-        { packageId: "plan-corporate", name: "Corporate", budgetRange: "₹5L+", priceLabel: "From ₹2,25,000" },
+        { packageId: "plan-essential", name: "Essential", budgetRange: "Under ?2L", priceLabel: "From ?49,000" },
+        { packageId: "plan-celebration", name: "Celebration", budgetRange: "?2L??5L", priceLabel: "From ?1,49,000" },
+        { packageId: "plan-corporate", name: "Corporate", budgetRange: "?5L+", priceLabel: "From ?2,25,000" },
       ],
       indicativeSplitInr: {
         venueAndHospitality: Math.round(budgetInr * 0.45),

@@ -12,6 +12,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
 import { eventologyAgentApp } from "../graph";
 import { AnalyticsService } from "./analytics_service";
+import { EventGroupChatService } from "./event_group_chat_service";
 
 const APPROVALS = "plan_approvals";
 const ENQUIRIES = "enquiries";
@@ -593,6 +594,18 @@ export class PlanApprovalService {
       });
     } catch {
       // Analytics must never block approval dispatch.
+    }
+
+    // Shared event group chat hook: post a Stud update once the plan is approved.
+    try {
+      await EventGroupChatService.postStudMessage(
+        eventId,
+        `Plan approved: "${record.planSummary.title}". ${enquiryIds.length} partner inquiry record(s) dispatched.`,
+        { approvalId, enquiryCount: enquiryIds.length, source: "plan_approval" },
+        { createIfMissing: true, hostUserId: record.customerId, hostName: "Host" }
+      );
+    } catch {
+      // Group chat notification must never block approval dispatch.
     }
 
     return {

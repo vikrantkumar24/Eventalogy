@@ -577,18 +577,23 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
   });
 
   describe("3. Commercial Policy & Fee Enforcement (Task B)", () => {
-    it("rejects settlement proposal when platformFeeBps policy is missing with 400", async () => {
-      try {
-        await axios.post(
-          `${baseURL}/api/settlements/propose`,
-          { paymentId: "pay_captured_01", allocationId: "alloc_catering_01" }, // Omitted platformFeeBps
-          { headers: { Authorization: "Bearer token" } }
-        );
-        fail("Should have failed with HTTP 400");
-      } catch (err: any) {
-        expect(err.response.status).toBe(400);
-        expect(err.response.data.error).toContain("Missing approved platform fee policy");
-      }
+    it("defaults to the 20% Eventalogy margin / 80% vendor pool when platformFeeBps is omitted", async () => {
+      const res = await axios.post(
+        `${baseURL}/api/settlements/propose`,
+        { paymentId: "pay_captured_01", allocationId: "alloc_catering_01" }, // Omitted platformFeeBps
+        { headers: { Authorization: "Bearer token" } }
+      );
+      expect(res.status).toBe(200);
+      const settlement = res.data.settlement;
+      // Gross ₹2,00,000 = 20,000,000 paise → 20% margin = ₹40,000, 80% vendor pool = ₹1,60,000
+      expect(settlement.calculationInputs.platformFeeBps).toBe(2000);
+      expect(settlement.calculationInputs.platformFeePaise).toBe(4000000);
+      expect(settlement.calculationInputs.vendorPoolBps).toBe(8000);
+      expect(settlement.calculationInputs.vendorPoolPaise).toBe(16000000);
+      expect(settlement.calculationInputs.netAmountPaise).toBe(16000000);
+      expect(settlement.marginGuard.source).toBe("default");
+      expect(settlement.marginGuard.defaultApplied).toBe(true);
+      expect(settlement.marginGuard.overrideUsed).toBe(false);
     });
 
     it("rejects settlement proposal with invalid platformFeeBps (< 0 or > 10000 or non-integer) with 400", async () => {

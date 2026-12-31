@@ -1,6 +1,11 @@
 import { Annotation, messagesStateReducer } from "@langchain/langgraph";
 import { BaseMessage } from "@langchain/core/messages";
 import type { TechnicalReviewRecord, TechnicalReviewStatus } from "../services/engineering_hold_service";
+import {
+  getActiveAgentsForTier,
+  type StudAgentId,
+  type StudTier,
+} from "../services/stud_tier_policy";
 
 // ─── Domain Types ──────────────────────────────────────────────────────────────
 
@@ -32,6 +37,12 @@ export interface EventRequirements {
   customSpace?: CustomSpaceSpec;
   dateStr?: string;
   budgetStr?: string;
+  /** Optional numeric budget in rupees (used for Stud tier classification when budgetStr is absent). */
+  budgetInr?: number;
+  /** User-preferred vendor(s) to include in the vendor shortlist. */
+  preferredVendorId?: string;
+  preferredVendorName?: string;
+  preferredVendorIds?: string[];
   preferences?: string[];
   constraints?: string[];
 }
@@ -428,6 +439,10 @@ export const GraphState = Annotation.Root({
   currentAgent: Annotation<string>(),
   currentStage: Annotation<WorkflowStage>(),
 
+  // ── Stud Swarm Tier Policy (20-agent sheet: Tier 1=9, Tier 2=14, Tier 3=19) ──
+  budgetTier: Annotation<StudTier>(),
+  activeAgents: Annotation<StudAgentId[]>(),
+
   // ── Conversation ──
   userMessage: Annotation<string>(),
   conversationHistory: Annotation<BaseMessage[]>({
@@ -526,6 +541,7 @@ export const GraphState = Annotation.Root({
 export type StateType = typeof GraphState.State;
 
 export function createDefaultGraphState(overrides: Partial<StateType> = {}): StateType {
+  const defaultTier: StudTier = overrides.budgetTier ?? "tier_1";
   return {
     workflowId: overrides.workflowId ?? "wf-default",
     conversationId: overrides.conversationId ?? "conv-default",
@@ -533,6 +549,8 @@ export function createDefaultGraphState(overrides: Partial<StateType> = {}): Sta
     eventId: overrides.eventId ?? null,
     currentAgent: overrides.currentAgent ?? "orchestrator_agent",
     currentStage: overrides.currentStage ?? "intake",
+    budgetTier: defaultTier,
+    activeAgents: overrides.activeAgents ?? getActiveAgentsForTier(defaultTier),
     userMessage: overrides.userMessage ?? "",
     conversationHistory: overrides.conversationHistory ?? [],
     eventRequirements: overrides.eventRequirements ?? {},

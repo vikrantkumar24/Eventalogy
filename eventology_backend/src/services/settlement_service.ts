@@ -1,6 +1,7 @@
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
 import { paymentProviderService, PaymentProviderError } from "./payment_provider_service";
+import { MarginGuardianService, type MarginBreakdown } from "./margin_guardian_service";
 
 export type SettlementStatus =
   | "draft"
@@ -22,6 +23,11 @@ export interface SettlementCalculationInputs {
   netAmountPaise: number;
   currency: string;
   notes?: string;
+  /** 80/20 margin guardian snapshot (vendor pool vs platform margin). */
+  vendorPoolBps?: number;
+  vendorPoolPaise?: number;
+  marginGuardDefaultApplied?: boolean;
+  marginGuardOverrideUsed?: boolean;
 }
 
 export interface SettlementModel {
@@ -38,6 +44,7 @@ export interface SettlementModel {
   netAmountPaise: number;
   status: SettlementStatus;
   calculationInputs: SettlementCalculationInputs;
+  marginGuard?: MarginBreakdown;
 
   // Provenance
   proposedBy: string;
@@ -231,21 +238,10 @@ export class SettlementService {
       resubmittedFromSettlementId,
     } = params;
 
-    // Explicit Policy Enforcement (Task B): Do not silently default to 10%
-    if (platformFeeBps === undefined || platformFeeBps === null) {
-      throw new Error(
-        "Missing approved platform fee policy: platformFeeBps must be explicitly supplied by an authorized administrator until a canonical commercial policy is configured."
-      );
-    }
-
-    if (
-      typeof platformFeeBps !== "number" ||
-      !Number.isInteger(platformFeeBps) ||
-      platformFeeBps < 0 ||
-      platformFeeBps > 10000
-    ) {
-      throw new Error("Platform fee basis points (platformFeeBps) must be an integer between 0 and 10000 (0% - 100%).");
-    }
+    // Stud 80/20 Margin Guardian: default to 20% Eventalogy margin / 80% vendor pool.
+    // Explicit platformFeeBps values remain supported as audited overrides.
+    const marginPolicy = MarginGuardianService.resolvePolicy(platformFeeBps);
+    const effectivePlatformFeeBps = marginPolicy.platformFeeBps;
 
     if (
       withholdingTaxBps !== undefined &&
@@ -452,8 +448,12 @@ export class SettlementService {
         grossAmountPaise = proposedAmountPaise;
       }
 
-      // 7. Calculate Deductions & Net Amount
-      const platformFeePaise = Math.round((grossAmountPaise * platformFeeBps) / 10000);
+      // 7. Calculate Deductions & Net Amount (80/20 Margin Guardian applied)
+      const marginBreakdown = MarginGuardianService.computeMargin(
+        grossAmountPaise,
+        platformFeeBps
+      );
+      const platformFeePaise = marginBreakdown.platformMarginPaise;
       const withholdingTaxPaise = Math.round((grossAmountPaise * withholdingTaxBps) / 10000);
       const deductionsPaise = platformFeePaise + withholdingTaxPaise;
       const netAmountPaise = grossAmountPaise - deductionsPaise;
@@ -467,12 +467,16 @@ export class SettlementService {
 
       const calculationInputs: SettlementCalculationInputs = {
         grossAmountPaise,
-        platformFeeBps,
+        platformFeeBps: effectivePlatformFeeBps,
         platformFeePaise,
         withholdingTaxBps,
         withholdingTaxPaise,
         netAmountPaise,
         currency: "INR",
+        vendorPoolBps: marginPolicy.vendorPoolBps,
+        vendorPoolPaise: marginBreakdown.vendorPoolPaise,
+        marginGuardDefaultApplied: marginPolicy.defaultApplied,
+        marginGuardOverrideUsed: marginPolicy.overrideUsed,
         ...(notes ? { notes } : {}),
       };
 
@@ -489,6 +493,7 @@ export class SettlementService {
         netAmountPaise,
         status: "pending_approval",
         calculationInputs,
+        marginGuard: marginBreakdown,
         proposedBy,
         proposedAt: now,
         disbursementStatus: "payout_not_configured",

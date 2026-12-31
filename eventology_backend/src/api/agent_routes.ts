@@ -9,8 +9,41 @@ import { db } from "../config/firebase";
 import { EngineeringHoldService, ReviewerContext } from "../services/engineering_hold_service";
 import { EngineeringReviewerService } from "../services/engineering_reviewer_service";
 import { AgentJobService } from "../services/agent_job_service";
+import {
+  STUD_TIER_LABELS,
+  classifyBudgetTier,
+  classifyTierFromRequirements,
+  getActiveAgentsForTier,
+  getTierPolicySnapshot,
+  isValidStudTier,
+} from "../services/stud_tier_policy";
 
 export const agentRouter = express.Router();
+
+/**
+ * GET /api/agent/tier-policy
+ * Public Stud budget-tier policy: thresholds (₹2L / ₹5L), active counts (9/14/19)
+ * and the full 20-agent catalog rosters per tier.
+ */
+agentRouter.get("/tier-policy", (_req: express.Request, res: express.Response) => {
+  res.json({ success: true, policy: getTierPolicySnapshot() });
+});
+
+/**
+ * POST /api/agent/tier-preview
+ * Classify budget/quote context into Tier 1/2/3 and return the active roster.
+ */
+agentRouter.post("/tier-preview", (req: express.Request, res: express.Response) => {
+  const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+  const classification = classifyBudgetTier({
+    budgetInr: typeof body.budgetInr === "number" ? body.budgetInr : undefined,
+    budgetStr: typeof body.budgetStr === "string" ? body.budgetStr : undefined,
+    quoteTotalInr: typeof body.quoteTotalInr === "number" ? body.quoteTotalInr : undefined,
+    quoteTotalPaise: typeof body.quoteTotalPaise === "number" ? body.quoteTotalPaise : undefined,
+    budgetPaise: typeof body.budgetPaise === "number" ? body.budgetPaise : undefined,
+  });
+  res.json({ success: true, classification });
+});
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -173,6 +206,18 @@ export function sanitizeArtifactForPublic(a: any): any {
 }
 
 export function extractPublicState(state: any) {
+  const tierInfo = classifyTierFromRequirements(
+    state.eventRequirements,
+    state.budgetBreakdown
+      ? { totalEstimatedCost: state.budgetBreakdown.totalEstimatedCost }
+      : undefined
+  );
+  const budgetTier = isValidStudTier(state.budgetTier) ? state.budgetTier : tierInfo.tier;
+  const activeAgents =
+    Array.isArray(state.activeAgents) && state.activeAgents.length > 0
+      ? state.activeAgents
+      : getActiveAgentsForTier(budgetTier);
+
   return {
     workflowId: state.workflowId,
     conversationId: state.conversationId,
@@ -181,6 +226,10 @@ export function extractPublicState(state: any) {
     currentStage: state.currentStage,
     currentAgent: state.currentAgent,
     intakeComplete: state.intakeComplete,
+    budgetTier,
+    tierLabel: STUD_TIER_LABELS[budgetTier],
+    activeAgents,
+    activeAgentCount: activeAgents.length,
     eventRequirements: state.eventRequirements,
     pendingQuestions: state.pendingQuestions,
     missingInformation: state.missingInformation,
@@ -356,8 +405,20 @@ export function normalizeInitialRequirements(raw?: Record<string, any>): EventRe
   const guestCount = guestCountRaw !== undefined ? Math.round(guestCountRaw) : undefined;
   const dateStr = trimNonEmptyString(raw.dateStr);
   const budgetStr = trimNonEmptyString(raw.budgetStr);
+  const budgetInrRaw = toPositiveFiniteNumber(raw.budgetInr);
+  const budgetInr = budgetInrRaw !== undefined ? budgetInrRaw : undefined;
   const spaceMode = trimNonEmptyString(raw.spaceMode);
   const customSpace = normalizeCustomSpace(raw.customSpace);
+  const preferredVendorId =
+    trimNonEmptyString(raw.preferredVendorId) ??
+    trimNonEmptyString(raw.preferredVendor && typeof raw.preferredVendor === "object" ? raw.preferredVendor.vendorId : undefined);
+  const preferredVendorName =
+    trimNonEmptyString(raw.preferredVendorName) ??
+    trimNonEmptyString(raw.preferredVendor && typeof raw.preferredVendor === "object" ? raw.preferredVendor.name ?? raw.preferredVendor.businessName : undefined);
+  const preferredVendorIds = toTrimmedStringList([
+    ...(preferredVendorId ? [preferredVendorId] : []),
+    ...(Array.isArray(raw.preferredVendorIds) ? raw.preferredVendorIds : []),
+  ]).slice(0, 20);
 
   const combinedPreferences = toTrimmedStringList([
     ...(Array.isArray(raw.preferences) ? raw.preferences : []),
@@ -381,6 +442,10 @@ export function normalizeInitialRequirements(raw?: Record<string, any>): EventRe
     ...(guestCount !== undefined ? { guestCount } : {}),
     ...(dateStr ? { dateStr } : {}),
     ...(budgetStr ? { budgetStr } : {}),
+    ...(budgetInr !== undefined ? { budgetInr } : {}),
+    ...(preferredVendorId ? { preferredVendorId } : {}),
+    ...(preferredVendorName ? { preferredVendorName } : {}),
+    ...(preferredVendorIds.length > 0 ? { preferredVendorIds } : {}),
     ...(combinedPreferences.length > 0 || Array.isArray(raw.preferences)
       ? { preferences: combinedPreferences }
       : {}),
@@ -585,6 +650,7 @@ export async function prepareChatExecution(params: {
         seededReqs.guestCount &&
         seededReqs.dateStr
     );
+    const seededTier = classifyTierFromRequirements(seededReqs as any, undefined);
 
     return {
       ok: true,
@@ -598,6 +664,8 @@ export async function prepareChatExecution(params: {
           eventId: eventId ?? null,
           currentAgent: hasCompleteSeededIntake ? "orchestrator_agent" : "event_intake_agent",
           currentStage: hasCompleteSeededIntake ? "planning" : "intake",
+          budgetTier: seededTier.tier,
+          activeAgents: seededTier.activeAgents,
           userMessage: message,
           conversationHistory: [new HumanMessage(message)],
           eventRequirements: seededReqs,

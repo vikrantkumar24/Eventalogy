@@ -2,7 +2,7 @@
 
 **Date:** 31 Dec 2026  
 **Worktree:** `feat/agents-20-verify` (based on `main` 7779085)  
-**Scope:** `eventology_backend/src`, `eventology_app`, `architecture_specifications/` — read-only audit; no production Firestore writes, no deploys.
+**Scope:** `eventology_backend/src`, `eventology_app`, `architecture_specifications/` — baseline audit of main 7779085 (sections 1–5). **Section 6** records the follow-up P0/P1 first implementation (tier policy, 80/20 margin guardian, 24h vendor verification/deny-and-swap, event group chat) added in this worktree. No production Firestore writes, no deploys.
 
 ---
 
@@ -133,3 +133,71 @@ No production code was changed. No Firestore data was read or written; no deploy
 ### P2 — cleanup / docs
 10. Fix stale graph comment ("Register all 14 nodes" → 15), add the 20-agent tier sheet to `docs/`/`architecture_specifications/`, expand `architecture.test.ts` beyond trivial checks, remove misleading "escrowSchedule" wording until real escrow exists, and seed curated platform packages beyond the current 7.
 11. Repair the 6 pre-existing failing test suites listed in section 4.1 (budget validation expectations vs filtering behavior, wave2 availability/tool tests, call-sheet route Firestore mocking and `afterAll` cleanup, live-LLM integration guard).
+
+---
+
+## 6. Follow-up implementation — P0/P1 first pass (31 Dec 2026)
+
+Sections 1–5 above are the baseline audit. This section lists what was implemented in this follow-up, across the backend only (no production Firestore writes, no deploy). All 13 targeted Jest suites pass (124 tests) and `tsc --noEmit` + `npm run build` are clean.
+
+### 6.1 Budget tier classification & agent activation
+
+| Item | Status |
+|---|---|
+| Tier thresholds & rosters (Tier 1 < ₹2L = 9, Tier 2 ₹2L–<₹5L = 14, Tier 3 ≥ ₹5L = 19 of 20 agents) | **Implemented** in `eventology_backend/src/services/stud_tier_policy.ts` |
+| Classify from budget string / numeric budget / quote total (INR or paise) | **Implemented** (`classifyBudgetTier`, `classifyTierFromRequirements`) with boundary tests at ₹1,99,999 / ₹2,00,000 / ₹4,99,999 / ₹5,00,000 |
+| Record in graph/workflow state | **Implemented**: `GraphState.budgetTier`, `GraphState.activeAgents` (`graph/state.ts`); `orchestrator_agent` re-classifies on every pass; `prepareChatExecution` seeds tier on new conversations |
+| Expose in API / planner response | **Implemented**: `/api/agent/chat`, `/api/agent/chat/stream`, `/api/agent/status`, `/api/agent/approve` via `extractPublicState` (`budgetTier`, `tierLabel`, `activeAgents`, `activeAgentCount`); `GET /api/agent/tier-policy`; `POST /api/agent/tier-preview`; `POST /api/public/pre-plan`; MCP `plan_event` result |
+| Explicit roster assumption | Tier 1 = orchestrator, budget/margin, matcher, showrunner, host/vendor coordinator, contract/escrow, documentation, venue/weather, on-ground QA. Tier 2 adds creative, 2D layout, production/rigging, audio, lighting. Tier 3 adds invoicing/PO, legal/permits, 3D preview, hospitality/guest/artist, post-event analytics. **#13 3D Blender & Spatial Engineering is the one agent outside Tier 3** (19/20). Close this list with the approved sheet if it differs. |
+| Remaining | Graph still compiles all 15 LangGraph nodes regardless of tier; tier roster is recorded/exposed and drives policy metadata but does not yet skip/conditionally spawn optional nodes or restrict downstream capabilities per tier. Frontend 5-step planner does not yet display the tier. |
+
+### 6.2 80/20 Margin Guardian
+
+| Item | Status |
+|---|---|
+| Default 20% Eventalogy margin / 80% vendor pool (2000 / 8000 bps) with explicit override | **Implemented** in `eventology_backend/src/services/margin_guardian_service.ts` (`resolvePolicy`, `computeMargin`, `getPolicyMetadata`); rejects non-integer/out-of-range bps |
+| Settlement integration | **Implemented**: `settlement_service.proposeSettlement` defaults omitted `platformFeeBps` to 2000 bps (no longer errors), accepts explicit overrides, stores `marginGuard` + `calculationInputs.vendorPoolBps/vendorPoolPaise/marginGuardDefaultApplied/marginGuardOverrideUsed`; `settlement_routes.ts` no longer rejects missing `platformFeeBps`; added `GET /api/settlements/margin-policy` |
+| Quote integration | **Implemented**: `quotation_service.submitQuotation` computes and stores `marginGuard` on each quotation from `totalAmountPaise` (default 20% margin / 80% vendor pool; optional `platformFeeBps` override via `POST /api/quotations`) |
+| Verified example | ₹50L gross → ₹10L Eventalogy margin + ₹40L vendor pool; ₹2,00,000 gross settlement → ₹40,000 margin / ₹1,60,000 vendor pool |
+| Remaining | Margin is defaulted, stored and visible but does not hard-block an override (only validates 0–100%); other pricing paths (package checkout/RFQ accept/budget BOM) do not yet carry the marginGuard breakdown; existing settlement tests using explicit bps still pass unchanged. |
+
+### 6.3 Vendor 24-hour verification + deny-and-swap + preferred vendor
+
+| Item | Status |
+|---|---|
+| 24h verification request model & service | **Implemented** in `eventology_backend/src/services/vendor_verification_service.ts` (`vendor_verification_requests` collection + memory fallback): `createVerificationRequest` (24h TTL, idempotent while pending), `getRequest`, `listPendingRequests`, `expireOverdueRequests`, `verifyRequest`, `denyRequest`, `findBackupRecommendations`, `addPreferredVendor`, `listPreferredVendors` (`user_preferred_vendors` collection) |
+| Expiry & status | **Implemented**: statuses `pending | verified | denied | expired`; expiry is enforced lazily on `getRequest`/`listPendingRequests` and in bulk via `expireOverdueRequests`; engine marks `decidedBy: "system_auto_expiry"` and triggers backup recommendations |
+| Deny-and-swap | **Implemented**: `denyRequest` requires pending status, records reason/decision, queries active vendors by category (rating-sorted, excludes denied vendor, top 5) or accepts explicit `backupCandidates`, sets `swapTriggered: true` and `backupRecommendations` on the request. Expiry also produces backups. Automatic RFQ re-dispatch to the backup vendor is not yet done (recommendations are returned for coordinator/UI action). |
+| Verify side effect | **Implemented**: `verifyRequest` marks the request verified and best-effort updates the vendor doc (`verified: true`, `status: "active"`, `payoutStatus: "verified"`). Existing `POST /api/admin/vendors/:id/verify` remains for role claims/audit. |
+| Preferred vendor add | **Implemented**: app's existing `preferredVendorId` / `preferredVendorName` flow now preserved in `EventRequirements` (`normalizeInitialRequirements`) and honoured by `vendor_agent` (preferred vendor always included at score 10, inactive vendors skipped); new `POST/GET /api/rfq/preferred-vendors` creates/reads preference + 24h verification request |
+| Routes (`api/vendor_rfq_routes.ts`, mounted `/api/rfq`) | `POST /verifications/request`, `GET /verifications/pending`, `GET /verifications/:requestId`, `POST /verifications/:requestId/verify`, `POST /verifications/:requestId/deny`, `POST /verifications/expire`, `POST /preferred-vendors`, `GET /preferred-vendors` |
+| Remaining | No background cron/timer — expiry runs when requests are read/listed or when coordinator calls `/expire`; no automatic RFQ swap dispatch/notification to backup vendors yet; no vendor-facing verification request inbox UI; Firestore composite indexes/rules for the two new collections (routes are backend-only via Admin SDK, default-deny still applies). |
+
+### 6.4 Shared event group chat / coordinator
+
+| Item | Status |
+|---|---|
+| Data model & service | **Implemented** in `eventology_backend/src/services/event_group_chat_service.ts`: `event_group_chats` (one room per event; default participants host + Eventalogy coordinator + Stud) and `event_group_chat_messages` (sender roles `host | vendor | coordinator | stud | system`). Methods: `getOrCreateRoom`, `getRoom`, `addParticipant`, `postMessage`, `postInternalMessage`, `postStudMessage`, `postCoordinatorMessage`, `listMessages` |
+| Routes (`api/group_chat_routes.ts`, mounted `/api/group-chat`, Firebase auth) | `GET /:eventId` (open/create room), `POST /:eventId/participants`, `GET /:eventId/messages`, `POST /:eventId/messages`, `POST /:eventId/stud-messages` (admin/coordinator) |
+| Access control | Host/admin create room; only host/admin add participants; participants (matched by userId or vendorId) post/read; outsiders 403; message text 1–4000 chars validated |
+| Integration hook | `PlanApprovalService.approveAndDispatch` best-effort posts a Stud message to the event room once a plan is approved and inquiries are dispatched; failures never block dispatch |
+| Remaining | No WebSocket/SSE live streaming for the room (HTTP polling only); no Flutter/Web UI yet; no automatic Stud LLM replies inside the room (messages are appended via hook or admin/coordinator endpoint); vendor user→vendorId participant resolution relies on token `vendorId` claim or explicit userId in request. |
+
+### 6.5 Follow-up tests & verification
+
+| Command | Result |
+|---|---|
+| `cd eventology_backend && npx tsc --noEmit` | Clean |
+| `cd eventology_backend && npm run build` | Clean (`tsc` emit to ignored `dist/`) |
+| New tests (29 tests total): `stud_tier_policy.test.ts` (10), `margin_guardian.test.ts` (4), `vendor_verification.test.ts` (7), `vendor_preferred_match.test.ts` (2), `event_group_chat.test.ts` (6) | **29 / 29 passed** (included in run below) |
+| Targeted follow-up run (13 suites): new 5 suites + `vendor_settlement`, `quotation_workflow`, `settlement_live_payout`, `plan_approval_gate`, `p0_orchestration_fixes`, `orchestrator_invalidation`, `stud_20_agent_audit`, `mcp_server` | **124 / 124 passed**, 13/13 suites (~20 s) |
+| `mcp_server.test.ts` re-run (after MCP `plan_event` tier fields) | **8 / 8 passed** |
+| Pre-existing failures checked (not caused by this pass) | `agent_quality_upgrade` (2 budget tests), `wave1_agent_fixes` (2 budget tests), `agents_upgrades` (1 forced-tool-choice test) still fail as documented in section 4.1; `wave2_agent_p1_fixes`, `call_sheet_export`, `integration` likewise untouched |
+
+### 6.6 Remaining gaps after this pass (prioritized)
+
+1. Enforce tier gating in graph routing / node spawning (currently roster recorded & exposed; all 15 nodes still available) and confirm the exact Tier 1/2/3 allow-list with the sheet owner.
+2. Extend marginGuard breakdown into package checkout, RFQ acceptance, budget BOM and vendor settlement summaries; decide whether overrides require an admin approval flag rather than simple validation.
+3. Automate verification expiry (scheduled job) and RFQ re-dispatch/notification to backup vendors on deny/expire; add vendor verification inbox UI and Firestore indexes for new queries.
+4. Add realtime transport (SSE/WebSocket) and frontend UI for event group chat; optionally let Stud generate replies in the room from agent state.
+5. Original audit P1/P2 items not touched here: date-enforced 30/50/20 escrow/contract hardening, invoicing/PO/work orders, legal/permits, 3D Blender, weather intelligence, lighting design depth, hospitality/guest/artist manager, post-event feedback writeback, plus the 6 pre-existing failing test suites.

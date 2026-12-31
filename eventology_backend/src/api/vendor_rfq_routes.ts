@@ -1,9 +1,14 @@
 import { Router, Request, Response } from "express";
 import { VendorRfqService, BomLineItem, RfqItemPrice } from "../services/vendor_rfq_service";
+import { VendorVerificationService, type BackupVendorRecommendation } from "../services/vendor_verification_service";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { db, hasFirestoreCredentials, isEmulatorMode } from "../config/firebase";
 
 export const vendorRfqRouter = Router();
+
+function isAdminUser(user: any): boolean {
+  return user?.role === "admin";
+}
 
 async function isAdminOrWorkflowOwner(user: any, workflowId: string): Promise<boolean> {
   if (!user?.uid) return false;
@@ -38,6 +43,234 @@ async function isAuthorizedForRfqPackage(
   }
   return false;
 }
+
+// ─── Vendor 24-hour Verification + Deny-and-Swap routes ──────────────────────
+
+/**
+ * POST /api/rfq/verifications/request
+ * Body: { vendorId, workflowId?, eventId?, packageId?, vendorName?, category?, city?, preferredByUser? }
+ * Creates a 24-hour vendor verification request.
+ */
+vendorRfqRouter.post("/verifications/request", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const {
+      vendorId,
+      workflowId,
+      eventId,
+      packageId,
+      vendorName,
+      category,
+      city,
+      preferredByUser,
+    } = req.body as Record<string, any>;
+
+    if (!vendorId || typeof vendorId !== "string" || !vendorId.trim()) {
+      return res.status(400).json({ error: "vendorId is required." });
+    }
+
+    let linkedWorkflowId = typeof workflowId === "string" ? workflowId : undefined;
+    let linkedCategory = typeof category === "string" ? category : undefined;
+    if (typeof packageId === "string" && packageId.trim()) {
+      const pkg = await VendorRfqService.getRfqPackage(packageId);
+      if (pkg) {
+        if (!linkedWorkflowId) linkedWorkflowId = pkg.workflowId;
+        if (!linkedCategory) linkedCategory = pkg.category;
+      }
+    }
+    if (!isAdminUser(user)) {
+      if (linkedWorkflowId) {
+        if (!(await isAdminOrWorkflowOwner(user, linkedWorkflowId))) {
+          return res.status(403).json({ error: "Forbidden: Not authorized for this workflow." });
+        }
+      } else if (user?.role !== "user" && user?.role !== "vendor" && user?.role !== "admin") {
+        return res.status(403).json({ error: "Forbidden: Authenticated user required." });
+      }
+    }
+
+    const request = await VendorVerificationService.createVerificationRequest({
+      vendorId: vendorId.trim(),
+      vendorName: typeof vendorName === "string" ? vendorName : undefined,
+      workflowId: linkedWorkflowId,
+      eventId: typeof eventId === "string" ? eventId : undefined,
+      packageId: typeof packageId === "string" ? packageId : undefined,
+      category: linkedCategory,
+      city: typeof city === "string" ? city : undefined,
+      preferredByUser: Boolean(preferredByUser),
+      requestedBy: user.uid,
+      requestedByRole: user.role || "user",
+    });
+    return res.status(201).json({ success: true, request });
+  } catch (err: any) {
+    const msg = err?.message || "Could not create verification request.";
+    return res.status(msg.includes("required") ? 400 : 500).json({ error: msg });
+  }
+});
+
+/**
+ * GET /api/rfq/verifications/pending
+ * Admin/coordinator queue of pending verification requests (auto-expires overdue ones).
+ */
+vendorRfqRouter.get("/verifications/pending", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    if (!isAdminUser((req as any).user)) {
+      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    }
+    const now = typeof req.query.now === "string" ? req.query.now : undefined;
+    const requests = await VendorVerificationService.listPendingRequests(now);
+    return res.status(200).json({ success: true, requests });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Could not list pending verification requests." });
+  }
+});
+
+/**
+ * POST /api/rfq/verifications/expire
+ * Body: { now? } — marks all pending requests older than 24h as expired, with backups.
+ */
+vendorRfqRouter.post("/verifications/expire", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    if (!isAdminUser((req as any).user)) {
+      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    }
+    const now = typeof req.body?.now === "string" ? req.body.now : undefined;
+    const expired = await VendorVerificationService.expireOverdueRequests(now);
+    return res.status(200).json({ success: true, expiredCount: expired.length, expired });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Could not expire verification requests." });
+  }
+});
+
+/**
+ * GET /api/rfq/verifications/:requestId
+ * Request owner, workflow owner, or admin can view a verification request.
+ */
+vendorRfqRouter.get("/verifications/:requestId", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const request = await VendorVerificationService.getRequest(String(req.params.requestId));
+    if (!request) {
+      return res.status(404).json({ error: "Verification request not found." });
+    }
+    const allowed =
+      isAdminUser(user) ||
+      request.requestedBy === user.uid ||
+      (request.workflowId ? await isAdminOrWorkflowOwner(user, request.workflowId) : false);
+    if (!allowed) {
+      return res.status(403).json({ error: "Forbidden: Not authorized to view this verification request." });
+    }
+    return res.status(200).json({ success: true, request });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Could not load verification request." });
+  }
+});
+
+/**
+ * POST /api/rfq/verifications/:requestId/verify
+ * Body: { note? } — admin verifies a pending vendor request.
+ */
+vendorRfqRouter.post("/verifications/:requestId/verify", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    if (!isAdminUser(user)) {
+      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    }
+    const request = await VendorVerificationService.verifyRequest(
+      String(req.params.requestId),
+      user.uid,
+      typeof req.body?.note === "string" ? req.body.note : undefined
+    );
+    return res.status(200).json({ success: true, request });
+  } catch (err: any) {
+    const msg = err?.message || "Could not verify vendor request.";
+    const status = msg.includes("not found") ? 404 : msg.includes("Cannot verify") ? 400 : 500;
+    return res.status(status).json({ error: msg });
+  }
+});
+
+/**
+ * POST /api/rfq/verifications/:requestId/deny
+ * Body: { reason?, backupCandidates? } — denies request and returns automatic backup vendors.
+ */
+vendorRfqRouter.post("/verifications/:requestId/deny", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    if (!isAdminUser(user)) {
+      return res.status(403).json({ error: "Forbidden: Admin authorization required." });
+    }
+    const backupCandidates: BackupVendorRecommendation[] | undefined = Array.isArray(req.body?.backupCandidates)
+      ? req.body.backupCandidates
+      : undefined;
+    const request = await VendorVerificationService.denyRequest(
+      String(req.params.requestId),
+      user.uid,
+      {
+        reason: typeof req.body?.reason === "string" ? req.body.reason : undefined,
+        backupCandidates,
+      }
+    );
+    return res.status(200).json({
+      success: true,
+      request,
+      backupRecommendations: request.backupRecommendations,
+      swapTriggered: Boolean(request.swapTriggered),
+    });
+  } catch (err: any) {
+    const msg = err?.message || "Could not deny vendor request.";
+    const status = msg.includes("not found") ? 404 : msg.includes("Cannot deny") ? 400 : 500;
+    return res.status(status).json({ error: msg });
+  }
+});
+
+/**
+ * POST /api/rfq/preferred-vendors
+ * Body: { vendorId, vendorName?, workflowId?, eventId?, packageId?, category?, city? }
+ * Lets a user add their preferred vendor and creates a 24h verification request.
+ */
+vendorRfqRouter.post("/preferred-vendors", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const { vendorId, vendorName, workflowId, eventId, packageId, category, city } = req.body as Record<string, any>;
+    if (!vendorId || typeof vendorId !== "string" || !vendorId.trim()) {
+      return res.status(400).json({ error: "vendorId is required." });
+    }
+    if (workflowId && !isAdminUser(user) && !(await isAdminOrWorkflowOwner(user, workflowId))) {
+      return res.status(403).json({ error: "Forbidden: Not authorized for this workflow." });
+    }
+    const result = await VendorVerificationService.addPreferredVendor({
+      userId: user.uid,
+      vendorId: vendorId.trim(),
+      vendorName: typeof vendorName === "string" ? vendorName : undefined,
+      workflowId: typeof workflowId === "string" ? workflowId : undefined,
+      eventId: typeof eventId === "string" ? eventId : undefined,
+      packageId: typeof packageId === "string" ? packageId : undefined,
+      category: typeof category === "string" ? category : undefined,
+      city: typeof city === "string" ? city : undefined,
+    });
+    return res.status(201).json({
+      success: true,
+      preference: result.preference,
+      verificationRequest: result.verificationRequest,
+    });
+  } catch (err: any) {
+    const msg = err?.message || "Could not add preferred vendor.";
+    return res.status(msg.includes("required") ? 400 : 500).json({ error: msg });
+  }
+});
+
+/**
+ * GET /api/rfq/preferred-vendors
+ * Returns the authenticated user's preferred vendors.
+ */
+vendorRfqRouter.get("/preferred-vendors", verifyFirebaseToken, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user;
+    const preferences = await VendorVerificationService.listPreferredVendors(user.uid);
+    return res.status(200).json({ success: true, preferences });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Could not load preferred vendors." });
+  }
+});
 
 /**
  * POST /api/rfq/:workflowId/dispatch

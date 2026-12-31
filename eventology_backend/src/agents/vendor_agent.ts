@@ -8,6 +8,69 @@ import { db } from "../config/firebase";
 import { clampScore, dedupeByKey, dedupeStrings } from "../utils/agent_helpers";
 import type { StateType, CandidateVendor } from "../graph/state";
 
+/**
+ * Resolves user-preferred vendors (from planner / vendor detail "Add to plan")
+ * so they are always included in the shortlist with a top score, even when the
+ * catalog search does not return them.
+ */
+async function loadPreferredVendorCandidates(state: StateType): Promise<CandidateVendor[]> {
+  const req: any = state.eventRequirements ?? {};
+  const ids: string[] = [];
+  const addId = (v: unknown) => {
+    if (typeof v === "string" && v.trim() && !ids.includes(v.trim())) ids.push(v.trim());
+  };
+  addId(req.preferredVendorId);
+  if (Array.isArray(req.preferredVendorIds)) req.preferredVendorIds.forEach(addId);
+  if (ids.length === 0) return [];
+
+  const fallbackName =
+    typeof req.preferredVendorName === "string" && req.preferredVendorName.trim()
+      ? req.preferredVendorName.trim()
+      : undefined;
+  const out: CandidateVendor[] = [];
+  for (const vendorId of ids.slice(0, 10)) {
+    try {
+      const snap = await db.collection("vendors").doc(vendorId).get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        if (d.status && String(d.status).toLowerCase() !== "active") continue;
+        out.push({
+          vendorId,
+          name: String(d.businessName ?? d.name ?? fallbackName ?? vendorId),
+          serviceCategory: String(d.serviceCategory ?? (Array.isArray(d.categoryIds) ? d.categoryIds[0] : "") ?? "Preferred Vendor"),
+          city: String(d.city ?? req.location ?? req.city ?? ""),
+          ...(typeof d.rating === "number" && Number.isFinite(d.rating) ? { rating: d.rating } : {}),
+          priceRange: d.priceRange
+            ? String(d.priceRange)
+            : typeof d.baseDayRatePaise === "number" && d.baseDayRatePaise > 0
+            ? `From INR ${Math.round(d.baseDayRatePaise / 100)}/day`
+            : undefined,
+          score: 10,
+        });
+      } else if (fallbackName) {
+        out.push({
+          vendorId,
+          name: fallbackName,
+          serviceCategory: "Preferred Vendor",
+          city: String(req.location ?? req.city ?? ""),
+          score: 9.5,
+        });
+      }
+    } catch {
+      if (fallbackName) {
+        out.push({
+          vendorId,
+          name: fallbackName,
+          serviceCategory: "Preferred Vendor",
+          city: String(req.location ?? req.city ?? ""),
+          score: 9.5,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 const VendorOutputSchema = z.object({
   candidates: z.array(z.object({
     vendorId: z.string(),
@@ -346,7 +409,12 @@ CRITICAL: When you have finished gathering information and reasoning, you MUST c
       perCategoryCount.set(key, count + 1);
       capped.push(candidate);
     }
-    const candidates = capped;
+    // Always include user-preferred vendor(s), prioritised ahead of catalog results.
+    const preferredCandidates = await loadPreferredVendorCandidates(state);
+    const candidates: CandidateVendor[] = dedupeByKey(
+      [...preferredCandidates, ...capped],
+      (c) => String(c.vendorId ?? "")
+    );
 
     const coveredServices = dedupeStrings(
       candidates.map((c) => c.serviceCategory),

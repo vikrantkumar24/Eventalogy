@@ -81,6 +81,8 @@ function createBaseState(overrides: Partial<StateType> = {}): StateType {
     conversationId: "conv-pilot-venue-01",
     userId: "user-pilot-tester",
     eventId: null,
+    budgetTier: "tier_1",
+    activeAgents: [],
     currentAgent: "engineering_verification_agent",
     currentStage: "budget",
     userMessage: "",

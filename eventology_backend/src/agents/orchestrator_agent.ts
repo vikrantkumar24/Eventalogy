@@ -5,6 +5,7 @@ import { logAgentAction } from "../services/agent_log_service";
 import { RESET_LIST_SENTINEL, type StateType, type WorkflowStage, type StateChangeLogEntry, type ProductionArtifact } from "../graph/state";
 import type { TechnicalReviewRecord } from "../services/engineering_hold_service";
 import { shouldRunSpacePlanner } from "./space_planner_agent";
+import { classifyTierFromRequirements } from "../services/stud_tier_policy";
 
 /**
  * Marks downstream technical production artifacts as stale and requiring review.
@@ -117,6 +118,18 @@ export async function orchestratorAgentNode(state: StateType): Promise<Partial<S
   await logAgentAction(state.workflowId, "orchestrator_agent", "routing_decision", "running");
 
   const stateUpdates: Partial<StateType> = {};
+
+  // ── Stud 20-Agent Tier Policy ─────────────────────────────────────────────
+  // Classify the budget/quote context on every pass so the active agent roster
+  // (Tier 1=9, Tier 2=14, Tier 3=19) follows requirement changes.
+  const tierClassification = classifyTierFromRequirements(
+    state.eventRequirements,
+    state.budgetBreakdown
+      ? { totalEstimatedCost: state.budgetBreakdown.totalEstimatedCost }
+      : undefined
+  );
+  stateUpdates.budgetTier = tierClassification.tier;
+  stateUpdates.activeAgents = tierClassification.activeAgents;
 
   // If there's a new user message, resume active status (it was already appended to history by the router)
   if (state.userMessage) {

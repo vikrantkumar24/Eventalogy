@@ -35,6 +35,7 @@ import { observabilityMiddleware } from "./services/observability_service";
 import { observabilityRouter } from "./api/observability_routes";
 import { AgentJobService } from "./services/agent_job_service";
 import { notificationsRouter } from "./api/notifications_routes";
+import { groupChatRouter } from "./api/group_chat_routes";
 
 dotenv.config();
 
@@ -138,6 +139,7 @@ const apiLimiter = createRateLimiter({
 app.use("/api/", apiLimiter);
 app.use("/api/metrics", observabilityRouter);
 app.use("/api/notifications", notificationsRouter);
+app.use("/api/group-chat", groupChatRouter);
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/agent", agentRouter);
 app.use("/api/admin/equipment", adminEquipmentRouter);

@@ -1,6 +1,7 @@
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { db } from "../config/firebase";
 import { availabilityService } from "./availability_service";
+import { MarginGuardianService, type MarginBreakdown } from "./margin_guardian_service";
 
 export type QuotationStatus = "submitted" | "accepted" | "declined" | "expired";
 
@@ -30,6 +31,8 @@ export interface QuotationModel {
   status: QuotationStatus;
   bookingId?: string;
   allocationId?: string;
+  /** 80/20 Margin Guardian split of totalAmountPaise (vendor pool vs Eventalogy margin). */
+  marginGuard?: MarginBreakdown;
   submittedBy: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -51,6 +54,8 @@ export interface SubmitQuotationParams {
   exclusions?: string[];
   notes?: string;
   validityDays?: number; // default 7 days
+  /** Optional explicit override of the default 20% Eventalogy margin (bps). */
+  platformFeeBps?: number;
   submittedBy: string;
 }
 
@@ -83,6 +88,7 @@ export class QuotationService {
       exclusions = [],
       notes,
       validityDays = 7,
+      platformFeeBps,
       submittedBy,
     } = params;
 
@@ -128,6 +134,8 @@ export class QuotationService {
     }
 
     const totalAmountPaise = subtotalPaise + taxPaise;
+    // Stud 80/20 Margin Guardian: default 20% platform margin / 80% vendor pool.
+    const marginGuard = MarginGuardianService.computeMargin(totalAmountPaise, platformFeeBps);
 
     // Calculate validUntil timestamp
     const now = Timestamp.now();
@@ -182,6 +190,7 @@ export class QuotationService {
         subtotalPaise,
         taxPaise,
         totalAmountPaise,
+        marginGuard,
         inclusions: inclusions.map((s) => s.trim()).filter((s) => s.length > 0),
         exclusions: exclusions.map((s) => s.trim()).filter((s) => s.length > 0),
         validUntil,

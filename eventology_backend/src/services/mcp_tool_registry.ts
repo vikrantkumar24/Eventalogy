@@ -35,6 +35,11 @@ import {
 import { createEnquiryTool } from "../tools/bookings";
 import { generateConceptVisualTool } from "../tools/visual_generation";
 import { buildStudioLink } from "../utils/studio_links";
+import {
+  classifyTierFromRequirements,
+  getActiveAgentsForTier,
+  isValidStudTier,
+} from "./stud_tier_policy";
 
 export interface McpAuthContext {
   userId: string | null;
@@ -707,6 +712,17 @@ export function createEventalogyMcpServer(context: McpAuthContext): McpServer {
       }
 
       const resolvedEventId = finalState?.eventId || args.eventId || null;
+      const tierInfo = classifyTierFromRequirements(
+        finalState?.eventRequirements,
+        finalState?.budgetBreakdown ?? undefined
+      );
+      const budgetTier = isValidStudTier(finalState?.budgetTier)
+        ? finalState.budgetTier
+        : tierInfo.tier;
+      const activeAgents =
+        Array.isArray(finalState?.activeAgents) && finalState.activeAgents.length > 0
+          ? finalState.activeAgents
+          : getActiveAgentsForTier(budgetTier);
       return textResult({
         conversationId,
         workflowId: finalState?.workflowId || conversationId,
@@ -715,6 +731,10 @@ export function createEventalogyMcpServer(context: McpAuthContext): McpServer {
           ? buildStudioEventUrl(resolvedEventId)
           : buildStudioLink("/planner"),
         summaryText,
+        budgetTier,
+        tierLabel: tierInfo.tier === budgetTier ? tierInfo.tierLabel : budgetTier,
+        activeAgents,
+        activeAgentCount: activeAgents.length,
         eventRequirements: finalState?.eventRequirements ?? {},
         budgetBreakdown: finalState?.budgetBreakdown ?? null,
         recommendations: finalState?.recommendations ?? [],
