@@ -326,6 +326,52 @@ service cloud.firestore {
     match /user_shortlists/{docId} { allow read, write: if false; }
     match /analytics_events/{docId} { allow read, write: if false; }
 
+    // ── PLATFORM V2 (added 31 Dec 2026) — backend Admin SDK / API only ────────
+    // Partner onboarding: owner/admin read only; all writes through backend API.
+    match /partner_onboarding/{partnerId} {
+      allow read: if isAdmin() || isOwner(partnerId);
+      allow write: if false;
+    }
+    // Partner documents + chunks + DigiLocker state: private to partner/admin.
+    match /partner_documents/{docId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.partnerId == request.auth.uid);
+      allow write: if false;
+    }
+    match /partner_document_chunks/{docId} { allow read, write: if false; }
+    match /partner_digilocker_states/{docId} { allow read, write: if false; }
+    match /partner_digilocker_links/{docId} {
+      allow read: if isAdmin() || isOwner(docId);
+      allow write: if false;
+    }
+    match /partner_inventory/{docId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.partnerId == request.auth.uid);
+      allow write: if false;
+    }
+    match /partner_leads/{docId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+    // Work orders (dynamic AI/template) + versions/changes/shares: API only.
+    // Share links are login-gated (backend checks Firebase auth); no client reads.
+    match /work_orders/{docId} { allow read, write: if false; }
+    match /work_order_versions/{docId} { allow read, write: if false; }
+    match /work_order_changes/{docId} { allow read, write: if false; }
+    match /work_order_shares/{docId} { allow read, write: if false; }
+    // Family party co-planning: members may read their own party (backend is source of truth).
+    match /planning_parties/{docId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid in resource.data.memberUids);
+      allow write: if false;
+    }
+    // Outbound notification outbox + admin planning fee config: backend only.
+    match /notification_outbox/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /config/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Default deny catch-all
     match /{document=**} {
       allow read, write: if false;

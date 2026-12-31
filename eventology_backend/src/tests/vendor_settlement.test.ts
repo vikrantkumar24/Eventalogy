@@ -577,7 +577,7 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
   });
 
   describe("3. Commercial Policy & Fee Enforcement (Task B)", () => {
-    it("defaults to the 20% Eventalogy margin / 80% vendor pool when platformFeeBps is omitted", async () => {
+    it("defaults to 100% vendor payout (0% deduction) when platformFeeBps is omitted", async () => {
       const res = await axios.post(
         `${baseURL}/api/settlements/propose`,
         { paymentId: "pay_captured_01", allocationId: "alloc_catering_01" }, // Omitted platformFeeBps
@@ -585,12 +585,12 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
       );
       expect(res.status).toBe(200);
       const settlement = res.data.settlement;
-      // Gross ₹2,00,000 = 20,000,000 paise → 20% margin = ₹40,000, 80% vendor pool = ₹1,60,000
-      expect(settlement.calculationInputs.platformFeeBps).toBe(2000);
-      expect(settlement.calculationInputs.platformFeePaise).toBe(4000000);
-      expect(settlement.calculationInputs.vendorPoolBps).toBe(8000);
-      expect(settlement.calculationInputs.vendorPoolPaise).toBe(16000000);
-      expect(settlement.calculationInputs.netAmountPaise).toBe(16000000);
+      // Gross ₹2,00,000 = 20,000,000 paise → 0% deduction, vendor receives 100%
+      expect(settlement.calculationInputs.platformFeeBps).toBe(0);
+      expect(settlement.calculationInputs.platformFeePaise).toBe(0);
+      expect(settlement.calculationInputs.vendorPoolBps).toBe(10000);
+      expect(settlement.calculationInputs.vendorPoolPaise).toBe(20000000);
+      expect(settlement.calculationInputs.netAmountPaise).toBe(20000000);
       expect(settlement.marginGuard.source).toBe("default");
       expect(settlement.marginGuard.defaultApplied).toBe(true);
       expect(settlement.marginGuard.overrideUsed).toBe(false);
@@ -1645,7 +1645,7 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
       expect(s2.disbursementStatus).toBe("payout_not_configured");
     });
 
-    it("exposes the default 80/20 Margin Guardian breakdown on vendor-history", async () => {
+    it("exposes the default 100% vendor payout breakdown on vendor-history", async () => {
       currentTestUser = { uid: "admin_super_1", email: "admin@eventology.in", role: "admin" };
       const p = await axios.post(
         `${baseURL}/api/settlements/propose`,
@@ -1653,7 +1653,7 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
           paymentId: "pay_captured_01",
           allocationId: "alloc_catering_01",
           proposedAmountPaise: 100000,
-          proposalReference: "PROP_MARGIN_80_20",
+          proposalReference: "PROP_MARGIN_100_0",
         },
         { headers: { Authorization: "Bearer token" } }
       );
@@ -1668,20 +1668,20 @@ describe("Vendor Settlement & Hardened Controlled Ledger (STEP-DEV-SETTLEMENT-LE
         headers: { Authorization: "Bearer vendor1_token" },
       });
       expect(res.status).toBe(200);
-      expect(res.data.marginPolicy.splitLabel).toBe("80/20");
-      expect(res.data.marginPolicy.platformFeeBps).toBe(2000);
-      expect(res.data.marginPolicy.vendorPoolBps).toBe(8000);
+      expect(res.data.marginPolicy.splitLabel).toBe("100/0");
+      expect(res.data.marginPolicy.platformFeeBps).toBe(0);
+      expect(res.data.marginPolicy.vendorPoolBps).toBe(10000);
 
       const item = res.data.settlements.find((x: any) => x.settlementId === s.settlementId);
       expect(item).toBeDefined();
-      expect(item.calculationBreakdown.platformFeeBps).toBe(2000);
-      expect(item.calculationBreakdown.vendorPoolBps).toBe(8000);
-      expect(item.calculationBreakdown.vendorPoolPaise).toBe(80000);
-      expect(item.calculationBreakdown.platformMarginPaise).toBe(20000);
-      expect(item.calculationBreakdown.splitLabel).toBe("80/20");
+      expect(item.calculationBreakdown.platformFeeBps).toBe(0);
+      expect(item.calculationBreakdown.vendorPoolBps).toBe(10000);
+      expect(item.calculationBreakdown.vendorPoolPaise).toBe(100000);
+      expect(item.calculationBreakdown.platformMarginPaise).toBe(0);
+      expect(item.calculationBreakdown.splitLabel).toBe("100/0");
       expect(item.calculationBreakdown.marginGuardDefaultApplied).toBe(true);
-      expect(res.data.summary.totalPlatformMarginPaise).toBe(20000);
-      expect(res.data.summary.totalVendorPoolPaise).toBe(80000);
+      expect(res.data.summary.totalPlatformMarginPaise).toBe(0);
+      expect(res.data.summary.totalVendorPoolPaise).toBe(100000);
     });
 
     it("supports status filtering (e.g. ?status=approved and ?status=paid)", async () => {

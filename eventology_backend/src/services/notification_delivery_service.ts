@@ -42,7 +42,10 @@ export class NotificationDeliveryService {
       email: {
         configured: this.isEmailConfigured(),
         provider: "resend",
-        from: process.env.NOTIFICATION_EMAIL_FROM || "Eventalogy <onboarding@resend.dev>",
+        from:
+          process.env.EMAIL_FROM ||
+          process.env.NOTIFICATION_EMAIL_FROM ||
+          "Eventalogy <onboarding@resend.dev>",
       },
       push: {
         configured: this.isPushConfigured(),
@@ -89,7 +92,10 @@ export class NotificationDeliveryService {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: process.env.NOTIFICATION_EMAIL_FROM || "Eventalogy <onboarding@resend.dev>",
+            from:
+              process.env.EMAIL_FROM ||
+              process.env.NOTIFICATION_EMAIL_FROM ||
+              "Eventalogy <onboarding@resend.dev>",
             to: [to],
             subject: payload.subject.slice(0, 200),
             text: payload.text.slice(0, 5000),

@@ -36,6 +36,11 @@ import { observabilityRouter } from "./api/observability_routes";
 import { AgentJobService } from "./services/agent_job_service";
 import { notificationsRouter } from "./api/notifications_routes";
 import { groupChatRouter } from "./api/group_chat_routes";
+import { partnerRouter } from "./api/partner_routes";
+import { partnerLeadRouter } from "./api/partner_lead_routes";
+import { platformAdminRouter } from "./api/platform_admin_routes";
+import { workOrderRouter } from "./api/work_order_routes";
+import { partyRouter } from "./api/party_routes";
 
 dotenv.config();
 
@@ -113,6 +118,14 @@ const largeJsonParser = express.json({
   },
 });
 app.use(["/api/agent", "/api/artifacts", "/api/admin/equipment"], largeJsonParser);
+// Partner document / inventory imports accept base64 payloads up to 15 MB file size.
+const partnerJsonParser = express.json({
+  limit: "25mb",
+  verify: (req, res, buf) => {
+    (req as any).rawBody = buf.toString();
+  },
+});
+app.use(["/api/partner"], partnerJsonParser);
 
 // Bounded default parser limits for all other routes (DoS protection)
 app.use(
@@ -143,7 +156,14 @@ app.use("/api/group-chat", groupChatRouter);
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/agent", agentRouter);
 app.use("/api/admin/equipment", adminEquipmentRouter);
+// Platform V2 admin routes (partners, partner leads, work-order send, outbox)
+// must be matched before the legacy admin router's broad admin/reviewer gate.
+app.use("/api/admin", platformAdminRouter);
 app.use("/api/admin", adminRoutes);
+app.use("/api/partner", partnerRouter);
+app.use("/api/partner-leads", partnerLeadRouter);
+app.use("/api/work-orders", workOrderRouter);
+app.use("/api/party", partyRouter);
 app.use("/api/design", designRouter);
 app.use("/api/whatsapp", whatsappRoutes);
 app.use("/api/payments", paymentRoutes);

@@ -137,8 +137,9 @@ settlementRoutes.post("/propose", verifyFirebaseToken, async (req: Request, res:
       return res.status(400).json({ error: "Missing required parameters: paymentId and allocationId are required." });
     }
 
-    // 80/20 Margin Guardian: omitted platformFeeBps now defaults to 2000 bps (20%);
-    // explicit overrides are still accepted and validated by the service.
+    // Platform V2 payout policy: omitted platformFeeBps defaults to 0 bps
+    // (vendor receives 100% of the accepted quote; planning fee billed to client
+    // separately). Explicit legacy overrides are still accepted and validated.
     const result = await settlementService.proposeSettlement({
       paymentId,
       allocationId,

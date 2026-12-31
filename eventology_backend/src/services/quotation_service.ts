@@ -31,7 +31,7 @@ export interface QuotationModel {
   status: QuotationStatus;
   bookingId?: string;
   allocationId?: string;
-  /** 80/20 Margin Guardian split of totalAmountPaise (vendor pool vs Eventalogy margin). */
+  /** Payout split snapshot of totalAmountPaise (V2 default: 100% vendor pool, 0% deduction). */
   marginGuard?: MarginBreakdown;
   submittedBy: string;
   createdAt: Timestamp;
@@ -54,7 +54,7 @@ export interface SubmitQuotationParams {
   exclusions?: string[];
   notes?: string;
   validityDays?: number; // default 7 days
-  /** Optional explicit override of the default 20% Eventalogy margin (bps). */
+  /** Optional explicit override of the default 0% vendor deduction (bps; legacy contracts only). */
   platformFeeBps?: number;
   submittedBy: string;
 }
@@ -134,7 +134,7 @@ export class QuotationService {
     }
 
     const totalAmountPaise = subtotalPaise + taxPaise;
-    // Stud 80/20 Margin Guardian: default 20% platform margin / 80% vendor pool.
+    // Platform V2 payout policy: default 0% deduction / 100% vendor payout.
     const marginGuard = MarginGuardianService.computeMargin(totalAmountPaise, platformFeeBps);
 
     // Calculate validUntil timestamp

@@ -1,6 +1,7 @@
 /**
- * 80/20 Margin Guardian tests (31 Dec 2026):
- * default 80% vendor pool / 20% Eventalogy margin, explicit override, quote integration.
+ * Payout Split Guardian tests (updated 31 Dec 2026, Platform V2):
+ * default 100% vendor payout / 0% vendor deduction (planning fee billed to client
+ * separately), explicit legacy override support, quote integration.
  */
 
 const store: Record<string, Record<string, any>> = {
@@ -52,7 +53,7 @@ import {
 } from "../services/margin_guardian_service";
 import { quotationService } from "../services/quotation_service";
 
-describe("80/20 Margin Guardian", () => {
+describe("Payout Split Guardian (V2: 100% vendor payout)", () => {
   beforeEach(() => {
     store.enquiries = {};
     store.quotations = {};
@@ -60,16 +61,16 @@ describe("80/20 Margin Guardian", () => {
     autoId = 0;
   });
 
-  it("defaults to 20% platform margin / 80% vendor pool (2000 / 8000 bps)", () => {
-    expect(DEFAULT_PLATFORM_MARGIN_BPS).toBe(2000);
-    expect(DEFAULT_VENDOR_POOL_BPS).toBe(8000);
+  it("defaults to 0% platform deduction / 100% vendor pool (0 / 10000 bps)", () => {
+    expect(DEFAULT_PLATFORM_MARGIN_BPS).toBe(0);
+    expect(DEFAULT_VENDOR_POOL_BPS).toBe(10000);
     const policy = MarginGuardianService.resolvePolicy();
-    expect(policy.platformFeeBps).toBe(2000);
-    expect(policy.vendorPoolBps).toBe(8000);
+    expect(policy.platformFeeBps).toBe(0);
+    expect(policy.vendorPoolBps).toBe(10000);
     expect(policy.defaultApplied).toBe(true);
     expect(policy.overrideUsed).toBe(false);
     expect(policy.source).toBe("default");
-    expect(policy.splitLabel).toBe("80/20");
+    expect(policy.splitLabel).toBe("100/0");
   });
 
   it("supports explicit override and rejects invalid platformFeeBps", () => {
@@ -87,20 +88,20 @@ describe("80/20 Margin Guardian", () => {
     expect(() => MarginGuardianService.computeMargin(-100)).toThrow(/Gross amount/);
   });
 
-  it("splits ₹50L as ₹40L vendor pool / ₹10L Eventalogy margin and sums exactly", () => {
+  it("gives the vendor 100% of ₹50L (₹0 Eventalogy deduction) and sums exactly", () => {
     const gross = 500_000_000; // ₹50,00,000 in paise
     const margin = MarginGuardianService.computeMargin(gross);
-    expect(margin.platformFeeBps).toBe(2000);
-    expect(margin.platformMarginPaise).toBe(100_000_000); // ₹10L
-    expect(margin.vendorPoolPaise).toBe(400_000_000); // ₹40L
-    expect(margin.vendorPoolBps).toBe(8000);
+    expect(margin.platformFeeBps).toBe(0);
+    expect(margin.platformMarginPaise).toBe(0);
+    expect(margin.vendorPoolPaise).toBe(500_000_000);
+    expect(margin.vendorPoolBps).toBe(10000);
     expect(margin.vendorPoolPaise + margin.platformMarginPaise).toBe(gross);
 
     // Odd amount stays exact with rounding
     const odd = MarginGuardianService.computeMargin(1001);
     expect(odd.vendorPoolPaise + odd.platformMarginPaise).toBe(1001);
-    expect(odd.platformMarginPaise).toBe(200);
-    expect(odd.vendorPoolPaise).toBe(801);
+    expect(odd.platformMarginPaise).toBe(0);
+    expect(odd.vendorPoolPaise).toBe(1001);
 
     const overridden = MarginGuardianService.computeMargin(gross, 1000);
     expect(overridden.platformMarginPaise).toBe(50_000_000);
@@ -108,7 +109,7 @@ describe("80/20 Margin Guardian", () => {
     expect(overridden.overrideUsed).toBe(true);
   });
 
-  it("attaches the 80/20 marginGuard breakdown to new quotations by default and on override", async () => {
+  it("attaches the 100% vendor pool marginGuard breakdown to new quotations by default", async () => {
     store.enquiries["enq_margin_1"] = {
       enquiryId: "enq_margin_1",
       vendorId: "vnd_margin_1",
@@ -127,10 +128,10 @@ describe("80/20 Margin Guardian", () => {
     });
     expect(quote.totalAmountPaise).toBe(10_000_000);
     expect(quote.marginGuard).toMatchObject({
-      platformFeeBps: 2000,
-      vendorPoolBps: 8000,
-      platformMarginPaise: 2_000_000,
-      vendorPoolPaise: 8_000_000,
+      platformFeeBps: 0,
+      vendorPoolBps: 10000,
+      platformMarginPaise: 0,
+      vendorPoolPaise: 10_000_000,
       defaultApplied: true,
       overrideUsed: false,
     });

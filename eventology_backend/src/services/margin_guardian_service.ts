@@ -1,16 +1,20 @@
 /**
- * Stud 80/20 Margin Guardian (first implementation — 31 Dec 2026)
+ * Payout Split Guardian (updated 31 Dec 2026 — Eventalogy V2 rules)
  *
- * Default commercial policy: 80% of the customer price/quote goes to the vendor
- * pool and 20% is retained as Eventalogy platform margin.
+ * V2 commercial policy: the vendor receives 100% of the accepted quote.
+ * Eventalogy earns a separate flat one-time planning fee billed to the client
+ * (see planning_fee_service.ts); nothing is deducted from the vendor payout.
+ * The 4 payment plans (80-20, 30-50-20, 50-50, 100% at once) are client
+ * instalment timing only and do not change the vendor payout.
  *
- * Explicit overrides are still possible (e.g. negotiated contracts) by passing
- * platformFeeBps as an integer between 0 and 10000 (0%–100%). Missing values
- * default to 2000 bps (20%) with an auditable flag in results.
+ * Explicit overrides are still possible (e.g. legacy negotiated contracts) by
+ * passing platformFeeBps as an integer between 0 and 10000 (0%–100%). Missing
+ * values default to 0 bps (0% platform margin / 100% vendor pool) with an
+ * auditable flag in results.
  */
 
-export const DEFAULT_PLATFORM_MARGIN_BPS = 2000; // 20% Eventalogy margin
-export const DEFAULT_VENDOR_POOL_BPS = 8000; // 80% vendor pool
+export const DEFAULT_PLATFORM_MARGIN_BPS = 0; // 0% Eventalogy vendor deduction (V2)
+export const DEFAULT_VENDOR_POOL_BPS = 10000; // 100% vendor payout (V2)
 export const TOTAL_BPS = 10000;
 
 export type MarginPolicySource = "default" | "explicit_override";
@@ -122,7 +126,8 @@ export class MarginGuardianService {
         platformFeeBps: DEFAULT_PLATFORM_MARGIN_BPS,
         vendorPoolBps: DEFAULT_VENDOR_POOL_BPS,
         splitLabel: formatSplitLabel(DEFAULT_PLATFORM_MARGIN_BPS),
-        description: "80% vendor pool / 20% Eventalogy margin by default; explicit platformFeeBps overrides are allowed.",
+        description:
+          "100% vendor payout by default (0% deduction); Eventalogy earns a separate flat planning fee billed to the client. Explicit platformFeeBps overrides remain supported for legacy contracts.",
       },
       bounds: { minBps: 0, maxBps: TOTAL_BPS, integerOnly: true },
     };
