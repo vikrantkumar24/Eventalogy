@@ -26,7 +26,7 @@ export default function ShortlistPage() {
       <PageHero
         eyebrow="Saved for later"
         title="Your shortlist"
-        subtitle="Shortlisted venues, vendors and packages are saved in this browser. Adding an item does not send an enquiry. Start a plan in the planning studio, review it, and enquiries are sent only after admin approval."
+        subtitle="Shortlisted venue partners, vendor partners and packages are saved in this browser. Adding an item does not send an enquiry. Start a plan in the planning studio, review it, and enquiries are sent only after admin approval."
       >
         <div className="flex flex-wrap gap-3">
           <Link
@@ -40,7 +40,7 @@ export default function ShortlistPage() {
             href="/browse"
             className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
           >
-            <span>Browse venues &amp; vendors</span>
+            <span>Browse Partners</span>
           </Link>
         </div>
       </PageHero>
@@ -58,7 +58,7 @@ export default function ShortlistPage() {
                 href="/browse"
                 className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-dark"
               >
-                <span>Browse venues and vendors</span>
+                <span>Browse Partners</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -70,13 +70,25 @@ export default function ShortlistPage() {
               >
                 <div className="flex items-center gap-3">
                   <Building2 className="h-5 w-5 text-accent-dark" />
-                  <div>
-                    <p className="text-sm font-bold text-textPrimary">{item.name}</p>
-                    <p className="text-xs text-textSecondary">
-                      {item.type}
-                      {item.city ? ` · ${item.city}` : ""}
-                    </p>
-                  </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-textPrimary">{item.name}</p>
+                        {item.type !== "package" && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              item.type === "venue"
+                                ? "border border-[#D4AF37]/60 bg-[#FFFDF6] text-[#7A540E]"
+                                : "bg-ink text-[#F5D77A]"
+                            }`}
+                          >
+                            {item.type === "venue" ? "Venue Partner" : "Vendor Partner"}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-textSecondary">
+                        {item.city || (item.type === "package" ? "Package" : "India")}
+                      </p>
+                    </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link

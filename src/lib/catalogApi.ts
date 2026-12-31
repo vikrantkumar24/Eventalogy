@@ -21,7 +21,10 @@ const FALLBACK_VENDOR_IMAGES = [
 export function mapApiVenue(v: any, idx = 0): VenueItem {
   const rawCapacity = Number(v.capacityPax ?? v.capacity);
   const cap = Number.isFinite(rawCapacity) && rawCapacity > 0 ? rawCapacity : 0;
-  const priceFrom = typeof v.priceFrom === "number" ? v.priceFrom : null;
+  const rawPriceFrom = typeof v.priceFrom === "number" ? v.priceFrom : null;
+  // Never guess unit labels on ambiguous low scraped values (e.g., ₹450–₹600 per-plate rates
+  // stored without a unit). Show "Price on request" until the partner supplies a full verified tariff.
+  const priceFrom = rawPriceFrom !== null && rawPriceFrom >= 5000 ? rawPriceFrom : null;
   return {
     id: String(v.id || `db-v-${idx}`),
     name: String(v.name || "Event Venue"),

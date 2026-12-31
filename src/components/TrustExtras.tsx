@@ -31,7 +31,7 @@ const TIMELINE_PHASES = [
     startPct: 20,
     widthPct: 24,
     handles: "Single approval gate checks capacity, scope & tax-clear quotes side by side.",
-    approval: "Sign off itemised scope & lock 25% booking milestone.",
+    approval: "Approve your clear plan & choose how to pay.",
   },
   {
     id: "prod",
@@ -41,7 +41,7 @@ const TIMELINE_PHASES = [
     startPct: 42,
     widthPct: 26,
     handles: "Exit widths, stage rigging, power backup, decor mockups & tech rider.",
-    approval: "Release 50% production milestone once checks pass.",
+    approval: "Release the production step (on 30-50-20 plans) once setup looks right.",
   },
   {
     id: "dday",
@@ -57,18 +57,18 @@ const TIMELINE_PHASES = [
     id: "wrap",
     window: "Wrap-up",
     title: "Wrap & Settlement",
-    owner: "You + Escrow",
+    owner: "You + Protected Payments",
     startPct: 82,
     widthPct: 18,
     handles: "Completion checklist, invoices & clean closeout inside one workspace.",
-    approval: "Confirm completion to settle final 25% payout.",
+    approval: "Confirm completion to settle any remaining balance.",
   },
 ];
 
 const FAQS = [
   {
-    q: "How does 25/50/25 milestone escrow protect my money?",
-    a: "Instead of paying large lump-sum advances upfront, payouts follow three clear checkpoints: 25% when booking is locked, 50% when production checks pass, and 25% only after you sign off completion on event day.",
+    q: "What payment models does Eventalogy support?",
+    a: "You can choose from 4 flexible payment schedules at checkout: 80-20 (80% booking, 20% completion), 30-50-20 (30% booking, 50% production, 20% completion), 50-50 (50% booking, 50% completion), or 100% at once.",
   },
   {
     q: "Will I get spam calls from random vendors after sharing a brief?",
@@ -215,7 +215,7 @@ export function TrustFaq() {
             Clear answers before you start
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-textSecondary">
-            Straight details on milestone payments, listings, spam protection and event-day support.
+            Straight details on the 4 payment models, partner listings, spam protection and event-day support.
           </p>
           <Link
             href="/faqs"

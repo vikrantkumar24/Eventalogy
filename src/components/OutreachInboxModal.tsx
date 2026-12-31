@@ -16,12 +16,12 @@ const THREADS = [
       {
         from: "Eventalogy Operations",
         role: "Outbound RFP",
-        body: "Sharing a brief for a 450-guest wedding in December 2026. Please confirm lawn + indoor hall availability, parking capacity, generator backup, exit access, and itemised tariff.",
+        body: "Sharing a brief for a 450-guest wedding in December 2026. Please confirm lawn + indoor hall availability, parking, backup power, exits, and clear pricing.",
       },
       {
         from: "Venue Desk (sample reply)",
         role: "Response received",
-        body: "Dates are open. Lawn fits 600 floating / 400 seated with 2 main exits and 80-car parking. Itemised hall + DG sheet attached for your review.",
+        body: "Dates are open. Lawn fits 600 floating / 400 seated with 2 main exits and 80-car parking. Full hall + backup power quote attached.",
       },
     ],
   },
@@ -35,31 +35,31 @@ const THREADS = [
       {
         from: "Eventalogy Operations",
         role: "Technical rider",
-        body: "Requesting an itemised quote for a 32×20 ft stage, line-array audio for 450 guests, warm uplighting, technician crew, load-in schedule, and backup power requirements.",
+        body: "Requesting a clear quote for a 32×20 ft stage, pro sound for 450 guests, warm lighting, crew, setup time, and backup power.",
       },
       {
         from: "Production Lead (sample reply)",
-        role: "Itemised reply",
+        role: "Clear quote reply",
         body: "Line-item quote ready covering truss, audio, lighting, cabling and 4-person crew. Setup requires a 6-hour load-in window prior to sound check.",
       },
     ],
   },
   {
     id: "terms",
-    subject: "Consolidated scope & 25/50/25 milestone schedule",
+    subject: "Consolidated scope & flexible payment schedule",
     partner: "Sample Partner Onboarding · Terms",
-    tag: "Escrow & terms",
+    tag: "Payments & terms",
     status: "Ready for approval",
     messages: [
       {
         from: "Eventalogy Operations",
         role: "Approval gate",
-        body: "Confirming invoice format, cancellation terms, and 25% booking / 50% production / 25% event-day release schedule before sharing the approved plan with the host.",
+        body: "Confirming invoice format, cancellation terms, and chosen payment plan (80-20, 30-50-20, 50-50, or 100% at once) before sharing the approved plan with the host.",
       },
       {
         from: "Partner Team (sample reply)",
         role: "Confirmed",
-        body: "Agreed to itemised milestones and on-day coordinator check-in at 08:00 AM. Ready to lock date once host approves inside Studio.",
+        body: "Agreed to clear payment steps and 08:00 AM event-day check-in. Ready to lock the date once approved.",
       },
     ],
   },

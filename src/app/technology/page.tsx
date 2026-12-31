@@ -5,7 +5,7 @@ import PageHero from "@/components/PageHero";
 export const metadata: Metadata = {
   title: "Planning Studio Technology",
   description:
-    "Explore Eventalogy's 2D floor planning, layout issue checks, PDF/SVG/DXF drawing exports and itemised budget and quote comparison tools.",
+    "Plan your layout in 2D, preview your event in 3D, catch layout issues early, and compare clear quotes in one place.",
   alternates: { canonical: "/technology" },
 };
 import {
@@ -35,7 +35,7 @@ const FEATURES = [
   },
   {
     icon: Wallet,
-    title: "Itemised budgets and quotes",
+    title: "Clear, line-by-line budgets",
     body: "Costs are grouped by category, and vendor quotes are recorded against the same brief so you can compare them fairly.",
   },
 ];

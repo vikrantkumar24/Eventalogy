@@ -24,11 +24,11 @@ const sora = Sora({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Eventalogy | Event Venues, Vendors & Production Platform",
+    default: "Eventalogy | Event Partners, Planning & Production Platform",
     template: "%s | Eventalogy",
   },
   description:
-    "Plan weddings, corporate galas, concerts and celebrations with listed venues, production vendors, and a digital planning studio.",
+    "Plan weddings, corporate galas, concerts and celebrations with listed venue & vendor partners, 4 flexible payment plans, and a digital planning studio.",
   alternates: {
     canonical: "./",
   },
@@ -50,7 +50,8 @@ export const metadata: Metadata = {
     "wedding venues India",
     "corporate event production",
     "event planning web app",
-    "event milestone escrow",
+    "event partners india",
+    "4 flexible payment plans",
     "Raipur event management",
   ],
   authors: [{ name: "Eventalogy International" }],
@@ -59,9 +60,9 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Eventalogy | Event Venues, Vendors & Production Platform",
+    title: "Eventalogy | Event Partners, Planning & Production Platform",
     description:
-      "Listed venues, production partners, and milestone payments for weddings, corporate summits, and live events across India.",
+      "Listed venue & vendor partners and 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) for weddings, corporate summits, and live events across India.",
     url: SITE_URL,
     siteName: "Eventalogy International",
     images: [
@@ -77,9 +78,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Eventalogy | Event Venues, Vendors & Production Platform",
+    title: "Eventalogy | Event Partners, Planning & Production Platform",
     description:
-      "Listed venues, production partners, and milestone payments for weddings, corporate summits, and live events across India.",
+      "Listed venue & vendor partners and 4 flexible payment models (80-20, 30-50-20, 50-50, 100%) for weddings, corporate summits, and live events across India.",
     images: [
       "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop",
     ],
@@ -112,7 +113,7 @@ const JSON_LD = {
       url: SITE_URL,
       name: "Eventalogy",
       description:
-        "Plan weddings, corporate events, concerts and celebrations with venues, vendors, budgets and milestone payments in one place.",
+        "Plan weddings, corporate events, concerts and celebrations with venue & vendor partners, budgets and 4 flexible payment models in one place.",
       publisher: { "@id": `${SITE_URL}/#organization` },
       potentialAction: {
         "@type": "SearchAction",
@@ -137,30 +138,7 @@ export default function RootLayout({
             __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
           }}
         />
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-1S2VP9J9WY" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('consent', 'default', { analytics_storage: 'denied' });
-gtag('config', 'G-1S2VP9J9WY');`,
-          }}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `var _paq = window._paq = window._paq || [];
-_paq.push(['requireConsent']);
-_paq.push(['enableLinkTracking']);
-(function() {
-  var u="https://analytics.eventalogy.com/";
-  _paq.push(['setTrackerUrl', u+'matomo.php']);
-  _paq.push(['setSiteId', '1']);
-  var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
-  g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
-})();`,
-          }}
-        />
+        {/* Analytics scripts (GA4 & Matomo) load strictly AFTER user consent inside AnalyticsProvider. */}
       </head>
       <body className="bg-[#FAF8F5] text-[#18181B] antialiased min-h-screen font-outfit selection:bg-[#FDE68A] selection:text-[#78350F] flex flex-col">
         <Suspense fallback={null}>

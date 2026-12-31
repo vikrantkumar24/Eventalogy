@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Browse Venues & Vendors",
+  title: "Browse Partners",
   description:
-    "Search event venues, palaces, convention halls, resorts and audio, lighting, catering, decor, power and photography vendors across India.",
+    "Find venues, catering, decor, DJs, and event crews right in your city and nearby — in minutes.",
   alternates: { canonical: "/browse" },
 };
 

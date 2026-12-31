@@ -113,7 +113,7 @@ export default function ContactPage() {
           <div className="rounded-2xl border border-borderLight bg-surface p-6">
             <h2 className="text-base font-bold text-textPrimary">Prefer to start planning now?</h2>
             <p className="mt-1.5 text-sm leading-relaxed text-textSecondary">
-              Start with a quick brief or open the planning studio and review venue and vendor
+              Start with a quick brief or open the planning studio and review venue &amp; vendor partner
               options at your own pace.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
