@@ -1,0 +1,241 @@
+{
+  "fixture": {
+    "benchmarkId": "CONCERT-1000-IN",
+    "source": "live-api-capture",
+    "capturedAt": "2026-12-31T15:01:19.576Z",
+    "apiUrl": "https://api.eventalogy.com",
+    "note": "Sanitized response from POST /api/design/generate (designId/ownerId removed). Captured once for offline scoring; live runs re-generate selected briefs."
+  },
+  "plan": {
+    "schemaVersion": "EVENT-DESIGN-2026-V1",
+    "eventTitle": "Benchmark CONCERT-1000-IN · Indoor Concert (1,000 standing)",
+    "eventType": "concert_festival",
+    "eventTypeLabel": "Concert / Festival",
+    "layoutMode": "standing",
+    "style": {
+      "paletteId": "royal_gold",
+      "mood": "reception"
+    },
+    "guestCount": 1000,
+    "seatedCapacity": 1235,
+    "room": {
+      "lengthM": 25,
+      "widthM": 40,
+      "ceilingHeightM": 10,
+      "openSky": false,
+      "areaM2": 1000,
+      "source": "client_supplied"
+    },
+    "units": "m",
+    "origin": "top_left",
+    "objects": [
+      {
+        "id": "stage",
+        "type": "stage",
+        "label": "Main Stage",
+        "layer": "stage",
+        "shape": "rect",
+        "x": 20,
+        "y": 1.75,
+        "width": 12,
+        "depth": 3.5,
+        "heightM": 0.6,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "stage_deck",
+          "bomLabel": "Stage deck (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "deck",
+          "pricingStatus": "solver_estimate_not_priced",
+          "standardRiserHeightM": 0.6
+        }
+      },
+      {
+        "id": "foh-desk",
+        "type": "foh_desk",
+        "label": "FOH Control Desk",
+        "layer": "foh",
+        "shape": "rect",
+        "x": 20,
+        "y": 23.05,
+        "width": 3,
+        "depth": 1.5,
+        "heightM": 1,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "foh_desk",
+          "bomLabel": "FOH Control Desk (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "unit",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "standing-area",
+        "type": "standing_area",
+        "label": "Standing floor (general admission)",
+        "layer": "circulation",
+        "shape": "rect",
+        "x": 20,
+        "y": 13.05,
+        "width": 37,
+        "depth": 16.7,
+        "heightM": 0.05,
+        "source": "solver",
+        "metadata": {
+          "seats": 1235,
+          "standingDensityM2PerVisitor": 0.5,
+          "billable": false
+        }
+      }
+    ],
+    "exits": [
+      {
+        "id": "ex-1",
+        "label": "South exit A (2.0m)",
+        "wall": "south",
+        "positionM": 8,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 7,
+          "y": 24,
+          "width": 2,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-2",
+        "label": "South main exit B (2.0m)",
+        "wall": "south",
+        "positionM": 20,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 19,
+          "y": 24,
+          "width": 2,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-3",
+        "label": "South exit C (2.0m)",
+        "wall": "south",
+        "positionM": 32,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 31,
+          "y": 24,
+          "width": 2,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-4",
+        "label": "East exit (2.0m)",
+        "wall": "east",
+        "positionM": 12.5,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 39,
+          "y": 11.5,
+          "width": 1,
+          "depth": 2
+        },
+        "source": "venue"
+      }
+    ],
+    "aisles": [
+      {
+        "id": "aisle-cross",
+        "label": "Front cross aisle",
+        "type": "cross_aisle",
+        "x": 0,
+        "y": 3.5,
+        "width": 40,
+        "depth": 1.2,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-left",
+        "label": "Left side aisle",
+        "type": "side_aisle",
+        "x": 0,
+        "y": 4.7,
+        "width": 1.2,
+        "depth": 19.1,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-right",
+        "label": "Right side aisle",
+        "type": "side_aisle",
+        "x": 38.8,
+        "y": 4.7,
+        "width": 1.2,
+        "depth": 19.1,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-rear",
+        "label": "Rear circulation aisle",
+        "type": "perimeter_aisle",
+        "x": 0,
+        "y": 23.8,
+        "width": 40,
+        "depth": 1.2,
+        "widthM": 1.2
+      }
+    ],
+    "validation": {
+      "passed": true,
+      "issues": [],
+      "errorCount": 0,
+      "warningCount": 0
+    },
+    "bom": [
+      {
+        "itemType": "stage_deck",
+        "label": "Stage deck (preliminary)",
+        "quantity": 1,
+        "unit": "deck",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "foh_desk",
+        "label": "FOH Control Desk (preliminary)",
+        "quantity": 1,
+        "unit": "unit",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      }
+    ],
+    "assumptions": [
+      "FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).",
+      "Standing floor capacity is estimated at 0.5 m2 per person (1235 visitors) on a 37m x 16.7m floor; verify occupancy, exits and local fire norms."
+    ],
+    "warnings": [],
+    "version": 1,
+    "revision": 1,
+    "requiresReview": true,
+    "downstreamStale": false,
+    "staleArtifacts": [],
+    "createdAt": "2026-12-31T15:01:20.533Z",
+    "updatedAt": "2026-12-31T15:01:20.533Z",
+    "generatedBy": "deterministic-space-planner-v1",
+    "disclaimer": "Preliminary AI-assisted space plan for discussion only. Not a construction, structural, fire-safety or occupancy-certified drawing. All dimensions, exits, clearances and safety layouts must be verified on site by qualified professionals and local authorities before implementation."
+  }
+}

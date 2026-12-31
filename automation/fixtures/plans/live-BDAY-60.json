@@ -1,0 +1,481 @@
+{
+  "fixture": {
+    "benchmarkId": "BDAY-60",
+    "source": "live-api-capture",
+    "capturedAt": "2026-12-31T15:01:19.224Z",
+    "apiUrl": "https://api.eventalogy.com",
+    "note": "Sanitized response from POST /api/design/generate (designId/ownerId removed). Captured once for offline scoring; live runs re-generate selected briefs."
+  },
+  "plan": {
+    "schemaVersion": "EVENT-DESIGN-2026-V1",
+    "eventTitle": "Benchmark BDAY-60 · Birthday Party (60 guests)",
+    "eventType": "birthday",
+    "eventTypeLabel": "Birthday / Private Party",
+    "layoutMode": "banquet",
+    "style": {
+      "paletteId": "royal_gold",
+      "mood": "reception"
+    },
+    "guestCount": 60,
+    "seatedCapacity": 64,
+    "room": {
+      "lengthM": 12,
+      "widthM": 15,
+      "ceilingHeightM": 3.2,
+      "openSky": false,
+      "areaM2": 180,
+      "source": "client_supplied"
+    },
+    "units": "m",
+    "origin": "top_left",
+    "objects": [
+      {
+        "id": "stage",
+        "type": "stage",
+        "label": "Main Stage",
+        "layer": "stage",
+        "shape": "rect",
+        "x": 7.5,
+        "y": 1,
+        "width": 7.2,
+        "depth": 2,
+        "heightM": 0.6,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "stage_deck",
+          "bomLabel": "Stage deck (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "deck",
+          "pricingStatus": "solver_estimate_not_priced",
+          "standardRiserHeightM": 0.6
+        }
+      },
+      {
+        "id": "foh-desk",
+        "type": "foh_desk",
+        "label": "FOH Control Desk",
+        "layer": "foh",
+        "shape": "rect",
+        "x": 7.5,
+        "y": 10.05,
+        "width": 3,
+        "depth": 1.5,
+        "heightM": 1,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "foh_desk",
+          "bomLabel": "FOH Control Desk (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "unit",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "table-01",
+        "type": "round_table",
+        "label": "Round table 1 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 3,
+        "y": 4.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-02",
+        "type": "round_table",
+        "label": "Round table 2 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 6,
+        "y": 4.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-03",
+        "type": "round_table",
+        "label": "Round table 3 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 9,
+        "y": 4.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-04",
+        "type": "round_table",
+        "label": "Round table 4 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 12,
+        "y": 4.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-05",
+        "type": "round_table",
+        "label": "Round table 5 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 3,
+        "y": 7.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-06",
+        "type": "round_table",
+        "label": "Round table 6 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 6,
+        "y": 7.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-07",
+        "type": "round_table",
+        "label": "Round table 7 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 9,
+        "y": 7.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      },
+      {
+        "id": "table-08",
+        "type": "round_table",
+        "label": "Round table 8 (8 seats)",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 12,
+        "y": 7.3,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 8,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced",
+          "seatBom": {
+            "itemType": "chair",
+            "label": "Banquet chair (preliminary, linked to tables)",
+            "quantityPerObject": 8,
+            "unit": "seat",
+            "unitPricePaise": null,
+            "vendorId": null,
+            "pricingStatus": "solver_estimate_not_priced"
+          }
+        }
+      }
+    ],
+    "exits": [
+      {
+        "id": "ex-1",
+        "label": "Main entrance (south, 1.5m)",
+        "wall": "south",
+        "positionM": 7.5,
+        "widthM": 1.5,
+        "clearanceZone": {
+          "x": 6.75,
+          "y": 11,
+          "width": 1.5,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-2",
+        "label": "East exit (1.5m)",
+        "wall": "east",
+        "positionM": 6,
+        "widthM": 1.5,
+        "clearanceZone": {
+          "x": 14,
+          "y": 5.25,
+          "width": 1,
+          "depth": 1.5
+        },
+        "source": "venue"
+      }
+    ],
+    "aisles": [
+      {
+        "id": "aisle-cross",
+        "label": "Front cross aisle",
+        "type": "cross_aisle",
+        "x": 0,
+        "y": 2,
+        "width": 15,
+        "depth": 1.2,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-left",
+        "label": "Left side aisle",
+        "type": "side_aisle",
+        "x": 0,
+        "y": 3.2,
+        "width": 1.2,
+        "depth": 7.6,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-right",
+        "label": "Right side aisle",
+        "type": "side_aisle",
+        "x": 13.8,
+        "y": 3.2,
+        "width": 1.2,
+        "depth": 7.6,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-rear",
+        "label": "Rear circulation aisle",
+        "type": "perimeter_aisle",
+        "x": 0,
+        "y": 10.8,
+        "width": 15,
+        "depth": 1.2,
+        "widthM": 1.2
+      }
+    ],
+    "validation": {
+      "passed": true,
+      "issues": [],
+      "errorCount": 0,
+      "warningCount": 0
+    },
+    "bom": [
+      {
+        "itemType": "stage_deck",
+        "label": "Stage deck (preliminary)",
+        "quantity": 1,
+        "unit": "deck",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "foh_desk",
+        "label": "FOH Control Desk (preliminary)",
+        "quantity": 1,
+        "unit": "unit",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "round_table",
+        "label": "Round table (preliminary)",
+        "quantity": 8,
+        "unit": "table",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "chair",
+        "label": "Banquet chair (preliminary, linked to tables)",
+        "quantity": 64,
+        "unit": "seat",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      }
+    ],
+    "assumptions": [
+      "FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).",
+      "Round tables assumed as 1.8m diameter with 1.2m spacing gap and 8 seats per table (no verified round_table in equipment library)."
+    ],
+    "warnings": [],
+    "version": 1,
+    "revision": 1,
+    "requiresReview": true,
+    "downstreamStale": false,
+    "staleArtifacts": [],
+    "createdAt": "2026-12-31T15:01:20.179Z",
+    "updatedAt": "2026-12-31T15:01:20.179Z",
+    "generatedBy": "deterministic-space-planner-v1",
+    "disclaimer": "Preliminary AI-assisted space plan for discussion only. Not a construction, structural, fire-safety or occupancy-certified drawing. All dimensions, exits, clearances and safety layouts must be verified on site by qualified professionals and local authorities before implementation."
+  }
+}

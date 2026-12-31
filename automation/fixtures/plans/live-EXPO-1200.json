@@ -1,0 +1,820 @@
+{
+  "fixture": {
+    "benchmarkId": "EXPO-1200",
+    "source": "live-api-capture",
+    "capturedAt": "2026-12-31T15:01:18.866Z",
+    "apiUrl": "https://api.eventalogy.com",
+    "note": "Sanitized response from POST /api/design/generate (designId/ownerId removed). Captured once for offline scoring; live runs re-generate selected briefs."
+  },
+  "plan": {
+    "schemaVersion": "EVENT-DESIGN-2026-V1",
+    "eventTitle": "Benchmark EXPO-1200 · Exhibition (1,000 visitors)",
+    "eventType": "corporate_conference",
+    "eventTypeLabel": "Corporate Conference",
+    "layoutMode": "exhibition",
+    "style": {
+      "paletteId": "royal_gold",
+      "mood": "reception"
+    },
+    "guestCount": 1000,
+    "seatedCapacity": 0,
+    "room": {
+      "lengthM": 40,
+      "widthM": 30,
+      "ceilingHeightM": 5,
+      "openSky": false,
+      "areaM2": 1200,
+      "source": "client_supplied"
+    },
+    "units": "m",
+    "origin": "top_left",
+    "objects": [
+      {
+        "id": "stage",
+        "type": "stage",
+        "label": "Main Stage",
+        "layer": "stage",
+        "shape": "rect",
+        "x": 15,
+        "y": 2.25,
+        "width": 12,
+        "depth": 4.5,
+        "heightM": 0.6,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "stage_deck",
+          "bomLabel": "Stage deck (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "deck",
+          "pricingStatus": "solver_estimate_not_priced",
+          "standardRiserHeightM": 0.6
+        }
+      },
+      {
+        "id": "foh-desk",
+        "type": "foh_desk",
+        "label": "FOH Control Desk",
+        "layer": "foh",
+        "shape": "rect",
+        "x": 15,
+        "y": 38.05,
+        "width": 3,
+        "depth": 1.5,
+        "heightM": 1,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "foh_desk",
+          "bomLabel": "FOH Control Desk (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "unit",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-01",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 1",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 3.75,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-02",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 2",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 8.25,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-03",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 3",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 12.75,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-04",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 4",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 17.25,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-05",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 5",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 21.75,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-06",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 6",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 26.25,
+        "y": 7.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-07",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 7",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 3.75,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-08",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 8",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 8.25,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-09",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 9",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 12.75,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-10",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 10",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 17.25,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-11",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 11",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 21.75,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-12",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 12",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 26.25,
+        "y": 11.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-13",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 13",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 3.75,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-14",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 14",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 8.25,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-15",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 15",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 12.75,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-16",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 16",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 17.25,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-17",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 17",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 21.75,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-18",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 18",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 26.25,
+        "y": 16.2,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-19",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 19",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 3.75,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-20",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 20",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 8.25,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-21",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 21",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 12.75,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-22",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 22",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 17.25,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-23",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 23",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 21.75,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "booth-24",
+        "type": "exhibition_booth",
+        "label": "Exhibition booth 24",
+        "layer": "equipment",
+        "shape": "rect",
+        "x": 26.25,
+        "y": 20.7,
+        "width": 3,
+        "depth": 3,
+        "heightM": 2.5,
+        "source": "solver",
+        "metadata": {
+          "seats": 0,
+          "billable": true,
+          "bomItemType": "exhibition_booth",
+          "bomLabel": "Exhibition booth (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "booth",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      }
+    ],
+    "exits": [
+      {
+        "id": "ex-1",
+        "label": "South entry A (2.0m)",
+        "wall": "south",
+        "positionM": 7.5,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 6.5,
+          "y": 39,
+          "width": 2,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-2",
+        "label": "South entry B (2.0m)",
+        "wall": "south",
+        "positionM": 22.5,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 21.5,
+          "y": 39,
+          "width": 2,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-3",
+        "label": "East exit (2.0m)",
+        "wall": "east",
+        "positionM": 20,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 29,
+          "y": 19,
+          "width": 1,
+          "depth": 2
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-4",
+        "label": "West exit (2.0m)",
+        "wall": "west",
+        "positionM": 20,
+        "widthM": 2,
+        "clearanceZone": {
+          "x": 0,
+          "y": 19,
+          "width": 1,
+          "depth": 2
+        },
+        "source": "venue"
+      }
+    ],
+    "aisles": [
+      {
+        "id": "aisle-cross",
+        "label": "Front cross aisle",
+        "type": "cross_aisle",
+        "x": 0,
+        "y": 4.5,
+        "width": 30,
+        "depth": 1.2,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-left",
+        "label": "Left side aisle",
+        "type": "side_aisle",
+        "x": 0,
+        "y": 5.7,
+        "width": 1.2,
+        "depth": 33.1,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-right",
+        "label": "Right side aisle",
+        "type": "side_aisle",
+        "x": 28.8,
+        "y": 5.7,
+        "width": 1.2,
+        "depth": 33.1,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-rear",
+        "label": "Rear circulation aisle",
+        "type": "perimeter_aisle",
+        "x": 0,
+        "y": 38.8,
+        "width": 30,
+        "depth": 1.2,
+        "widthM": 1.2
+      }
+    ],
+    "validation": {
+      "passed": false,
+      "issues": [
+        {
+          "code": "CAPACITY_SHORTFALL",
+          "severity": "error",
+          "message": "Placed layout accommodates 0 of 1000 guests (seated / standing capacity; 1000 short). Reduce guests, enlarge the room or change layout mode."
+        }
+      ],
+      "errorCount": 1,
+      "warningCount": 0
+    },
+    "bom": [
+      {
+        "itemType": "stage_deck",
+        "label": "Stage deck (preliminary)",
+        "quantity": 1,
+        "unit": "deck",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "foh_desk",
+        "label": "FOH Control Desk (preliminary)",
+        "quantity": 1,
+        "unit": "unit",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "exhibition_booth",
+        "label": "Exhibition booth (preliminary)",
+        "quantity": 24,
+        "unit": "booth",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      }
+    ],
+    "assumptions": [
+      "FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).",
+      "Exhibition booths are preliminary placeholders (1 booth per 20 expected visitors, capped by room fit). Confirm exhibitor count, booth sizes and aisle widths with the venue.",
+      "Exhibition booths assumed as 3.0m x 3.0m with 1.5m aisle gap (no verified exhibition_booth in equipment library).",
+      "No standing/circulation area fit after booth placement in this room."
+    ],
+    "warnings": [
+      "Room fits 0 seated guests in exhibition mode, below the requested 1000."
+    ],
+    "version": 1,
+    "revision": 1,
+    "requiresReview": true,
+    "downstreamStale": false,
+    "staleArtifacts": [],
+    "createdAt": "2026-12-31T15:01:19.796Z",
+    "updatedAt": "2026-12-31T15:01:19.796Z",
+    "generatedBy": "deterministic-space-planner-v1",
+    "disclaimer": "Preliminary AI-assisted space plan for discussion only. Not a construction, structural, fire-safety or occupancy-certified drawing. All dimensions, exits, clearances and safety layouts must be verified on site by qualified professionals and local authorities before implementation."
+  }
+}

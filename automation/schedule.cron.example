@@ -1,0 +1,21 @@
+# Eventalogy QA + architect benchmark + self-improvement loop (Linux/macOS cron)
+# Runs 6 times per day (every 4 hours at minute 5).
+# Replace /path/to/Eventalogy with your repo checkout.
+#
+# Install:
+#   crontab -e
+#   (paste the line below, save)
+#
+# Without auto-fix (reports only):
+5 */4 * * * cd /path/to/Eventalogy && /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
+#
+# With auto-fix (writes FIX_PROMPT.md, and invokes `opencode run --agent build`
+# only when the git tree is clean and the opencode CLI is available):
+# 5 */4 * * * cd /path/to/Eventalogy && EVENTOLOGY_AUTO_FIX=1 /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
+#
+# Notes:
+# - Make sure `node` (v22+) is on PATH for cron; use an absolute path if needed.
+# - Set CHROME_PATH if Google Chrome is not at a standard location.
+# - Credentials for optional authenticated checks come from environment variables
+#   or eventology_backend/.env; never put secrets in the crontab line.
+# - Rotate automation/reports/schedule.log occasionally (e.g. logrotate copytruncate).

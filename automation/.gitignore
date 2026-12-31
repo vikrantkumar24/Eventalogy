@@ -1,0 +1,9 @@
+# Dependencies (installed locally with npm install in automation/)
+node_modules/
+
+# Generated reports, screenshots, history and auto-fix prompts
+reports/
+
+# Local env overrides (never commit credentials)
+.env
+.env.*
