@@ -1,0 +1,631 @@
+[
+  {
+    "id": "WR-200-HALL",
+    "name": "Wedding reception — 200 guests, indoor banquet hall",
+    "preset": "WR-200-HALL",
+    "reportSection": "2.3 preset table; 2.4.A worked recipe",
+    "request": {
+      "eventTitle": "Benchmark WR-200-HALL · Wedding Reception (200 guests)",
+      "eventType": "wedding",
+      "guestCount": 200,
+      "layoutMode": "banquet",
+      "room": {
+        "lengthM": 18,
+        "widthM": 30,
+        "ceilingHeightM": 4.5,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance (south, 1.8m)", "wall": "south", "positionM": 15, "widthM": 1.8 },
+          { "id": "ex-2", "label": "East secondary exit (1.8m)", "wall": "east", "positionM": 9, "widthM": 1.8 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 540,
+      "areaPerGuestM2": { "min": 2.4, "recommended": 2.7 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.8 },
+      "capacity": { "mode": "seated", "minProvided": 200 },
+      "minExits": 2,
+      "minExitWidthM": 1.8,
+      "minTotalExitWidthM": 3.6,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "1.5–1.8m main guest aisles; 1.2m planning minimum" },
+      "tier": { "eventValue": 250000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "stage", "label": "Band stage 7.3×3.7×0.6m", "minCount": 1, "minWidthM": 7.0, "minDepthM": 3.5, "minHeightM": 0.4, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "20 × 72\" round tables (10 each)", "minCount": 20, "weight": 2.5, "severity": "error" },
+        { "category": "seating", "label": "200 guest seats", "minSeats": 200, "weight": 2.5, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 6×6m (36 m²)", "minCount": 1, "minTotalAreaM2": 33.4, "recommendedAreaM2": 36, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "Double-sided buffet 5–6m", "minCount": 1, "minLengthM": 4.9, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "2 bars × 2.44m", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "error" },
+        { "category": "photo_booth", "label": "Photo booth 2.4×2.4m", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "foh", "label": "FOH / AV desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "WR-240-HANGAR",
+    "name": "Wedding reception — 240 guests, German hangar",
+    "preset": "WR-240-HANGAR",
+    "reportSection": "2.3 preset table",
+    "request": {
+      "eventTitle": "Benchmark WR-240-HANGAR · Wedding Reception (240 guests)",
+      "eventType": "wedding",
+      "guestCount": 240,
+      "layoutMode": "banquet",
+      "room": {
+        "lengthM": 30,
+        "widthM": 20,
+        "ceilingHeightM": 4.0,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance gate (south, 2.0m)", "wall": "south", "positionM": 10, "widthM": 2.0 },
+          { "id": "ex-2", "label": "East side gate (2.0m)", "wall": "east", "positionM": 15, "widthM": 2.0 },
+          { "id": "ex-3", "label": "West side gate (2.0m)", "wall": "west", "positionM": 15, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "hangar",
+      "codeProfile": "IBC-2021",
+      "areaM2": 600,
+      "areaPerGuestM2": { "min": 2.25, "recommended": 2.5 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.8 },
+      "capacity": { "mode": "seated", "minProvided": 240 },
+      "minExits": 2,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 4.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "1.5–1.8m main guest aisles" },
+      "tier": { "eventValue": 300000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 8×4.9×0.6–0.9m", "minCount": 1, "minWidthM": 7.8, "minDepthM": 4.5, "minHeightM": 0.4, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "24 × 72\" round tables", "minCount": 24, "weight": 2.5, "severity": "error" },
+        { "category": "seating", "label": "240 guest seats", "minSeats": 240, "weight": 2.5, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 7×7m (49 m²)", "minCount": 1, "minTotalAreaM2": 47, "recommendedAreaM2": 49, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "2 buffet islands", "minCount": 2, "minLengthM": 9.8, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "2 bars", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "error" },
+        { "category": "toilets", "label": "Toilet trailer (4-stall + accessible)", "minCount": 1, "weight": 2, "severity": "error" },
+        { "category": "generator", "label": "100 kVA generator", "minCount": 1, "weight": 2, "severity": "error" },
+        { "category": "tent", "label": "20×30m hangar structure", "minCount": 1, "minTotalAreaM2": 500, "recommendedAreaM2": 600, "weight": 1.5, "severity": "warning" },
+        { "category": "foh", "label": "FOH / AV desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "WR-400-HANGAR",
+    "name": "Wedding reception — 400 guests, large hangar",
+    "preset": "WR-400-HANGAR",
+    "reportSection": "2.3 preset table",
+    "request": {
+      "eventTitle": "Benchmark WR-400-HANGAR · Wedding Reception (400 guests)",
+      "eventType": "wedding",
+      "guestCount": 400,
+      "layoutMode": "banquet",
+      "room": {
+        "lengthM": 50,
+        "widthM": 30,
+        "ceilingHeightM": 4.5,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance (south, 2.0m)", "wall": "south", "positionM": 15, "widthM": 2.0 },
+          { "id": "ex-2", "label": "East gate (2.0m)", "wall": "east", "positionM": 25, "widthM": 2.0 },
+          { "id": "ex-3", "label": "West gate (2.0m)", "wall": "west", "positionM": 25, "widthM": 2.0 },
+          { "id": "ex-4", "label": "North service gate (2.0m)", "wall": "north", "positionM": 25, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "hangar",
+      "codeProfile": "IBC-2021",
+      "areaM2": 1500,
+      "areaPerGuestM2": { "min": 3.4, "recommended": 3.75 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.8 },
+      "capacity": { "mode": "seated", "minProvided": 400 },
+      "minExits": 3,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 6.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "1.5–1.8m main guest aisles" },
+      "tier": { "eventValue": 900000, "tier": "tier_3", "planningFee": 19999, "threeDMode": "included" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 9.8×4.9m", "minCount": 1, "minWidthM": 9.5, "minDepthM": 4.5, "minHeightM": 0.4, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "40 × 72\" round tables", "minCount": 40, "weight": 2.5, "severity": "error" },
+        { "category": "seating", "label": "400 guest seats", "minSeats": 400, "weight": 2.5, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 8×8m to 10×10m", "minCount": 1, "minTotalAreaM2": 64, "recommendedAreaM2": 81, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "3 double buffets", "minCount": 3, "minLengthM": 14.7, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "3 bars", "minCount": 3, "minLengthM": 7.32, "weight": 2, "severity": "error" },
+        { "category": "toilets", "label": "8–10 toilets + accessible unit", "minCount": 8, "weight": 2, "severity": "error" },
+        { "category": "generator", "label": "2 generator sets", "minCount": 2, "weight": 2, "severity": "error" },
+        { "category": "tent", "label": "30×50m hangar structure", "minCount": 1, "minTotalAreaM2": 1200, "recommendedAreaM2": 1500, "weight": 1.5, "severity": "warning" },
+        { "category": "foh", "label": "FOH / AV desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "WR-200-LAWN-TENT",
+    "name": "Wedding reception — 200 guests, open-ground lawn with tent",
+    "preset": "WR-200-LAWN-TENT",
+    "reportSection": "2.2 zoning table; 2.3/2.4.A adapted for open ground",
+    "request": {
+      "eventTitle": "Benchmark WR-200-LAWN-TENT · Open-ground Wedding (200 guests)",
+      "eventType": "wedding",
+      "guestCount": 200,
+      "layoutMode": "banquet",
+      "room": {
+        "lengthM": 24,
+        "widthM": 36,
+        "openSky": true,
+        "exits": [
+          { "id": "ex-1", "label": "South gate A (2.0m)", "wall": "south", "positionM": 10, "widthM": 2.0 },
+          { "id": "ex-2", "label": "South gate B (2.0m)", "wall": "south", "positionM": 26, "widthM": 2.0 },
+          { "id": "ex-3", "label": "East service gate (2.0m)", "wall": "east", "positionM": 12, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "outdoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 864,
+      "areaPerGuestM2": { "min": 3.0, "recommended": 3.6 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.8, "occupiableAreaM2": 600 },
+      "capacity": { "mode": "seated", "minProvided": 200 },
+      "minExits": 2,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 4.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "1.5–1.8m main guest aisles on matting" },
+      "tier": { "eventValue": 280000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "tent", "label": "20×30m hangar / marquee over guest floor", "minCount": 1, "minTotalAreaM2": 580, "recommendedAreaM2": 600, "weight": 3, "severity": "error" },
+        { "category": "stage", "label": "Covered stage 7.3×3.7m", "minCount": 1, "minWidthM": 7.0, "minDepthM": 3.5, "minHeightM": 0.4, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "20 × 72\" round tables", "minCount": 20, "weight": 2.5, "severity": "error" },
+        { "category": "seating", "label": "200 guest seats", "minSeats": 200, "weight": 2.5, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 6×6m", "minCount": 1, "minTotalAreaM2": 33.4, "recommendedAreaM2": 36, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "Covered double-sided buffet 5–6m", "minCount": 1, "minLengthM": 4.9, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "2 bars × 2.44m", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "error" },
+        { "category": "generator", "label": "Silent generator ≥100 kVA, fenced ≥15m from guests", "minCount": 1, "weight": 2, "severity": "error" },
+        { "category": "toilets", "label": "Portable toilet bank + accessible unit", "minCount": 1, "weight": 2, "severity": "error" },
+        { "category": "foh", "label": "FOH / AV desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "SAN-250",
+    "name": "Sangeet — 250 guests, hall or lawn mix",
+    "preset": "SAN-250",
+    "reportSection": "2.3 preset table; 2.4.B worked recipe",
+    "request": {
+      "eventTitle": "Benchmark SAN-250 · Sangeet (250 guests)",
+      "eventType": "wedding",
+      "guestCount": 250,
+      "layoutMode": "cocktail",
+      "room": {
+        "lengthM": 18,
+        "widthM": 25,
+        "ceilingHeightM": 4.5,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance (south, 2.0m)", "wall": "south", "positionM": 12.5, "widthM": 2.0 },
+          { "id": "ex-2", "label": "East exit (2.0m)", "wall": "east", "positionM": 9, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 450,
+      "areaPerGuestM2": { "min": 1.7, "recommended": 1.8 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 0.65 },
+      "capacity": { "mode": "mixed", "minProvided": 120 },
+      "minExits": 2,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 4.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "keep 1.5m buffer around dance floor" },
+      "tier": { "eventValue": 350000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 8×4.9m + 1.8×4.8m thrust", "minCount": 1, "minWidthM": 8.0, "minDepthM": 4.5, "minHeightM": 0.4, "weight": 3, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 8×8m (64 m²)", "minCount": 1, "minTotalAreaM2": 64, "recommendedAreaM2": 64, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "12 cocktail high-tops", "minCount": 12, "weight": 2, "severity": "error" },
+        { "category": "seating", "label": "Lounge clusters + elder chairs (≥120 seats)", "minSeats": 120, "weight": 2, "severity": "error" },
+        { "category": "buffet", "label": "2 buffet islands (4.9m each)", "minCount": 2, "minLengthM": 9.8, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "2 bars × 2.44m", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "error" },
+        { "category": "photo_booth", "label": "Photo booth 2.4×2.4m", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "foh", "label": "FOH / AV desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "MEH-120",
+    "name": "Mehndi / daytime function — 120 guests, lawn with pagoda",
+    "preset": "MEH-120",
+    "reportSection": "2.3 preset table",
+    "request": {
+      "eventTitle": "Benchmark MEH-120 · Mehndi Daytime (120 guests)",
+      "eventType": "wedding",
+      "guestCount": 120,
+      "layoutMode": "cocktail",
+      "room": {
+        "lengthM": 12,
+        "widthM": 18,
+        "openSky": true,
+        "exits": [
+          { "id": "ex-1", "label": "Entry gate (south, 1.5m)", "wall": "south", "positionM": 9, "widthM": 1.5 },
+          { "id": "ex-2", "label": "East side gate (1.5m)", "wall": "east", "positionM": 6, "widthM": 1.5 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "outdoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 216,
+      "areaPerGuestM2": { "min": 1.6, "recommended": 1.8 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.4 },
+      "capacity": { "mode": "mixed", "minProvided": 50 },
+      "minExits": 2,
+      "minExitWidthM": 1.5,
+      "minTotalExitWidthM": 3.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "keep mehndi stations out of main walkway" },
+      "tier": { "eventValue": 150000, "tier": "tier_1", "planningFee": 4999, "threeDMode": "none" },
+      "requirements": [
+        { "category": "stage", "label": "Small stage 4.8×2.4×0.4m", "minCount": 1, "minWidthM": 4.5, "minDepthM": 2.2, "minHeightM": 0.3, "weight": 3, "severity": "error" },
+        { "category": "tent", "label": "Pagoda / shade cover for daytime lawn", "minCount": 1, "weight": 2, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 4×4m (16 m²)", "minCount": 1, "minTotalAreaM2": 15, "recommendedAreaM2": 16, "weight": 3, "severity": "error" },
+        { "category": "seating", "label": "Low seating clusters + mehndi guest seats (≥50)", "minSeats": 50, "weight": 2, "severity": "error" },
+        { "category": "buffet", "label": "Double buffet 4.9m", "minCount": 1, "minLengthM": 4.5, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "Mocktail bar 2.44m", "minCount": 1, "minLengthM": 2.2, "weight": 2, "severity": "error" },
+        { "category": "photo_booth", "label": "Photo booth 2.4×2.4m", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "foh", "label": "FOH / music desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "CORP-THEATRE-300",
+    "name": "Corporate conference keynote — 300 guests, theatre",
+    "preset": "CORP-THEATRE-300",
+    "reportSection": "2.3 preset table; 2.4.C worked recipe",
+    "request": {
+      "eventTitle": "Benchmark CORP-THEATRE-300 · Conference Keynote (300 guests)",
+      "eventType": "corporate_conference",
+      "guestCount": 300,
+      "layoutMode": "theatre",
+      "room": {
+        "lengthM": 16,
+        "widthM": 23,
+        "ceilingHeightM": 4.0,
+        "exits": [
+          { "id": "ex-1", "label": "Main south exit A (1.8m)", "wall": "south", "positionM": 5, "widthM": 1.8 },
+          { "id": "ex-2", "label": "Main south exit B (1.8m)", "wall": "south", "positionM": 18, "widthM": 1.8 },
+          { "id": "ex-3", "label": "East side exit (1.2m)", "wall": "east", "positionM": 8, "widthM": 1.2 },
+          { "id": "ex-4", "label": "West side exit (1.2m)", "wall": "west", "positionM": 8, "widthM": 1.2 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 368,
+      "areaPerGuestM2": { "min": 1.15, "recommended": 1.23 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.86 },
+      "capacity": { "mode": "seated", "minProvided": 300 },
+      "minExits": 4,
+      "minExitWidthM": 1.2,
+      "minTotalExitWidthM": 6.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "2 side aisles + centre aisle at 1.5m" },
+      "tier": { "eventValue": 400000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 7.3×3.7×0.4m", "minCount": 1, "minWidthM": 7.0, "minDepthM": 3.5, "minHeightM": 0.3, "weight": 3, "severity": "error" },
+        { "category": "seating", "label": "300 theatre seats", "minSeats": 300, "weight": 3, "severity": "error" },
+        { "category": "led_wall", "label": "16:9 screen 6×3.4m", "minCount": 1, "minWidthM": 5.8, "weight": 2, "severity": "warning" },
+        { "category": "foh", "label": "AV / FOH desk at rear", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "registration", "label": "Registration / check-in desks", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "CORP-CLASS-120",
+    "name": "Corporate training / workshop — 120 guests, classroom",
+    "preset": "CORP-CLASS-120",
+    "reportSection": "2.3 preset table",
+    "request": {
+      "eventTitle": "Benchmark CORP-CLASS-120 · Training Workshop (120 guests)",
+      "eventType": "corporate_conference",
+      "guestCount": 120,
+      "layoutMode": "classroom",
+      "room": {
+        "lengthM": 16,
+        "widthM": 18,
+        "ceilingHeightM": 3.5,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance (south, 1.5m)", "wall": "south", "positionM": 9, "widthM": 1.5 },
+          { "id": "ex-2", "label": "East exit (1.5m)", "wall": "east", "positionM": 8, "widthM": 1.5 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 288,
+      "areaPerGuestM2": { "min": 2.2, "recommended": 2.4 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.86 },
+      "capacity": { "mode": "seated", "minProvided": 120 },
+      "minExits": 2,
+      "minExitWidthM": 1.5,
+      "minTotalExitWidthM": 3.0,
+      "aisle": { "minM": 1.0, "recommendedM": 1.2, "note": "classroom rows 0.76m min, 0.91–1.22m recommended" },
+      "tier": { "eventValue": 120000, "tier": "tier_1", "planningFee": 4999, "threeDMode": "none" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 4.8×2.4×0.4m", "minCount": 1, "minWidthM": 4.5, "minDepthM": 2.2, "minHeightM": 0.3, "weight": 3, "severity": "error" },
+        { "category": "tables", "label": "30 classroom tables (4 seats each)", "minCount": 30, "weight": 3, "severity": "error" },
+        { "category": "seating", "label": "120 classroom seats", "minSeats": 120, "weight": 3, "severity": "error" },
+        { "category": "led_wall", "label": "Projection screen 4.8×2.7m", "minCount": 1, "minWidthM": 4.6, "weight": 1.5, "severity": "warning" },
+        { "category": "foh", "label": "Trainer AV / FOH desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "EXPO-1200",
+    "name": "Exhibition / trade fair — 1,000 visitors, 1,200 m² hall",
+    "preset": "EXPO-1200",
+    "reportSection": "2.3 preset table; 4 CL-11",
+    "request": {
+      "eventTitle": "Benchmark EXPO-1200 · Exhibition (1,000 visitors)",
+      "eventType": "corporate_conference",
+      "guestCount": 1000,
+      "layoutMode": "exhibition",
+      "room": {
+        "lengthM": 40,
+        "widthM": 30,
+        "ceilingHeightM": 5.0,
+        "exits": [
+          { "id": "ex-1", "label": "South entry A (2.0m)", "wall": "south", "positionM": 7.5, "widthM": 2.0 },
+          { "id": "ex-2", "label": "South entry B (2.0m)", "wall": "south", "positionM": 22.5, "widthM": 2.0 },
+          { "id": "ex-3", "label": "East exit (2.0m)", "wall": "east", "positionM": 20, "widthM": 2.0 },
+          { "id": "ex-4", "label": "West exit (2.0m)", "wall": "west", "positionM": 20, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 1200,
+      "areaPerGuestM2": { "min": 0.9, "recommended": 1.2 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 2.79 },
+      "capacity": { "mode": "standing", "minProvided": 1000 },
+      "minExits": 4,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 8.0,
+      "aisle": { "minM": 2.0, "recommendedM": 3.0, "note": "SAF-002: exhibition standard aisle 2.0m, main/perimeter/exit aisles 3.0m" },
+      "tier": { "eventValue": 1200000, "tier": "tier_3", "planningFee": 19999, "threeDMode": "included" },
+      "requirements": [
+        { "category": "exhibition_booth", "label": "~75 booths 3×3m (55–65% net hall area)", "minCount": 70, "minTotalAreaM2": 630, "recommendedAreaM2": 675, "weight": 4, "severity": "error" },
+        { "category": "stage", "label": "Feature stage 6×3.6m", "minCount": 1, "minWidthM": 5.8, "minDepthM": 3.4, "minHeightM": 0.3, "weight": 2, "severity": "warning" },
+        { "category": "registration", "label": "Registration 4 lanes", "minCount": 1, "minLengthM": 7.0, "weight": 1.5, "severity": "warning" },
+        { "category": "first_aid", "label": "First aid post 3×3m", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "toilets", "label": "Sanitation block", "minCount": 1, "weight": 1.5, "severity": "warning" },
+        { "category": "buffet", "label": "Café / F&B 10×10m", "minCount": 1, "minTotalAreaM2": 90, "weight": 1.5, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "BDAY-60",
+    "name": "Birthday / anniversary — 60 guests, 180 m² room or garden tent",
+    "preset": "BDAY-60",
+    "reportSection": "2.3 preset table",
+    "request": {
+      "eventTitle": "Benchmark BDAY-60 · Birthday Party (60 guests)",
+      "eventType": "birthday",
+      "guestCount": 60,
+      "layoutMode": "banquet",
+      "room": {
+        "lengthM": 12,
+        "widthM": 15,
+        "ceilingHeightM": 3.2,
+        "exits": [
+          { "id": "ex-1", "label": "Main entrance (south, 1.5m)", "wall": "south", "positionM": 7.5, "widthM": 1.5 },
+          { "id": "ex-2", "label": "East exit (1.5m)", "wall": "east", "positionM": 6, "widthM": 1.5 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 180,
+      "areaPerGuestM2": { "min": 2.5, "recommended": 3.0 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 1.8 },
+      "capacity": { "mode": "seated", "minProvided": 60 },
+      "minExits": 2,
+      "minExitWidthM": 1.5,
+      "minTotalExitWidthM": 3.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "two exits required for 50+ guests" },
+      "tier": { "eventValue": 75000, "tier": "tier_1", "planningFee": 4999, "threeDMode": "none" },
+      "requirements": [
+        { "category": "stage", "label": "DJ stage 3×2.4×0.4m", "minCount": 1, "minWidthM": 2.8, "minDepthM": 2.2, "minHeightM": 0.3, "weight": 2.5, "severity": "error" },
+        { "category": "tables", "label": "6 × 72\" round tables", "minCount": 6, "weight": 2.5, "severity": "error" },
+        { "category": "seating", "label": "60 guest seats", "minSeats": 60, "weight": 2.5, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 4×4m (16 m²)", "minCount": 1, "minTotalAreaM2": 15, "recommendedAreaM2": 16, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "Buffet 4.9m", "minCount": 1, "minLengthM": 4.5, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "Bar 1.83m", "minCount": 1, "minLengthM": 1.7, "weight": 2, "severity": "error" },
+        { "category": "photo_booth", "label": "Photo booth 2.4×2.4m", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "foh", "label": "DJ / FOH desk", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "CONCERT-1000-IN",
+    "name": "Indoor concert — 1,000 standing guests, 40×25m hall",
+    "preset": "CONCERT-1000-IN",
+    "reportSection": "2.3 preset table; 4 CL-12/13/18/19",
+    "request": {
+      "eventTitle": "Benchmark CONCERT-1000-IN · Indoor Concert (1,000 standing)",
+      "eventType": "concert_festival",
+      "guestCount": 1000,
+      "layoutMode": "standing",
+      "room": {
+        "lengthM": 25,
+        "widthM": 40,
+        "ceilingHeightM": 10.0,
+        "exits": [
+          { "id": "ex-1", "label": "South exit A (2.0m)", "wall": "south", "positionM": 8, "widthM": 2.0 },
+          { "id": "ex-2", "label": "South main exit B (2.0m)", "wall": "south", "positionM": 20, "widthM": 2.0 },
+          { "id": "ex-3", "label": "South exit C (2.0m)", "wall": "south", "positionM": 32, "widthM": 2.0 },
+          { "id": "ex-4", "label": "East exit (2.0m)", "wall": "east", "positionM": 12.5, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 1000,
+      "areaPerGuestM2": { "min": 0.75, "recommended": 1.0 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 0.65, "occupiableAreaM2": 500 },
+      "capacity": { "mode": "standing", "minProvided": 1000 },
+      "minExits": 4,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 8.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "keep 2m front-of-stage pit and clear perimeter egress" },
+      "tier": { "eventValue": 800000, "tier": "tier_3", "planningFee": 19999, "threeDMode": "included" },
+      "requirements": [
+        { "category": "stage", "label": "Concert stage 12×8×1.8m", "minCount": 1, "minWidthM": 11.5, "minDepthM": 7.5, "minHeightM": 1.5, "weight": 3, "severity": "error" },
+        { "category": "standing_area", "label": "Standing audience field ≈465–600 m²", "minCount": 1, "minTotalAreaM2": 400, "recommendedAreaM2": 465, "weight": 3, "severity": "error" },
+        { "category": "foh", "label": "FOH 10×6m at 22–26m from stage", "minCount": 1, "minWidthM": 5.8, "minDepthM": 4.0, "weight": 2, "severity": "warning" },
+        { "category": "led_wall", "label": "LED wall 8×4m", "minCount": 1, "minWidthM": 7.5, "weight": 2, "severity": "warning" },
+        { "category": "bar", "label": "2 bars × 2.44m", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "FEST-5000",
+    "name": "Outdoor festival main stage — 5,000 guests, open field",
+    "preset": "FEST-5000",
+    "reportSection": "2.3 preset table; 2.4.D; 2.5 services",
+    "request": {
+      "eventTitle": "Benchmark FEST-5000 · Outdoor Festival Main Stage (5,000 guests)",
+      "eventType": "concert_festival",
+      "guestCount": 5000,
+      "layoutMode": "standing",
+      "room": {
+        "lengthM": 70,
+        "widthM": 80,
+        "openSky": true,
+        "exits": [
+          { "id": "ex-1", "label": "South gate A (6.0m)", "wall": "south", "positionM": 15, "widthM": 6.0 },
+          { "id": "ex-2", "label": "South gate B (6.0m)", "wall": "south", "positionM": 40, "widthM": 6.0 },
+          { "id": "ex-3", "label": "South gate C (6.0m)", "wall": "south", "positionM": 65, "widthM": 6.0 },
+          { "id": "ex-4", "label": "North gate A (6.0m)", "wall": "north", "positionM": 12, "widthM": 6.0 },
+          { "id": "ex-5", "label": "North gate B (6.0m)", "wall": "north", "positionM": 28, "widthM": 6.0 },
+          { "id": "ex-6", "label": "North gate C (6.0m)", "wall": "north", "positionM": 52, "widthM": 6.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "outdoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 5600,
+      "areaPerGuestM2": { "min": 0.9, "recommended": 1.12 },
+      "occupantLoad": { "basis": "guest", "factorM2PerPerson": 0.65, "occupiableAreaM2": 4000 },
+      "capacity": { "mode": "standing", "minProvided": 5000 },
+      "minExits": 6,
+      "minExitWidthM": 6.0,
+      "minTotalExitWidthM": 36.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "6m gates; clear egress lanes; no dead-end pens" },
+      "tier": { "eventValue": 2500000, "tier": "tier_3", "planningFee": 19999, "threeDMode": "included" },
+      "requirements": [
+        { "category": "stage", "label": "Festival stage 15×12×2m with roof", "minCount": 1, "minWidthM": 14.5, "minDepthM": 11.5, "minHeightM": 1.8, "weight": 3, "severity": "error" },
+        { "category": "standing_area", "label": "Audience field ≥3,000 m²", "minCount": 1, "minTotalAreaM2": 3000, "recommendedAreaM2": 3500, "weight": 3, "severity": "error" },
+        { "category": "foh", "label": "FOH compound 15×10m at 35–40m", "minCount": 1, "minWidthM": 14.0, "minDepthM": 9.0, "weight": 2, "severity": "warning" },
+        { "category": "led_wall", "label": "LED side screens", "minCount": 1, "minWidthM": 6.0, "weight": 2, "severity": "warning" },
+        { "category": "food_stall", "label": "10 food stalls 3×3m", "minCount": 10, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "4 bars", "minCount": 4, "minLengthM": 9.76, "weight": 2, "severity": "error" },
+        { "category": "toilets", "label": "30+ toilets incl. accessible units", "minCount": 30, "weight": 3, "severity": "error" },
+        { "category": "generator", "label": "2 generators, fenced ≥15m from guests", "minCount": 2, "weight": 2, "severity": "error" },
+        { "category": "first_aid", "label": "First aid 3×3m with ambulance access", "minCount": 1, "weight": 1.5, "severity": "error" },
+        { "category": "green_room", "label": "Artist compound / production office", "minCount": 1, "weight": 1, "severity": "warning" },
+        { "category": "tent", "label": "Production / catering tents", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "CAMPUS-1500",
+    "name": "Campus fest / pro-show — 1,500 standing guests, open ground",
+    "preset": "CAMPUS-1500",
+    "reportSection": "2.3 preset table; 2.4.D",
+    "request": {
+      "eventTitle": "Benchmark CAMPUS-1500 · Campus Fest (1,500 standing)",
+      "eventType": "campus_event",
+      "guestCount": 1500,
+      "layoutMode": "standing",
+      "room": {
+        "lengthM": 40,
+        "widthM": 50,
+        "openSky": true,
+        "exits": [
+          { "id": "ex-1", "label": "South gate A (4.0m)", "wall": "south", "positionM": 12, "widthM": 4.0 },
+          { "id": "ex-2", "label": "South gate B (4.0m)", "wall": "south", "positionM": 38, "widthM": 4.0 },
+          { "id": "ex-3", "label": "East gate (4.0m)", "wall": "east", "positionM": 20, "widthM": 4.0 },
+          { "id": "ex-4", "label": "West gate (4.0m)", "wall": "west", "positionM": 20, "widthM": 4.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "outdoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 2000,
+      "areaPerGuestM2": { "min": 1.0, "recommended": 1.33 },
+      "occupantLoad": { "basis": "guest", "factorM2PerPerson": 0.65, "occupiableAreaM2": 1500 },
+      "capacity": { "mode": "standing", "minProvided": 1500 },
+      "minExits": 4,
+      "minExitWidthM": 4.0,
+      "minTotalExitWidthM": 16.0,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "keep food/sponsor rows out of egress lanes" },
+      "tier": { "eventValue": 450000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "stage", "label": "Stage 12×10×1.5m with barrier", "minCount": 1, "minWidthM": 11.5, "minDepthM": 9.5, "minHeightM": 1.3, "weight": 3, "severity": "error" },
+        { "category": "standing_area", "label": "Standing audience area ≥1,200 m²", "minCount": 1, "minTotalAreaM2": 1200, "recommendedAreaM2": 1400, "weight": 3, "severity": "error" },
+        { "category": "foh", "label": "FOH 8×6m at ≈25m", "minCount": 1, "minWidthM": 7.5, "minDepthM": 5.5, "weight": 2, "severity": "warning" },
+        { "category": "food_stall", "label": "8 food stalls", "minCount": 8, "weight": 2, "severity": "error" },
+        { "category": "exhibition_booth", "label": "10 sponsor booths 3×3m", "minCount": 10, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "2 bars", "minCount": 2, "minLengthM": 4.88, "weight": 2, "severity": "warning" },
+        { "category": "generator", "label": "2 × 100 kVA generators", "minCount": 2, "weight": 2, "severity": "error" },
+        { "category": "first_aid", "label": "First aid 3×3m", "minCount": 1, "weight": 1.5, "severity": "error" },
+        { "category": "registration", "label": "Registration 3 lanes", "minCount": 1, "weight": 1.5, "severity": "warning" }
+      ]
+    }
+  },
+  {
+    "id": "JOBFAIR-1000",
+    "name": "Campus / community job fair — 1,000 visitors, 750 m² hall",
+    "preset": "JOBFAIR-1000",
+    "reportSection": "2.3 preset table; 4 CL-11",
+    "request": {
+      "eventTitle": "Benchmark JOBFAIR-1000 · Job Fair (1,000 visitors)",
+      "eventType": "campus_event",
+      "guestCount": 1000,
+      "layoutMode": "exhibition",
+      "room": {
+        "lengthM": 25,
+        "widthM": 30,
+        "ceilingHeightM": 4.0,
+        "exits": [
+          { "id": "ex-1", "label": "South entry A (2.0m)", "wall": "south", "positionM": 7.5, "widthM": 2.0 },
+          { "id": "ex-2", "label": "South entry B (2.0m)", "wall": "south", "positionM": 22.5, "widthM": 2.0 },
+          { "id": "ex-3", "label": "East exit (2.0m)", "wall": "east", "positionM": 12.5, "widthM": 2.0 },
+          { "id": "ex-4", "label": "West exit (2.0m)", "wall": "west", "positionM": 12.5, "widthM": 2.0 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "indoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 750,
+      "areaPerGuestM2": { "min": 0.6, "recommended": 0.75 },
+      "occupantLoad": { "basis": "max_guest_area", "factorM2PerPerson": 2.79 },
+      "capacity": { "mode": "standing", "minProvided": 1000 },
+      "minExits": 4,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 8.0,
+      "aisle": { "minM": 2.0, "recommendedM": 3.0, "note": "SAF-002: 2m standard aisles, 3m main/entry aisles; keep 2m clear around booths" },
+      "tier": { "eventValue": 300000, "tier": "tier_2", "planningFee": 9999, "threeDMode": "optional" },
+      "requirements": [
+        { "category": "exhibition_booth", "label": "45 booths 3×3m + 2 interview pods", "minCount": 45, "minTotalAreaM2": 405, "recommendedAreaM2": 423, "weight": 4, "severity": "error" },
+        { "category": "seating", "label": "Lunch area ~150 seats", "minSeats": 150, "weight": 2, "severity": "warning" },
+        { "category": "registration", "label": "Registration 4 lanes", "minCount": 1, "minLengthM": 7.0, "weight": 2, "severity": "warning" },
+        { "category": "first_aid", "label": "First aid post", "minCount": 1, "weight": 1, "severity": "warning" }
+      ]
+    }
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "name": "eventology-automation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Eventalogy QA harness, AI floor-plan benchmark and self-improvement loop",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "qa": "node run-platform-qa.mjs",
+    "benchmark": "node run-architect-benchmark.mjs",
+    "all": "node run-automation.mjs",
+    "auto-fix": "node run-automation.mjs --auto-fix",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  }
+}

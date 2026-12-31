@@ -1,0 +1,705 @@
+{
+  "fixture": {
+    "benchmarkId": "CORP-THEATRE-300",
+    "source": "live-api-capture",
+    "capturedAt": "2026-12-31T15:01:18.067Z",
+    "apiUrl": "https://api.eventalogy.com",
+    "note": "Sanitized response from POST /api/design/generate (designId/ownerId removed). Captured once for offline scoring; live runs re-generate selected briefs."
+  },
+  "plan": {
+    "schemaVersion": "EVENT-DESIGN-2026-V1",
+    "eventTitle": "Benchmark CORP-THEATRE-300 · Conference Keynote (300 guests)",
+    "eventType": "corporate_conference",
+    "eventTypeLabel": "Corporate Conference",
+    "layoutMode": "theatre",
+    "style": {
+      "paletteId": "royal_gold",
+      "mood": "reception"
+    },
+    "guestCount": 300,
+    "seatedCapacity": 306,
+    "room": {
+      "lengthM": 16,
+      "widthM": 23,
+      "ceilingHeightM": 4,
+      "openSky": false,
+      "areaM2": 368,
+      "source": "client_supplied"
+    },
+    "units": "m",
+    "origin": "top_left",
+    "objects": [
+      {
+        "id": "stage",
+        "type": "stage",
+        "label": "Main Stage",
+        "layer": "stage",
+        "shape": "rect",
+        "x": 11.5,
+        "y": 1.12,
+        "width": 11.04,
+        "depth": 2.24,
+        "heightM": 0.6,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "stage_deck",
+          "bomLabel": "Stage deck (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "deck",
+          "pricingStatus": "solver_estimate_not_priced",
+          "standardRiserHeightM": 0.6
+        }
+      },
+      {
+        "id": "foh-desk",
+        "type": "foh_desk",
+        "label": "FOH Control Desk",
+        "layer": "foh",
+        "shape": "rect",
+        "x": 11.5,
+        "y": 14.05,
+        "width": 3,
+        "depth": 1.5,
+        "heightM": 1,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "foh_desk",
+          "bomLabel": "FOH Control Desk (preliminary)",
+          "bomQuantity": 1,
+          "bomUnit": "unit",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-001",
+        "type": "chair_row",
+        "label": "Row A L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 3.69,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "A",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-002",
+        "type": "chair_row",
+        "label": "Row A R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 3.69,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "A",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-003",
+        "type": "chair_row",
+        "label": "Row B L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 4.59,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "B",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-004",
+        "type": "chair_row",
+        "label": "Row B R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 4.59,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "B",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-005",
+        "type": "chair_row",
+        "label": "Row C L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 5.49,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "C",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-006",
+        "type": "chair_row",
+        "label": "Row C R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 5.49,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "C",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-007",
+        "type": "chair_row",
+        "label": "Row D L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 6.39,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "D",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-008",
+        "type": "chair_row",
+        "label": "Row D R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 6.39,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "D",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-009",
+        "type": "chair_row",
+        "label": "Row E L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 7.29,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "E",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-010",
+        "type": "chair_row",
+        "label": "Row E R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 7.29,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "E",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-011",
+        "type": "chair_row",
+        "label": "Row F L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 8.19,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "F",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-012",
+        "type": "chair_row",
+        "label": "Row F R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 8.19,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "F",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-013",
+        "type": "chair_row",
+        "label": "Row G L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 9.09,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "G",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-014",
+        "type": "chair_row",
+        "label": "Row G R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 9.09,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "G",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-015",
+        "type": "chair_row",
+        "label": "Row H L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 9.99,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "H",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-016",
+        "type": "chair_row",
+        "label": "Row H R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 9.99,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "H",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-017",
+        "type": "chair_row",
+        "label": "Row I L (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 6.175,
+        "y": 10.89,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "I",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      },
+      {
+        "id": "row-018",
+        "type": "chair_row",
+        "label": "Row I R (17 seats)",
+        "layer": "seating",
+        "shape": "rect",
+        "x": 16.775,
+        "y": 10.89,
+        "width": 9.35,
+        "depth": 0.5,
+        "heightM": 0.9,
+        "source": "solver",
+        "metadata": {
+          "seats": 17,
+          "rowLabel": "I",
+          "billable": true,
+          "bomItemType": "chair",
+          "bomLabel": "Chair (preliminary)",
+          "bomQuantity": 17,
+          "bomUnit": "seat",
+          "unitPricePaise": null,
+          "vendorId": null,
+          "pricingStatus": "solver_estimate_not_priced"
+        }
+      }
+    ],
+    "exits": [
+      {
+        "id": "ex-1",
+        "label": "Main south exit A (1.8m)",
+        "wall": "south",
+        "positionM": 5,
+        "widthM": 1.8,
+        "clearanceZone": {
+          "x": 4.1,
+          "y": 15,
+          "width": 1.8,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-2",
+        "label": "Main south exit B (1.8m)",
+        "wall": "south",
+        "positionM": 18,
+        "widthM": 1.8,
+        "clearanceZone": {
+          "x": 17.1,
+          "y": 15,
+          "width": 1.8,
+          "depth": 1
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-3",
+        "label": "East side exit (1.2m)",
+        "wall": "east",
+        "positionM": 8,
+        "widthM": 1.2,
+        "clearanceZone": {
+          "x": 22,
+          "y": 7.4,
+          "width": 1,
+          "depth": 1.2
+        },
+        "source": "venue"
+      },
+      {
+        "id": "ex-4",
+        "label": "West side exit (1.2m)",
+        "wall": "west",
+        "positionM": 8,
+        "widthM": 1.2,
+        "clearanceZone": {
+          "x": 0,
+          "y": 7.4,
+          "width": 1,
+          "depth": 1.2
+        },
+        "source": "venue"
+      }
+    ],
+    "aisles": [
+      {
+        "id": "aisle-cross",
+        "label": "Front cross aisle",
+        "type": "cross_aisle",
+        "x": 0,
+        "y": 2.24,
+        "width": 23,
+        "depth": 1.2,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-left",
+        "label": "Left side aisle",
+        "type": "side_aisle",
+        "x": 0,
+        "y": 3.44,
+        "width": 1.2,
+        "depth": 11.36,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-right",
+        "label": "Right side aisle",
+        "type": "side_aisle",
+        "x": 21.8,
+        "y": 3.44,
+        "width": 1.2,
+        "depth": 11.36,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-rear",
+        "label": "Rear circulation aisle",
+        "type": "perimeter_aisle",
+        "x": 0,
+        "y": 14.8,
+        "width": 23,
+        "depth": 1.2,
+        "widthM": 1.2
+      },
+      {
+        "id": "aisle-centre",
+        "label": "Centre aisle",
+        "type": "center_aisle",
+        "x": 10.9,
+        "y": 3.44,
+        "width": 1.2,
+        "depth": 8.96,
+        "widthM": 1.2
+      }
+    ],
+    "validation": {
+      "passed": true,
+      "issues": [
+        {
+          "code": "EXIT_WIDTH_WARNING",
+          "severity": "warning",
+          "message": "\"East side exit (1.2m)\" is 1.20m wide; verify exit width against local fire norms."
+        },
+        {
+          "code": "EXIT_WIDTH_WARNING",
+          "severity": "warning",
+          "message": "\"West side exit (1.2m)\" is 1.20m wide; verify exit width against local fire norms."
+        }
+      ],
+      "errorCount": 0,
+      "warningCount": 2
+    },
+    "bom": [
+      {
+        "itemType": "stage_deck",
+        "label": "Stage deck (preliminary)",
+        "quantity": 1,
+        "unit": "deck",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "foh_desk",
+        "label": "FOH Control Desk (preliminary)",
+        "quantity": 1,
+        "unit": "unit",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      },
+      {
+        "itemType": "chair",
+        "label": "Chair (preliminary)",
+        "quantity": 306,
+        "unit": "seat",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "vendorId": null,
+        "source": "solver"
+      }
+    ],
+    "assumptions": [
+      "FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).",
+      "Theatre chairs assumed as 0.55m seat pitch and 0.9m row pitch (no verified chair in equipment library)."
+    ],
+    "warnings": [],
+    "version": 1,
+    "revision": 1,
+    "requiresReview": true,
+    "downstreamStale": false,
+    "staleArtifacts": [],
+    "createdAt": "2026-12-31T15:01:18.998Z",
+    "updatedAt": "2026-12-31T15:01:18.998Z",
+    "generatedBy": "deterministic-space-planner-v1",
+    "disclaimer": "Preliminary AI-assisted space plan for discussion only. Not a construction, structural, fire-safety or occupancy-certified drawing. All dimensions, exits, clearances and safety layouts must be verified on site by qualified professionals and local authorities before implementation."
+  }
+}

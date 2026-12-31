@@ -1,0 +1,343 @@
+{
+  "fixture": {
+    "id": "wr-200-fail",
+    "purpose": "Failing regression example for WR-200-HALL scoring tests (missing objects, capacity, egress, BOM and documentation faults)",
+    "source": "deliberately broken fixture"
+  },
+  "plan": {
+    "schemaVersion": "DRAFT-0",
+    "eventType": "wedding",
+    "eventTypeLabel": "Wedding",
+    "layoutMode": "banquet",
+    "guestCount": 200,
+    "seatedCapacity": 80,
+    "room": {
+      "lengthM": 15,
+      "widthM": 20,
+      "ceilingHeightM": 3,
+      "openSky": false,
+      "areaM2": 300,
+      "source": "fixture:WR-200-HALL-fail"
+    },
+    "units": "ft",
+    "origin": "top_left",
+    "objects": [
+      {
+        "id": "stage-small",
+        "type": "stage",
+        "label": "Tiny stage 4×2m",
+        "layer": "stage",
+        "shape": "rect",
+        "x": 3,
+        "y": 1.5,
+        "width": 4,
+        "depth": 2,
+        "heightM": 0.3,
+        "source": "solver",
+        "metadata": {
+          "billable": true,
+          "bomItemType": "stage_deck",
+          "bomLabel": "Stage deck",
+          "bomQuantity": 1,
+          "bomUnit": "deck",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-01",
+        "type": "round_table",
+        "label": "Round table 1",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 3,
+        "y": 1.5,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-02",
+        "type": "round_table",
+        "label": "Round table 2",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 8,
+        "y": 6,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-03",
+        "type": "round_table",
+        "label": "Round table 3",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 11,
+        "y": 6,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-04",
+        "type": "round_table",
+        "label": "Round table 4",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 14,
+        "y": 6,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-05",
+        "type": "round_table",
+        "label": "Round table 5",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 5,
+        "y": 9,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-06",
+        "type": "round_table",
+        "label": "Round table 6",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 8,
+        "y": 9,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-07",
+        "type": "round_table",
+        "label": "Round table 7",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 11,
+        "y": 9,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-08",
+        "type": "round_table",
+        "label": "Round table 8",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 14,
+        "y": 9,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "solver",
+        "metadata": {
+          "seats": 10,
+          "billable": true,
+          "bomItemType": "round_table",
+          "bomLabel": "Round table",
+          "bomQuantity": 1,
+          "bomUnit": "table",
+          "pricingStatus": "solver_estimate_not_priced",
+          "unitPricePaise": null
+        }
+      },
+      {
+        "id": "table-oob",
+        "type": "round_table",
+        "label": "Table outside east wall",
+        "layer": "seating",
+        "shape": "circle",
+        "x": 19.6,
+        "y": 14.4,
+        "width": 1.8,
+        "depth": 1.8,
+        "heightM": 0.75,
+        "source": "user",
+        "metadata": {
+          "seats": 0
+        }
+      },
+      {
+        "id": "generator-in-exit",
+        "type": "generator",
+        "label": "Generator blocking exit",
+        "layer": "power",
+        "shape": "rect",
+        "x": 10,
+        "y": 14.5,
+        "width": 2.5,
+        "depth": 1.2,
+        "heightM": 1.5,
+        "source": "user"
+      }
+    ],
+    "exits": [
+      {
+        "id": "ex-1",
+        "label": "",
+        "wall": "south",
+        "positionM": 10,
+        "widthM": 1,
+        "source": "assumed",
+        "clearanceZone": {
+          "x": 9.5,
+          "y": 14,
+          "width": 1,
+          "depth": 1
+        }
+      }
+    ],
+    "aisles": [
+      {
+        "id": "aisle-1",
+        "label": "Narrow blocked aisle",
+        "type": "side_aisle",
+        "x": 0,
+        "y": 0,
+        "width": 0.9,
+        "depth": 15,
+        "widthM": 0.9
+      }
+    ],
+    "validation": {
+      "passed": false,
+      "issues": [
+        {
+          "code": "OBJECT_OVERLAP",
+          "severity": "error",
+          "message": "\"Tiny stage 4×2m\" overlaps \"Round table 1\".",
+          "objectIds": [
+            "stage-small",
+            "table-01"
+          ]
+        },
+        {
+          "code": "OUT_OF_BOUNDS",
+          "severity": "error",
+          "message": "\"Table outside east wall\" extends outside the room boundary.",
+          "objectIds": [
+            "table-oob"
+          ]
+        },
+        {
+          "code": "CAPACITY_SHORTFALL",
+          "severity": "error",
+          "message": "Placed layout accommodates 80 of 200 guests.",
+          "objectIds": []
+        }
+      ],
+      "errorCount": 3,
+      "warningCount": 0
+    },
+    "bom": [
+      {
+        "itemType": "stage_deck",
+        "label": "Stage deck",
+        "quantity": 1,
+        "unit": "deck",
+        "unitPricePaise": null,
+        "lineTotalPaise": null,
+        "pricingStatus": "solver_estimate_not_priced",
+        "source": "solver"
+      }
+    ],
+    "assumptions": [],
+    "warnings": [],
+    "version": 1,
+    "revision": 1,
+    "requiresReview": false,
+    "downstreamStale": false,
+    "staleArtifacts": [],
+    "createdAt": "2026-12-31T00:00:00.000Z",
+    "updatedAt": "2026-12-31T00:00:00.000Z",
+    "generatedBy": "",
+    "disclaimer": ""
+  }
+}
