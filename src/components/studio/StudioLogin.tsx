@@ -98,15 +98,15 @@ export default function StudioLogin() {
             </span>
           </h1>
           <p className="mt-5 max-w-md text-base leading-relaxed text-[#b7ab97]">
-            Build your venue plan step by step, arrange every piece on the 2D floor
-            plan with your AI assistant, then open the 3D venue view or share a
-            read-only preview link.
+            Chat with Stud to share your event brief, fine-tune the details, then
+            arrange every piece on the 2D floor plan and optionally open the 3D
+            venue view or share a read-only preview link.
           </p>
           <ul className="mt-7 space-y-3 text-sm text-[#d9cfbd]">
             {[
-              "5-step planner: event, guests, room size, outline and photos",
+              "Chat-first planner with Stud: quick replies, free text and editable summary",
               "Editable 2D planner with component library and safe-spacing checks",
-              "3D view-only studio walkthrough and drawings",
+              "Optional view-only 3D studio walkthrough",
               "Owner-only exports and public read-only preview links",
             ].map((line) => (
               <li key={line} className="flex items-start gap-2.5">

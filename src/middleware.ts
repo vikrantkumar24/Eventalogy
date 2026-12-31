@@ -37,10 +37,19 @@ export function middleware(req: NextRequest) {
       return NextResponse.redirect(new URL(`${rest}${search}`, req.url));
     }
 
+    // Normalize trailing slashes so /plan/, /workspace/ and /login/ hit the
+    // same auth-gated app routes instead of falling through to the unknown page.
+    const normalizedPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+    if (normalizedPath !== pathname) {
+      return NextResponse.redirect(new URL(`${normalizedPath}${search}`, req.url));
+    }
+
     if (pathname === "/") {
       return NextResponse.rewrite(new URL(`/studio-app${search}`, req.url));
     }
 
+    // All Studio app routes render inside the client-side StudioAuthGate,
+    // which sends signed-out visitors to /login first.
     if (
       pathname === "/login" ||
       pathname === "/plan" ||

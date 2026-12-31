@@ -141,13 +141,13 @@ export default function StudioHome() {
                   Plan with us
                 </h1>
                 <p className="mt-3 max-w-md text-sm leading-relaxed text-[#b7aa96] sm:text-base">
-                  Answer five quick steps — event type, guests, room size, room
-                  outline and photos — and we build your editable 2D floor plan
-                  with a 3D view and shareable preview.
+                  Chat with Stud — tell us the event type, guests, room size, layout
+                  and outline — then check your editable brief and open the 2D floor
+                  plan, with an optional 3D view and shareable preview.
                 </p>
               </div>
               <div className="relative mt-8 inline-flex w-fit items-center gap-2 rounded-2xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-5 py-3 text-sm font-bold text-[#1b1308] transition group-hover:brightness-105">
-                <Plus className="h-4 w-4" /> Start a new plan
+                <Plus className="h-4 w-4" /> Start with Stud
                 <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
               </div>
             </a>
@@ -160,7 +160,7 @@ export default function StudioHome() {
                 <ul className="mt-4 space-y-3 text-sm text-[#cdbfa9]">
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    5-step planner with rectangle, L-shape and custom dot-to-dot room outlines.
+                    Chat-first planner with Stud: quick replies, free text and an editable brief card.
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
@@ -168,7 +168,11 @@ export default function StudioHome() {
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    View-only 3D studio walkthrough, owner exports, and public read-only preview links.
+                    Optional view-only 3D studio walkthrough, owner exports, and public read-only preview links.
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
+                    Detailed 5-step form stays available as a secondary option, including dot-to-dot outlines.
                   </li>
                 </ul>
               </div>

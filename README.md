@@ -59,7 +59,7 @@ The studio app lives on its own host and is routed internally with Next.js middl
 
 - `studio.eventalogy.com/` — Studio entry (Firebase login, then Studio home with **Plan with us** + recent plans).
 - `studio.eventalogy.com/login` — Login (email/password, Google, and the existing in-app handoff code).
-- `studio.eventalogy.com/plan` — Full-page 5-step planner.
+- `studio.eventalogy.com/plan` — Chat-first planner with Stud (quick replies, free text, editable brief card, then straight to the 2D Workspace). The detailed 5-step form stays available at `/plan?mode=form`.
 - `studio.eventalogy.com/workspace?designId=...` — Editable 2D planner workspace (library, canvas, AI assistant, properties, owner exports, share dialog).
 - `studio.eventalogy.com/3d?designId=...` — View-only 3D Studio (no export/download controls).
 - `studio.eventalogy.com/preview/<token>_<slug>` and `studio.eventalogy.com/<slug>-<token>_preview` — Public read-only shared preview (no login, edit or export controls).
