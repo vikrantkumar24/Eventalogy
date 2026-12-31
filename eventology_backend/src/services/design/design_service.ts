@@ -36,9 +36,28 @@ const DESIGNS = "event_designs";
 const REVISIONS = "event_design_revisions";
 const HISTORY_LIMIT = 100;
 
+/** Owner-managed, token-gated public read-only preview link config. */
+export interface DesignPreviewShareRecord {
+  enabled: boolean;
+  /** High-entropy base64url token; omitted/cleared when disabled. */
+  token?: string;
+  slug: string;
+  createdAt?: string;
+  rotatedAt?: string;
+  updatedAt: string;
+}
+
 export interface StoredDesign extends DesignPlan {
   designId: string;
   ownerId: string;
+  previewShare?: DesignPreviewShareRecord;
+}
+
+/** Strips server-side share credentials before returning a design to clients. */
+export function redactDesignPreviewShare<T extends Record<string, any>>(design: T): T {
+  if (!design || typeof design !== "object") return design;
+  const { previewShare: _previewShare, ...rest } = design as any;
+  return rest as T;
 }
 
 export interface DesignRevisionHistoryEntry {
@@ -96,7 +115,7 @@ function withoutUndefined<T>(value: T): T {
 }
 
 function planSnapshot(design: DesignPlan | StoredDesign): any {
-  const snapshot: any = withoutUndefined(design);
+  const snapshot: any = withoutUndefined(redactDesignPreviewShare(design as any));
   delete snapshot.designId;
   delete snapshot.ownerId;
   return snapshot;
@@ -493,7 +512,7 @@ export class DesignService {
       operations
     );
     return {
-      design: record,
+      design: redactDesignPreviewShare(record as any) as StoredDesign,
       historyEntryId,
       previousEntryId: currentEntry?.entryId ?? null,
     };
@@ -526,8 +545,10 @@ export class DesignService {
 
     const now = new Date().toISOString();
     const snapshot = withoutUndefined(target.snapshot);
+    const preservedPreviewShare = (existing as any).previewShare;
     const restored: any = {
       ...snapshot,
+      ...(preservedPreviewShare ? { previewShare: preservedPreviewShare } : {}),
       designId,
       ownerId: existing.ownerId,
       createdAt: existing.createdAt,
@@ -576,7 +597,7 @@ export class DesignService {
       target.entryId
     );
     return {
-      design: restored as StoredDesign,
+      design: redactDesignPreviewShare(restored) as StoredDesign,
       historyEntryId,
       previousEntryId: null,
     };

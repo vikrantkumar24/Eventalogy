@@ -13,7 +13,8 @@
 import express, { Router, Request, Response } from "express";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { createRateLimiter } from "../middleware/rateLimit";
-import { DesignService } from "../services/design/design_service";
+import { DesignService, redactDesignPreviewShare } from "../services/design/design_service";
+import { DesignPreviewShareService } from "../services/design/design_preview_share_service";
 import { EquipmentService } from "../services/design/equipment_service";
 import { EquipmentKitService } from "../services/design/equipment_kits";
 import {
@@ -339,7 +340,7 @@ designRouter.get("/", async (req: Request, res: Response) => {
     const user = (req as any).user;
     const all = req.query.all === "true" && user?.role === "admin";
     const designs = await DesignService.listDesigns(user.uid, all);
-    res.json({ designs });
+    res.json({ designs: designs.map((d) => redactDesignPreviewShare(d as any)) });
   } catch (err) {
     sendError(res, err, "Could not list designs.");
   }
@@ -356,7 +357,7 @@ designRouter.get("/:id", async (req: Request, res: Response) => {
       res.status(403).json({ error: "You do not have access to this design." });
       return;
     }
-    res.json({ design });
+    res.json({ design: redactDesignPreviewShare(design as any) });
   } catch (err) {
     sendError(res, err, "Could not load design.");
   }
@@ -542,6 +543,20 @@ designRouter.post("/:id/sync-operations", mutationLimiter, async (req: Request, 
     });
   } catch (err) {
     sendError(res, err, "Could not sync plan operations.");
+  }
+});
+
+designRouter.post("/:id/preview-share", shareLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await DesignPreviewShareService.setPreviewShare(
+      String(req.params.id),
+      (req as any).user,
+      req.body ?? {}
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ success: true, ...result });
+  } catch (err) {
+    sendError(res, err, "Could not update preview share.");
   }
 });
 
@@ -768,7 +783,7 @@ designRouter.get("/:id/export", exportLimiter, async (req: Request, res: Respons
       return;
     }
     if (format === "json") {
-      res.json({ design });
+      res.json({ design: redactDesignPreviewShare(design as any) });
       return;
     }
     res.status(400).json({ error: "Unsupported format. Use svg, svg3d, scene3d, json, png, pdf, dxf or glb." });

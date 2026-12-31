@@ -231,8 +231,8 @@ export class DesignCollaborationService {
     sharedAt: string;
   }> {
     const { share, design } = await this.resolveShare(token);
-    // Never expose internal ownership identifiers on a public share response.
-    const { ownerId: _ownerId, ...publicDesign } = design as any;
+    // Never expose internal ownership identifiers or preview tokens on a public share response.
+    const { ownerId: _ownerId, previewShare: _previewShare, ...publicDesign } = design as any;
     return {
       permission: share.permission,
       design: publicDesign as DesignPlan,

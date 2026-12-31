@@ -9,7 +9,7 @@
 import sharp from "sharp";
 import { db } from "../../config/firebase";
 import { getLLMProvider } from "../../llm/provider";
-import { DesignService, StoredDesign } from "./design_service";
+import { DesignService, StoredDesign, redactDesignPreviewShare } from "./design_service";
 import { DesignVenuePhotoService } from "./design_venue_photo_service";
 import {
   ASSISTANT_PIECES,
@@ -345,7 +345,7 @@ export async function generateAiPlanBrief(
       success: true,
       mode: "unavailable",
       reason: "Add at least one venue or reference photo to get an AI venue brief.",
-      design: existing,
+      design: redactDesignPreviewShare(existing as any) as StoredDesign,
       appliedOperations: 0,
     };
   }
@@ -357,7 +357,7 @@ export async function generateAiPlanBrief(
       success: true,
       mode: "unavailable",
       reason: "AI provider is not configured on the server.",
-      design: existing,
+      design: redactDesignPreviewShare(existing as any) as StoredDesign,
       appliedOperations: 0,
     };
   }
@@ -367,7 +367,7 @@ export async function generateAiPlanBrief(
       success: true,
       mode: "unavailable",
       reason: "Venue photos could not be read for the AI brief.",
-      design: existing,
+      design: redactDesignPreviewShare(existing as any) as StoredDesign,
       appliedOperations: 0,
     };
   }
@@ -400,7 +400,7 @@ export async function generateAiPlanBrief(
       reason: err?.message === "AI request timed out"
         ? "AI venue brief timed out."
         : "AI venue brief is temporarily unavailable.",
-      design: existing,
+      design: redactDesignPreviewShare(existing as any) as StoredDesign,
       appliedOperations: 0,
     };
   }
@@ -409,7 +409,7 @@ export async function generateAiPlanBrief(
       success: true,
       mode: "unavailable",
       reason: "AI returned an invalid brief; the plan was not changed.",
-      design: existing,
+      design: redactDesignPreviewShare(existing as any) as StoredDesign,
       appliedOperations: 0,
     };
   }
@@ -438,7 +438,7 @@ export async function generateAiPlanBrief(
           err instanceof DesignInputError
             ? err.message
             : "AI suggestions could not be saved safely; the plan was not changed.",
-        design: existing,
+        design: redactDesignPreviewShare(existing as any) as StoredDesign,
         appliedOperations: 0,
       };
     }
@@ -462,7 +462,10 @@ export async function generateAiPlanBrief(
   } catch {
     // Non-fatal: brief is still returned in the response for this session.
   }
-  const finalDesign: StoredDesign = { ...baseDesign, aiBrief: brief };
+  const finalDesign: StoredDesign = {
+    ...(redactDesignPreviewShare(baseDesign as any) as StoredDesign),
+    aiBrief: brief,
+  };
   return {
     success: true,
     mode: "vision",

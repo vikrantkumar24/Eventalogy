@@ -2,8 +2,45 @@ import * as express from "express";
 import { SystemMessage, HumanMessage } from "@langchain/core/messages";
 import { db } from "../config/firebase";
 import { getLLMProvider } from "../llm/provider";
+import { createRateLimiter } from "../middleware/rateLimit";
+import { DesignPreviewShareService } from "../services/design/design_preview_share_service";
 
 export const publicRouter = express.Router();
+
+const publicPreviewLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 300,
+  message: "Too many preview requests. Try again later.",
+});
+
+/**
+ * GET /api/public/preview/:token and GET /api/public/preview/:token/:slug
+ * Token-gated read-only design preview. Resolves ONLY by token; the slug is
+ * cosmetic and never used for lookup. Returns a whitelisted, sanitized plan.
+ */
+async function handlePublicPreview(req: express.Request, res: express.Response): Promise<void> {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+  try {
+    const result = await DesignPreviewShareService.getPublicPreview(
+      String(req.params.token || "")
+    );
+    res.json({ success: true, plan: result.plan });
+  } catch (err: any) {
+    if (err?.status === 404 || err?.code === "DESIGN_PREVIEW_NOT_FOUND") {
+      res.status(404).json({
+        error: "Preview link is invalid or has expired.",
+        code: "DESIGN_PREVIEW_NOT_FOUND",
+      });
+      return;
+    }
+    res.status(500).json({ error: "Could not load the preview." });
+  }
+}
+
+publicRouter.get("/preview/:token", publicPreviewLimiter, handlePublicPreview);
+publicRouter.get("/preview/:token/:slug", publicPreviewLimiter, handlePublicPreview);
 
 const ALLOWED_IMAGE_HOSTS = new Set([
   "cdn.venuelook.com",
