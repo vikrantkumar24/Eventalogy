@@ -55,7 +55,7 @@ class _AnalyticsConsentBannerState extends State<AnalyticsConsentBanner> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Help improve Eventalogy',
+                        'Cookies · Privacy · App Analytics',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 14,
@@ -64,7 +64,7 @@ class _AnalyticsConsentBannerState extends State<AnalyticsConsentBanner> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Allow first-party analytics to see which pages and actions are useful. No ad trackers and no form data. You can say no and keep using the app.',
+                        'We use essential storage to keep your session working and optional first-party app analytics to improve Eventalogy. No ad trackers or form data. View our Privacy Policy & Terms at eventalogy.com/privacy.',
                         style: TextStyle(
                           color: Color(0xFFB9BBC6),
                           fontSize: 12.5,
@@ -77,7 +77,7 @@ class _AnalyticsConsentBannerState extends State<AnalyticsConsentBanner> {
                         children: [
                           TextButton(
                             onPressed: () => _decide(false),
-                            child: const Text('No thanks'),
+                            child: const Text('Essential only'),
                           ),
                           const SizedBox(width: 6),
                           ElevatedButton(
@@ -86,7 +86,7 @@ class _AnalyticsConsentBannerState extends State<AnalyticsConsentBanner> {
                               backgroundColor: const Color(0xFFD4AF37),
                               foregroundColor: Colors.black,
                             ),
-                            child: const Text('Allow analytics'),
+                            child: const Text('Accept all'),
                           ),
                         ],
                       ),

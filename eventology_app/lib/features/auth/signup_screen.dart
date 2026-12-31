@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config/api_config.dart';
 import '../../core/config/app_variant.dart';
@@ -33,6 +36,8 @@ class _SignupScreenState extends State<SignupScreen> {
   final bool _isVendor = AppVariant.isPartner;
   bool _isLoading = false;
   bool _categoriesLoading = true;
+  bool _acceptedLegal = false;
+  bool _analyticsOptIn = false;
 
   List<Map<String, dynamic>> _categories = [];
   final List<String> _selectedCategories = [];
@@ -123,6 +128,13 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
 
+    if (!_acceptedLegal) {
+      _showError(
+        'Please accept the Privacy Policy and Terms & Conditions to continue.',
+      );
+      return;
+    }
+
     if (_isVendor) {
       if (_businessNameController.text.isEmpty ||
           _phoneController.text.isEmpty ||
@@ -143,6 +155,34 @@ class _SignupScreenState extends State<SignupScreen> {
         name: name,
       );
 
+      // Persist legal & optional analytics consent cleanly
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'eventalogy_analytics_consent',
+          _analyticsOptIn ? 'granted' : 'denied',
+        );
+        await prefs.setBool('eventalogy_privacy_accepted_v1', true);
+      } catch (_) {}
+
+      final uid = user.user?.uid;
+      if (uid != null) {
+        try {
+          await FirestoreConfig.instance
+              .collection(Collections.users)
+              .doc(uid)
+              .set({
+            'privacyAccepted': true,
+            'termsAccepted': true,
+            'analyticsConsent': _analyticsOptIn,
+            'consentVersion': 'v1',
+            'consentedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {
+          // Non-blocking: do not break signup if rules restrict immediate profile merge.
+        }
+      }
+
       if (_isVendor && user.user != null) {
         // Register the vendor through the backend so the account receives the
         // vendor role claim together with its Firestore profile.
@@ -154,6 +194,10 @@ class _SignupScreenState extends State<SignupScreen> {
             'phone': _phoneController.text.trim(),
             'categoryIds': _selectedCategories,
             'gstNumber': _gstController.text.trim(),
+            'privacyAccepted': true,
+            'termsAccepted': true,
+            'analyticsConsent': _analyticsOptIn,
+            'consentVersion': 'v1',
           });
           await authStateNotifier.refreshRoleClaims();
         } catch (_) {
@@ -206,6 +250,40 @@ class _SignupScreenState extends State<SignupScreen> {
       return "Couldn't reach the server. Check your connection and try again.";
     }
     return "Couldn't create your account. Check your details and try again.";
+  }
+
+  void _showLegalDialog({required bool isPrivacy}) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          isPrivacy ? 'Privacy Policy' : 'Terms & Conditions',
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          isPrivacy
+              ? 'Eventalogy uses your account details to manage event briefs, bookings, and communication. Essential cookies/storage keep you signed in. Optional app analytics help us improve the app and can be declined anytime.\n\nFull policy: https://eventalogy.com/privacy'
+              : 'By creating an account, you agree to provide accurate details, confirm quotes and availability directly with partners before paying, and follow our booking, payment, and cancellation rules.\n\nFull terms: https://eventalogy.com/terms',
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 13.5,
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showError(String message) {
@@ -441,6 +519,113 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                     const SizedBox(height: 32),
                   ],
+
+                  // Consent checkboxes: Required Privacy + Terms, Optional App Analytics
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.textPrimary.withValues(alpha: 0.03),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.glassBorder),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: Checkbox(
+                                key: const Key('signup_legal_checkbox'),
+                                value: _acceptedLegal,
+                                activeColor: AppColors.primary,
+                                checkColor: Colors.black,
+                                onChanged: (val) => setState(
+                                  () => _acceptedLegal = val ?? false,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: RichText(
+                                text: TextSpan(
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12.5,
+                                    height: 1.4,
+                                  ),
+                                  children: [
+                                    const TextSpan(text: 'I agree to the '),
+                                    TextSpan(
+                                      text: 'Privacy Policy',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                      recognizer: TapGestureRecognizer()
+                                        ..onTap = () => _showLegalDialog(
+                                              isPrivacy: true,
+                                            ),
+                                    ),
+                                    const TextSpan(text: ' and '),
+                                    TextSpan(
+                                      text: 'Terms & Conditions',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                      recognizer: TapGestureRecognizer()
+                                        ..onTap = () => _showLegalDialog(
+                                              isPrivacy: false,
+                                            ),
+                                    ),
+                                    const TextSpan(text: ' *'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: Checkbox(
+                                key: const Key('signup_analytics_checkbox'),
+                                value: _analyticsOptIn,
+                                activeColor: AppColors.primary,
+                                checkColor: Colors.black,
+                                onChanged: (val) => setState(
+                                  () => _analyticsOptIn = val ?? false,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Allow optional app analytics to help improve Eventalogy (no ads or personal form content).',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
 
                   // Submit
                   SizedBox(
