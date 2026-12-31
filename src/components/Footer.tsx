@@ -181,6 +181,12 @@ export default function Footer() {
             <Link href="/releases" className="text-slate-400 transition-colors hover:text-white">
               Releases
             </Link>
+            <Link href="/competition" className="text-slate-300 transition-colors hover:text-white">
+              Competition demo
+            </Link>
+            <a href="/llms.txt" className="text-slate-300 transition-colors hover:text-white">
+              llms.txt
+            </a>
           </div>
         </div>
       </div>
