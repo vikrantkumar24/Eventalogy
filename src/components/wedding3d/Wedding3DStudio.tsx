@@ -13,6 +13,7 @@ import {
   Cake,
   Camera,
   CheckCircle2,
+  Compass,
   Copy,
   Crosshair,
   FileImage,
@@ -46,6 +47,7 @@ import {
 import AuthGate from "./AuthGate";
 import DrawingsModal from "./DrawingsModal";
 import ExportMenu from "./ExportMenu";
+import LiveStudioTour from "./LiveStudioTour";
 import NewPlanModal from "./NewPlanModal";
 import StudioLeftPanel from "./StudioLeftPanel";
 import StudioRightPanel from "./StudioRightPanel";
@@ -393,6 +395,7 @@ export default function Wedding3DStudio() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [drawingsOpen, setDrawingsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [includeScreenshotOverlays, setIncludeScreenshotOverlays] = useState(false);
@@ -450,6 +453,33 @@ export default function Wedding3DStudio() {
     [plan, selectedId]
   );
   const speakers = useMemo(() => (plan ? findSpeakers(plan) : []), [plan]);
+  const tourStorageKey = user ? `eventalogy_live_studio_tour_seen_${user.uid}` : null;
+
+  useEffect(() => {
+    if (!user || !tourStorageKey || newPlanOpen || drawingsOpen || photosOpen) return;
+    let alreadySeen = false;
+    try {
+      alreadySeen = window.localStorage.getItem(tourStorageKey) === "1";
+    } catch {
+      alreadySeen = false;
+    }
+    if (alreadySeen) return;
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [user, tourStorageKey, newPlanOpen, drawingsOpen, photosOpen]);
+
+  const closeLiveTour = useCallback(() => {
+    setTourOpen(false);
+    if (!tourStorageKey) return;
+    try {
+      window.localStorage.setItem(tourStorageKey, "1");
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [tourStorageKey]);
+
   const soundProfile = useMemo(() => soundProfileFor(plan?.eventType), [plan?.eventType]);
   const soundCoverage = useMemo(
     () => (plan && soundVisible ? computeSoundCoverage(plan) : null),
@@ -1907,7 +1937,16 @@ export default function Wedding3DStudio() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div data-tour="top-actions" className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => setTourOpen(true)}
+            title="Start guided Studio tour"
+            className="hidden items-center gap-1.5 rounded-xl border border-[#4d3d22] bg-[#1e1710] px-2.5 py-2 text-xs font-semibold text-[#f1d189] transition hover:border-[#d6b25e] hover:text-white sm:inline-flex"
+          >
+            <Compass className="h-3.5 w-3.5" />
+            <span className="hidden lg:inline">Tour</span>
+          </button>
           <span
             className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:inline-flex ${
               saving
@@ -2003,6 +2042,7 @@ export default function Wedding3DStudio() {
 
         {/* Left sidebar */}
         <aside
+          data-tour="left-panel"
           className={`${
             mobilePanel === "library" ? "absolute inset-y-0 left-0 z-30 flex w-[88vw] max-w-[320px] shadow-2xl" : "hidden"
           } shrink-0 border-r border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[300px] xl:shadow-none 2xl:w-[318px]`}
@@ -2041,6 +2081,7 @@ export default function Wedding3DStudio() {
 
         {/* Center 3D canvas + HUD */}
         <main
+          data-tour="canvas"
           className="relative min-w-0 flex-1 overflow-hidden bg-[#0b0907]"
           onDragOver={handleCanvasDragOver}
           onDrop={handleCanvasDrop}
@@ -2053,7 +2094,10 @@ export default function Wedding3DStudio() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col items-start gap-1.5">
                   {/* Camera presets + Walkthrough */}
-                  <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur">
+                  <div
+                    data-tour="view-bar"
+                    className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur"
+                  >
                     <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#8f8069] 2xl:inline-flex">
                       <Camera className="h-3.5 w-3.5 text-[#d6b25e]" /> View
                     </span>
@@ -2096,7 +2140,10 @@ export default function Wedding3DStudio() {
                   </div>
 
                   {/* Overlay toggles */}
-                  <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur">
+                  <div
+                    data-tour="overlays-bar"
+                    className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-[#3a3024]/80 bg-[#120f0c]/80 p-1 shadow-lg backdrop-blur"
+                  >
                     <span className="hidden items-center gap-1 px-2 text-[10px] font-bold uppercase tracking-wider text-[#8f8069] sm:inline-flex">
                       <Layers className="h-3.5 w-3.5 text-[#d6b25e]" /> Overlays
                     </span>
@@ -2695,6 +2742,7 @@ export default function Wedding3DStudio() {
 
         {/* Right sidebar */}
         <aside
+          data-tour="right-panel"
           className={`${
             mobilePanel === "chat" ? "absolute inset-y-0 right-0 z-30 flex w-[92vw] max-w-[370px] shadow-2xl" : "hidden"
           } shrink-0 border-l border-[#2a231a] xl:static xl:z-auto xl:flex xl:w-[345px] xl:shadow-none 2xl:w-[365px]`}
@@ -2762,6 +2810,9 @@ export default function Wedding3DStudio() {
         onCreate={(input, venuePhotos) => void handleCreatePlan(input, venuePhotos)}
         onPlannerHelp={handlePlannerHelp}
       />
+
+      {/* Real-UI guided spotlight tour (auto-starts once after sign-in/sign-up) */}
+      <LiveStudioTour open={tourOpen} onClose={closeLiveTour} />
 
       {/* Toast */}
       {toast && (
