@@ -21,7 +21,13 @@ class WorkOrderQuoteItemModel {
 
   factory WorkOrderQuoteItemModel.fromMap(Map<String, dynamic> map) {
     return WorkOrderQuoteItemModel(
-      description: (map['description'] ?? map['item'] ?? map['title'] ?? '')
+      description: (map['description'] ??
+              map['specification'] ??
+              map['itemName'] ??
+              map['item'] ??
+              map['name'] ??
+              map['title'] ??
+              '')
           .toString(),
       quantity: _parseDouble(map['quantity'] ?? map['qty']) ?? 1,
       unit: (map['unit'] ?? 'unit').toString(),
@@ -78,7 +84,12 @@ List<String> _parseStringList(dynamic raw) {
     return raw
         .map((e) {
           if (e is Map) {
-            return (e['label'] ?? e['title'] ?? e['name'] ?? e['description'] ?? '')
+            return (e['label'] ??
+                    e['title'] ??
+                    e['name'] ??
+                    e['itemName'] ??
+                    e['description'] ??
+                    '')
                 .toString();
           }
           return e.toString();
@@ -179,7 +190,16 @@ class WorkOrderChangeRequestModel {
   });
 
   factory WorkOrderChangeRequestModel.fromMap(Map<String, dynamic> map) {
-    final rawItems = map['revisedItems'] ?? map['items'] ?? [];
+    final revisionRaw = map['vendorRevision'];
+    final revision = revisionRaw is Map
+        ? Map<String, dynamic>.from(revisionRaw)
+        : <String, dynamic>{};
+    final rawItems = map['revisedItems'] ??
+        map['items'] ??
+        revision['scopeItems'] ??
+        map['updatedScopeItems'] ??
+        map['deltaItems'] ??
+        [];
     final items = rawItems is List
         ? rawItems
               .whereType<Map>()
@@ -197,22 +217,40 @@ class WorkOrderChangeRequestModel {
         status == 'revised_by_owner';
     return WorkOrderChangeRequestModel(
       changeId: (map['changeId'] ?? map['id'] ?? '').toString(),
-      title: (map['title'] ?? map['subject'] ?? 'Change request').toString(),
-      description: _parseText(map['description'] ?? map['details'] ?? map['message']),
-      requestedBy: (map['requestedBy'] ?? map['requestedByRole'] ?? 'owner')
+      title: (map['title'] ??
+              map['subject'] ??
+              map['description'] ??
+              'Change request')
+          .toString(),
+      description: _parseText(
+        map['description'] ?? map['details'] ?? map['message'],
+      ),
+      requestedBy: (map['requestedBy'] ??
+              map['requestedByRole'] ??
+              revision['revisedBy'] ??
+              'owner')
           .toString(),
       status: status,
-      createdAt: _parseDate(map['createdAt'] ?? map['requestedAt']),
+      createdAt: _parseDate(
+        map['createdAt'] ?? map['requestedAt'] ?? revision['revisedAt'],
+      ),
       revisedItems: items,
-      revisedTotal: _parseDouble(map['revisedTotal'] ?? map['total']),
-      notes: map['notes']?.toString(),
-      rejectionReason: map['rejectionReason']?.toString(),
+      revisedTotal: _parseDouble(
+        map['revisedTotal'] ??
+            map['total'] ??
+            revision['revisedTotal'] ??
+            map['delta'],
+      ),
+      notes: (map['notes'] ?? revision['notes'])?.toString(),
+      rejectionReason:
+          (map['rejectionReason'] ?? map['rejectReason'])?.toString(),
       awaitingPartnerAcceptance: awaiting,
     );
   }
 
   bool get isPendingPartnerAction =>
       status == 'pending' ||
+      status == 'pending_vendor' ||
       status == 'open' ||
       status == 'requested' ||
       awaitingPartnerAcceptance;
@@ -220,16 +258,19 @@ class WorkOrderChangeRequestModel {
   String get statusLabel {
     switch (status) {
       case 'pending':
+      case 'pending_vendor':
       case 'open':
       case 'requested':
         return 'Action needed';
       case 'revised':
       case 'submitted':
+      case 'pending_owner':
         return 'Revised quote waiting for owner/admin';
       case 'awaiting_acceptance':
       case 'revised_by_owner':
         return 'Revised quote waiting for your acceptance';
       case 'accepted':
+      case 'approved':
         return 'Accepted';
       case 'rejected':
         return 'Rejected';
@@ -317,7 +358,15 @@ class WorkOrderModel {
     final quote = quoteRaw is Map
         ? Map<String, dynamic>.from(quoteRaw)
         : <String, dynamic>{};
-    final rawQuoteItems = quote['items'] ?? map['quoteItems'] ?? [];
+    final vendorQuoteRaw = map['vendorQuote'];
+    final vendorQuote = vendorQuoteRaw is Map
+        ? Map<String, dynamic>.from(vendorQuoteRaw)
+        : <String, dynamic>{};
+    final rawQuoteItems = quote['items'] ??
+        vendorQuote['scopeItems'] ??
+        vendorQuote['items'] ??
+        map['quoteItems'] ??
+        [];
     final quoteItems = rawQuoteItems is List
         ? rawQuoteItems
               .whereType<Map>()
@@ -351,7 +400,10 @@ class WorkOrderModel {
         _parseBool(map['onboarded']) ||
         _parseBool(map['partnerOnboarded']) ||
         map['source']?.toString() == 'onboarded' ||
-        map['partnerSource']?.toString() == 'onboarded';
+        map['partnerSource']?.toString() == 'onboarded' ||
+        _parseDouble(map['responseWindowHours']) == 24 ||
+        (map['partnerId'] != null &&
+            map['partnerId'].toString().trim().isNotEmpty);
     final sentAt = _parseDate(
       map['sentAt'] ?? map['issuedAt'] ?? map['createdAt'],
     );
@@ -366,7 +418,7 @@ class WorkOrderModel {
       vendorName: (map['vendorName'] ?? '').toString(),
       venueId: (map['venueId'] ?? '').toString(),
       venueName: (map['venueName'] ?? '').toString(),
-      partnerType: (map['partnerType'] ?? 'vendor').toString(),
+      partnerType: (map['partnerType'] ?? map['type'] ?? 'vendor').toString(),
       status: status,
       title: (map['title'] ?? map['scopeTitle'] ?? '').toString(),
       scopeItems: _parseStringList(
@@ -395,21 +447,34 @@ class WorkOrderModel {
       ),
       isOnboardedPartner: onboarded,
       sentAt: sentAt,
-      deadlineAt: _parseDate(map['deadlineAt'] ?? map['respondBy']),
+      deadlineAt: _parseDate(
+        map['deadlineAt'] ?? map['respondBy'] ?? map['responseDueAt'],
+      ),
       createdAt: _parseDate(map['createdAt']),
       quoteItems: quoteItems,
       quoteTotal:
-          _parseDouble(quote['total'] ?? quote['totalAmount'] ?? map['quoteTotal']) ??
+          _parseDouble(
+            quote['total'] ??
+                quote['totalAmount'] ??
+                map['quoteTotal'] ??
+                map['quotedTotal'] ??
+                vendorQuote['quotedTotal'],
+          ) ??
           (quoteItems.isEmpty
               ? null
               : quoteItems.fold<double>(0, (sum, i) => sum + i.amount)),
-      quoteNotes: quote['notes']?.toString() ?? map['quoteNotes']?.toString(),
+      quoteNotes:
+          (quote['notes'] ?? map['quoteNotes'] ?? vendorQuote['notes'])
+              ?.toString(),
       accepted: accepted,
       declined: declined,
       declineReason: map['declineReason']?.toString(),
       pendingWith:
           map['pendingWith']?.toString() ??
-          (status == 'quoted' || status == 'pending_owner' || status == 'pending_admin'
+          (status == 'quoted' ||
+                  status == 'pending_owner' ||
+                  status == 'pending_admin' ||
+                  status == 'change_pending_owner'
               ? 'owner/admin'
               : null),
       changeRequests: changes,

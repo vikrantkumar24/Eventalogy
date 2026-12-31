@@ -1315,7 +1315,7 @@ export class WorkOrderService {
       fieldName: "scopeItems",
     });
     const computedSubtotal = sumScopeAmounts(scopeItems);
-    const revisedTotalInput = toFiniteNumber(input.revisedTotal);
+    const revisedTotalInput = toFiniteNumber(input.revisedTotal ?? input.total);
     const revisedTotal =
       revisedTotalInput !== undefined ? roundMoney(revisedTotalInput) : computedSubtotal;
     if (revisedTotal < 0) {

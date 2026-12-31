@@ -98,7 +98,7 @@ export function normalizePlanningFeesConfig(raw: unknown): PlanningFeesConfig {
       return;
     }
     if (typeof entry === "object") {
-      const fee = Number(entry.planningFee);
+      const fee = Number(entry.planningFee ?? entry.fee);
       if (Number.isFinite(fee) && fee >= 0) {
         out.tiers[tier].planningFee = Math.round(fee);
       }

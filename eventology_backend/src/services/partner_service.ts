@@ -193,6 +193,23 @@ function normalizeOnboardingPayload(body: Record<string, any>): Record<string, a
       out[field] = cleanString(body[field], max);
     }
   }
+  // Accept legacy/partner-app field aliases without changing the canonical shape.
+  if (!out.ownerName) {
+    const aliasOwner = cleanString(body.ownerName ?? body.fullName ?? body.contactPerson, 200);
+    if (aliasOwner) out.ownerName = aliasOwner;
+  }
+  if (!out.phonePrimary) {
+    const aliasPrimary = cleanString(body.phonePrimary ?? body.primaryPhone, 40);
+    if (aliasPrimary) out.phonePrimary = aliasPrimary;
+  }
+  if (!out.phoneSecondary) {
+    const aliasSecondary = cleanString(body.phoneSecondary ?? body.secondaryPhone, 40);
+    if (aliasSecondary) out.phoneSecondary = aliasSecondary;
+  }
+  if (!out.phoneBackup) {
+    const aliasBackup = cleanString(body.phoneBackup ?? body.backupPhone, 40);
+    if (aliasBackup) out.phoneBackup = aliasBackup;
+  }
   if (body.email !== undefined) out.email = normalizeEmail(body.email);
   if (body.entityType !== undefined) out.entityType = normalizeEntityType(body.entityType);
   if (body.yearsExperience !== undefined && body.yearsExperience !== null && body.yearsExperience !== "") {
@@ -201,6 +218,26 @@ function normalizeOnboardingPayload(body: Record<string, any>): Record<string, a
   }
   for (const field of ["categoryIds", "subCategories", "eventTypes", "serviceCities"]) {
     if (body[field] !== undefined) out[field] = cleanStringArray(body[field], 100);
+  }
+  if (!Array.isArray(out.categoryIds) || out.categoryIds.length === 0) {
+    const combined = [
+      ...cleanStringArray(body.primaryCategoryId ? [body.primaryCategoryId] : [], 50),
+      ...cleanStringArray(body.secondaryCategoryIds, 50),
+    ];
+    const unique = Array.from(new Set(combined));
+    if (unique.length > 0) out.categoryIds = unique;
+  }
+  if ((!Array.isArray(out.subCategories) || out.subCategories.length === 0) && body.services !== undefined) {
+    const services = cleanStringArray(
+      Array.isArray(body.services)
+        ? body.services.map((s: any) => (s && typeof s === "object" ? s.name ?? s.id ?? "" : s))
+        : body.services,
+      100
+    );
+    if (services.length > 0) out.subCategories = services;
+  }
+  if (body.keywords !== undefined) {
+    out.keywords = cleanStringArray(body.keywords, 100);
   }
   if (body.socialLinks !== undefined) {
     out.socialLinks = body.socialLinks;
@@ -964,13 +1001,13 @@ export class PartnerService {
     body: Record<string, any>
   ): Promise<{ lead: Record<string, any> }> {
     const input = asRecord(body);
-    const type = cleanString(input.type, 20).toLowerCase();
+    const type = cleanString(input.type ?? input.partnerType, 20).toLowerCase();
     if (!(PARTNER_LEAD_TYPES as readonly string[]).includes(type)) {
       throw platformError("type must be 'vendor' or 'venue'.", 400, "INVALID_LEAD_TYPE");
     }
-    const name = cleanString(input.name, 200);
+    const name = cleanString(input.name ?? input.businessName, 200);
     if (!name) throw platformError("name is required.", 400, "LEAD_NAME_REQUIRED");
-    const phone = cleanString(input.phone, 40);
+    const phone = cleanString(input.phone ?? input.primaryPhone, 40);
     if (!isValidPhone(phone)) {
       throw platformError("A valid phone number is required.", 400, "LEAD_PHONE_REQUIRED");
     }
@@ -981,11 +1018,11 @@ export class PartnerService {
       type,
       name,
       category: cleanString(input.category, 200) || null,
-      contactPerson: cleanString(input.contactPerson, 200) || null,
+      contactPerson: cleanString(input.contactPerson ?? input.contactName, 200) || null,
       phone,
       whatsapp: cleanString(input.whatsapp, 40) || null,
       city: cleanString(input.city, 120) || null,
-      notes: cleanString(input.notes, 2000) || null,
+      notes: cleanString(input.notes ?? input.note, 2000) || null,
       eventId: cleanString(input.eventId, 200) || null,
       userId: cleanString(user?.uid, 200),
       requestedUserId: cleanString(input.userId, 200) || null,

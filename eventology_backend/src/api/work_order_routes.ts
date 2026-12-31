@@ -16,6 +16,21 @@ function userOf(req: Request): any {
   return (req as any).user || {};
 }
 
+async function attachChanges(user: any, workOrder: any): Promise<any> {
+  const workOrderId = String(workOrder?.workOrderId || workOrder?.id || "");
+  if (!workOrderId) return workOrder;
+  try {
+    const changes = await WorkOrderService.listChanges(user, workOrderId);
+    return { ...workOrder, changes, changeRequests: changes };
+  } catch {
+    return { ...workOrder, changes: [], changeRequests: [] };
+  }
+}
+
+async function attachChangesToList(user: any, workOrders: any[]): Promise<any[]> {
+  return Promise.all(workOrders.map((wo) => attachChanges(user, wo)));
+}
+
 // Static paths before /:id
 workOrderRouter.get("/", async (req: Request, res: Response) => {
   try {
@@ -23,7 +38,10 @@ workOrderRouter.get("/", async (req: Request, res: Response) => {
       status: typeof req.query.status === "string" ? req.query.status : undefined,
       type: typeof req.query.type === "string" ? req.query.type : undefined,
     });
-    res.status(200).json({ success: true, workOrders });
+    res.status(200).json({
+      success: true,
+      workOrders: await attachChangesToList(userOf(req), workOrders),
+    });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not list work orders.");
   }
@@ -33,7 +51,10 @@ workOrderRouter.get("/mine", async (req: Request, res: Response) => {
   try {
     const ownerId = typeof req.query.ownerId === "string" ? req.query.ownerId : undefined;
     const workOrders = await WorkOrderService.listMine(userOf(req), ownerId);
-    res.status(200).json({ success: true, workOrders });
+    res.status(200).json({
+      success: true,
+      workOrders: await attachChangesToList(userOf(req), workOrders),
+    });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not list your work orders.");
   }
@@ -65,7 +86,8 @@ workOrderRouter.post("/from-plan", async (req: Request, res: Response) => {
 workOrderRouter.get("/shared/:token", async (req: Request, res: Response) => {
   try {
     const result = await WorkOrderService.getSharedWorkOrder(String(req.params.token || ""));
-    res.status(200).json({ success: true, ...result });
+    const workOrder = await attachChanges(userOf(req), result.workOrder);
+    res.status(200).json({ success: true, ...result, workOrder });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not open shared work order.");
   }
@@ -74,7 +96,7 @@ workOrderRouter.get("/shared/:token", async (req: Request, res: Response) => {
 workOrderRouter.get("/:id", async (req: Request, res: Response) => {
   try {
     const workOrder = await WorkOrderService.getWorkOrder(userOf(req), String(req.params.id));
-    res.status(200).json({ success: true, workOrder });
+    res.status(200).json({ success: true, workOrder: await attachChanges(userOf(req), workOrder) });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not load work order.");
   }

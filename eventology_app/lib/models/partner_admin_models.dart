@@ -132,25 +132,31 @@ class PartnerLeadModel {
 
   factory PartnerLeadModel.fromMap(Map<String, dynamic> map) {
     final rawCats = map['categories'] ?? map['categoryIds'] ?? [];
+    final singleCategory = map['category'] ?? map['categoryId'];
     return PartnerLeadModel(
       leadId: (map['leadId'] ?? map['id'] ?? '').toString(),
       businessName:
           (map['businessName'] ?? map['name'] ?? map['venueName'] ?? '')
               .toString(),
-      contactName:
-          (map['contactName'] ?? map['fullName'] ?? map['ownerName'] ?? '')
-              .toString(),
+      contactName: (map['contactName'] ??
+              map['contactPerson'] ??
+              map['fullName'] ??
+              map['ownerName'] ??
+              '')
+          .toString(),
       phone: (map['phone'] ?? map['primaryPhone'] ?? map['mobile'] ?? '')
           .toString(),
       email: (map['email'] ?? '').toString(),
       city: (map['city'] ?? map['location'] ?? '').toString(),
-      partnerType: (map['partnerType'] ?? 'vendor').toString(),
+      partnerType: (map['partnerType'] ?? map['type'] ?? 'vendor').toString(),
       status: (map['status'] ?? 'new').toString(),
-      note: (map['note'] ?? map['notes'] ?? '').toString(),
+      note: (map['note'] ?? map['lastNote'] ?? map['notes'] ?? '').toString(),
       source: map['source']?.toString(),
       categories: rawCats is List
           ? rawCats.map((e) => e.toString()).toList()
-          : const [],
+          : singleCategory != null && singleCategory.toString().trim().isNotEmpty
+              ? [singleCategory.toString()]
+              : const [],
       createdAt: _parseDate(map['createdAt']),
       updatedAt: _parseDate(map['updatedAt']),
     );
