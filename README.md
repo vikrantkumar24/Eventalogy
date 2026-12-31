@@ -144,7 +144,9 @@ Eventalogy/
 
 > [!NOTE]
 > **Marketing Website & Studio Web (`eventalogy.com` / `studio.eventalogy.com`):**
-> The live Next.js 15 website is in the local checkout **`D:\Projects\Eventology-Website`**, which is a second worktree of this same GitHub repo (not a separate GitHub repo yet) on the website branch line (`ui/website-redesign`, currently integrated on local `integrate/studio-ux`). The `main` branch holds the core platform, Flutter app and backend. See **`REPO_ORGANIZATION.md`** for the full branch/worktree register and the proposed repo split plan.
+> The live Next.js 15 website is in the local checkout **`D:\Projects\Eventology-Website`**, which is a second worktree of this same GitHub repo (not a separate GitHub repo yet) on the website branch line (`integrate/studio-ux`). The `main` branch holds the core platform, Flutter app and backend. See **`REPO_ORGANIZATION.md`** for the active V2 build register (worktrees, feature scope, deployment gates) and the repo split plan.
+>
+> **Active V2 build (31 Dec 2026):** baseline `main` @ `477bf8d`; workstreams run in `platform-backend` (`feat/platform-backend-v2`), `vendor-app-update` (`feat/vendor-app-update`) and the website checkout `integrate/studio-ux`. Deployment gates: merge worktrees → backend/website/Flutter checks → DB seed dry-run then `--apply` → regenerate `DATABASE_STATE.md` → Cloud Run deploy → website build + MilesWeb web-live deploy after Studio alias/SSL/DNS → vendor web build to `app.eventalogy.com` → live smoke tests. APK is deferred; SMS is not enabled.
 
 ---
 
