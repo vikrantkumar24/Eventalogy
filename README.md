@@ -108,44 +108,43 @@ flowchart TB
 ```
 Eventalogy/
 ├── README.md                          # Platform documentation
+├── REPO_ORGANIZATION.md               # Living repo map, branch/worktree/PR register & split plan
 ├── AGENTS.md                          # Project rules for AI agents
-├── DATABASE_GUIDE.md / DATABASE_STATE.md  # Firestore schema + live counts
+├── DATABASE_GUIDE.md / DATABASE_STATE.md  # Firestore schema + live counts (state auto-generated)
 ├── INTERNAL_EMAILS.md                 # Team-only email guide (not public)
-├── firebase.json                      # Firebase Hosting (SPA) & Firestore emulator rules
+├── firebase.json / .firebaserc        # Firebase project, Firestore rules/indexes & Hosting config
 ├── architecture_specifications/       # Active specs (handover, contracts, integrations, security)
 ├── archive/                           # Historical docs, old configs, legacy code (not deployed)
+├── skills/ + .agents/ + skills-lock.json # Eventology planner skill, AI client configs, agent skills
+├── video_studio/                      # Standalone AI Video Studio scripts/assets (not app runtime)
+├── eventology_web/                    # Legacy Next.js skeleton (superseded by website worktree)
 │
 ├── eventology_app/                    # Unified Flutter Multiplatform Application
-│   ├── android/                       # Native Android container & Gradle build
-│   ├── ios/                           # Native iOS container & Xcode project
-│   ├── web/                           # Web application assets (index.html, manifest.json)
+│   ├── android/ ios/ web/ linux/ macos/ windows/  # Platform containers
 │   ├── lib/
 │   │   ├── main.dart                  # App bootstrap with HTML5 usePathUrlStrategy
-│   │   ├── core/
-│   │   │   ├── routing/app_router.dart # Public discovery & role-based route guards
-│   │   │   ├── theme/app_colors.dart  # Obsidian dark mode (#070709) & Gold (#FFD700)
-│   │   │   └── widgets/               # WebNavBar, WebFooter, ResponsiveWebContainer
-│   │   ├── features/
-│   │   │   ├── admin/                 # Executive governance, KYC, and escrow releases
-│   │   │   ├── user/                  # Storefront, Discovery, and Production Studio
-│   │   │   └── vendor/                # Vendor portal, RFQs, Calendar, Settlements
+│   │   ├── core/                      # Routing, theme, shared widgets, config
+│   │   ├── features/                  # admin/, user/ (storefront, discovery, Studio), vendor/
 │   │   └── services/                  # Firestore, Auth, Escrow, and RFQ APIs
-│   └── firestore.rules                # Production security rules
+│   ├── test/                          # Unit & widget tests
+│   ├── tool/                          # Build/upload helper scripts
+│   ├── firestore.rules                # Production security rules
+│   └── firestore.indexes.json         # Firestore composite indexes
 │
-├── eventology_backend/                # TypeScript / Node.js Engine
-│   └── src/
-│       ├── api/                       # Express routes (Admin, Escrow, RFQ, Operations)
-│       ├── services/                  # Spatial solver, CAD vectorizer, and ledger
-│       └── tests/                     # Jest test suites
+├── eventology_backend/                # TypeScript / Node.js Engine (Cloud Run)
+│   ├── src/                           # API routes, services, planner, tests
+│   ├── scripts/                       # Catalog/data admin scripts (database-info.js writes DATABASE_STATE.md)
+│   ├── Dockerfile                     # Cloud Run container image
+│   └── .env.example                   # Required environment variable checklist
 │
-└── packages/                          # MCP bridge package
-    └── eventology-mcp/               # Stdio MCP bridge (other packages archived)
+└── packages/                          # Live packages
+    └── eventology-mcp/                # Stdio MCP bridge (other prototypes archived)
 
 ```
 
 > [!NOTE]
-> **Marketing Website Repository / Branch:**  
-> The dedicated Next.js 15 marketing website (`eventalogy.com`) is maintained in its own dedicated branch: **`ui/website-redesign`** (and standalone folder **`Eventology-Website`**). The `main` branch is reserved strictly for the core product engineering platform, Flutter multiplatform app, and backend engine.
+> **Marketing Website & Studio Web (`eventalogy.com` / `studio.eventalogy.com`):**
+> The live Next.js 15 website is in the local checkout **`D:\Projects\Eventology-Website`**, which is a second worktree of this same GitHub repo (not a separate GitHub repo yet) on the website branch line (`ui/website-redesign`, currently integrated on local `integrate/studio-ux`). The `main` branch holds the core platform, Flutter app and backend. See **`REPO_ORGANIZATION.md`** for the full branch/worktree register and the proposed repo split plan.
 
 ---
 
