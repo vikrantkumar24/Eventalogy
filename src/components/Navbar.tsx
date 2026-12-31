@@ -11,6 +11,33 @@ interface NavItem {
   desc?: string;
 }
 
+const STUDIO_APP_URL = (process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com").replace(/\/+$/, "");
+
+function NavItemLink({
+  href,
+  className,
+  onClick,
+  children,
+}: {
+  href: string;
+  className?: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  if (/^https?:\/\//i.test(href)) {
+    return (
+      <a href={href} className={className} onClick={onClick}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className} onClick={onClick}>
+      {children}
+    </Link>
+  );
+}
+
 const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Product",
@@ -20,7 +47,11 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Shortlist", href: "/shortlist", desc: "Venues, vendors and packages saved in this browser" },
       { label: "Cost Estimate", href: "/cost-estimator", desc: "How event budgets are built" },
       { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
-      { label: "3D Event Studio", href: "/studio/3d", desc: "Walk through and edit weddings, corporate events and birthdays in 3D" },
+      {
+        label: "Eventalogy Studio",
+        href: STUDIO_APP_URL,
+        desc: "Sign in, plan in 2D, view in 3D and share read-only previews",
+      },
       { label: "Pricing", href: "/pricing", desc: "Packages listed by venues and partners" },
     ],
   },
@@ -158,7 +189,7 @@ export default function Navbar() {
                 <div className="absolute left-0 top-full z-50 w-72 pt-2">
                   <div className="rounded-2xl border border-borderLight bg-white p-2 shadow-card">
                     {group.items.map((item) => (
-                      <Link
+                      <NavItemLink
                         key={item.href + item.label}
                         href={item.href}
                         onClick={() => setOpenDropdown(null)}
@@ -170,7 +201,7 @@ export default function Navbar() {
                             {item.desc}
                           </p>
                         )}
-                      </Link>
+                      </NavItemLink>
                     ))}
                   </div>
                 </div>
@@ -194,7 +225,7 @@ export default function Navbar() {
           </Link>
           {isOnAppPage ? (
             <a
-              href="/studio/"
+              href={STUDIO_APP_URL}
               className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -252,14 +283,14 @@ export default function Navbar() {
                 {isOpen && (
                   <div className="space-y-1 pb-2 pl-3">
                     {group.items.map((item) => (
-                      <Link
+                      <NavItemLink
                         key={item.href + item.label}
                         href={item.href}
                         onClick={() => setMobileMenuOpen(false)}
                         className="block rounded-lg px-3 py-1.5 text-xs font-medium text-textSecondary hover:bg-background hover:text-textPrimary"
                       >
                         {item.label}
-                      </Link>
+                      </NavItemLink>
                     ))}
                   </div>
                 )}

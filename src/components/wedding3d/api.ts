@@ -320,6 +320,29 @@ export async function deleteCustomComponent(token: string, componentId: string):
   });
 }
 
+export interface PreviewShareResponse {
+  enabled: boolean;
+  token?: string;
+  slug?: string;
+  path?: string;
+}
+
+/** Enable or disable the public read-only preview link for a saved plan. */
+export async function setDesignPreviewShare(
+  token: string,
+  designId: string,
+  payload: { enabled: boolean; slug?: string }
+): Promise<PreviewShareResponse> {
+  return studioRequest<PreviewShareResponse>(
+    token,
+    `/${encodeURIComponent(designId)}/preview-share`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function assistantDesignEdit(
   token: string,
   designId: string,

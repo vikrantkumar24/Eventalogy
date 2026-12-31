@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Outfit, Sora } from "next/font/google";
 import "./globals.css";
 import AnalyticsProvider from "@/components/AnalyticsProvider";
 import SiteChrome from "@/components/SiteChrome";
+import { isStudioHostname, normalizeHostname } from "@/lib/studioHost";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");
 
@@ -123,33 +125,38 @@ const JSON_LD = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const host = normalizeHostname((await headers()).get("host") || "");
+  const isStudioHost = isStudioHostname(host);
+
   return (
     <html lang="en" className={`light ${outfit.variable} ${sora.variable}`}>
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
-          }}
-        />
-        <script async src="https://www.googletagmanager.com/gtag/js?id=G-1S2VP9J9WY" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer = window.dataLayer || [];
+        {!isStudioHost && (
+          <>
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{
+                __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
+              }}
+            />
+            <script async src="https://www.googletagmanager.com/gtag/js?id=G-1S2VP9J9WY" />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('consent', 'default', { analytics_storage: 'denied' });
 gtag('config', 'G-1S2VP9J9WY');`,
-          }}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `var _paq = window._paq = window._paq || [];
+              }}
+            />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `var _paq = window._paq = window._paq || [];
 _paq.push(['requireConsent']);
 _paq.push(['enableLinkTracking']);
 (function() {
@@ -159,14 +166,22 @@ _paq.push(['enableLinkTracking']);
   var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
   g.async=true; g.src=u+'matomo.js'; s.parentNode.insertBefore(g,s);
 })();`,
-          }}
-        />
+              }}
+            />
+          </>
+        )}
       </head>
       <body className="bg-[#FAF8F5] text-[#18181B] antialiased min-h-screen font-outfit selection:bg-[#FDE68A] selection:text-[#78350F] flex flex-col">
-        <Suspense fallback={null}>
-          <AnalyticsProvider />
-        </Suspense>
-        <SiteChrome>{children}</SiteChrome>
+        {isStudioHost ? (
+          <Suspense fallback={null}>{children}</Suspense>
+        ) : (
+          <>
+            <Suspense fallback={null}>
+              <AnalyticsProvider />
+            </Suspense>
+            <SiteChrome>{children}</SiteChrome>
+          </>
+        )}
       </body>
     </html>
   );
