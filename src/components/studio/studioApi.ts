@@ -340,6 +340,8 @@ export interface PartyRoom {
   status: string;
   locked: boolean;
   finalized: boolean;
+  completed: boolean;
+  maxMembers: number;
   members: PartyMember[];
   createdAt?: string;
   updatedAt?: string;
@@ -373,9 +375,15 @@ export function normalizeParty(raw: any, fallbackId = ""): PartyRoom {
     ownerId: source.ownerId ? String(source.ownerId) : source.ownerUid ? String(source.ownerUid) : undefined,
     designId: source.designId ? String(source.designId) : null,
     eventId: source.eventId ? String(source.eventId) : null,
-    status: status || (source.finalized ? "finalized" : "open"),
-    locked: Boolean(source.locked) || status === "locked",
-    finalized: Boolean(source.finalized) || status === "finalized",
+    status: status || (source.finalized || source.finalizedAt ? "finalized" : "open"),
+    locked: Boolean(source.locked) || status === "locked" || status === "completed",
+    finalized:
+      Boolean(source.finalized || source.finalizedAt) ||
+      status === "finalized" ||
+      status === "locked" ||
+      status === "completed",
+    completed: Boolean(source.completed) || status === "completed",
+    maxMembers: Math.max(1, Number(source.maxMembers ?? source.seatLimit) || 6),
     members,
     createdAt: source.createdAt || undefined,
     updatedAt: source.updatedAt || undefined,
@@ -446,6 +454,15 @@ export async function setPartyLocked(
 
 export async function finalizeParty(token: string, id: string): Promise<PartyRoom | null> {
   const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/finalize`, {
+    method: "POST",
+    body: {},
+    token,
+  });
+  return data && (data.room || data.party || data.id || data.members) ? normalizeParty(data, id) : null;
+}
+
+export async function completePartyRoom(token: string, id: string): Promise<PartyRoom | null> {
+  const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/complete`, {
     method: "POST",
     body: {},
     token,

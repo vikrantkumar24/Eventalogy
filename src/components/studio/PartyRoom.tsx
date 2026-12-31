@@ -24,6 +24,7 @@ import { listDesigns } from "@/components/wedding3d/api";
 import PlanCanvas from "./PlanCanvas";
 import { useStudioSession } from "./StudioSession";
 import {
+  completePartyRoom,
   createPartyRoom,
   finalizeParty,
   getPartyDesign,
@@ -267,9 +268,15 @@ export default function PartyRoom() {
     return member?.role || "viewer";
   }, [activeRoom, myUid]);
   const isOwner = myRole === "owner";
+  const isCompleted = Boolean(activeRoom?.completed) || activeRoom?.status === "completed";
   const isLocked = Boolean(activeRoom?.locked) || activeRoom?.status === "locked";
-  const isFinalized = Boolean(activeRoom?.finalized) || activeRoom?.status === "finalized";
-  const canEdit = (isOwner || myRole === "editor") && !isLocked && !isFinalized;
+  const isFinalized =
+    Boolean(activeRoom?.finalized) ||
+    activeRoom?.status === "finalized" ||
+    activeRoom?.status === "locked" ||
+    isCompleted;
+  const canEdit = (isOwner || myRole === "editor") && !isLocked && !isFinalized && !isCompleted;
+  const maxMembers = activeRoom?.maxMembers || 6;
 
   const inviteLink = activeRoom
     ? `${typeof window !== "undefined" ? window.location.origin : "https://studio.eventalogy.com"}${joinStudioPath(
@@ -359,6 +366,29 @@ export default function PartyRoom() {
       setConfirmFinalize(false);
     } catch (error) {
       setActionError(errText(error, "Could not finalize this room."));
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const completeRoom = async () => {
+    if (!token || !activeRoom || !isOwner || isCompleted) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Mark this event as completed? The party room becomes read-only for everyone."
+      )
+    ) {
+      return;
+    }
+    setActionError(null);
+    setActionBusy("complete");
+    try {
+      const updated = await completePartyRoom(token, activeRoom.id);
+      if (updated) setActiveRoom(updated);
+      else setActiveRoom({ ...activeRoom, completed: true, status: "completed", locked: true });
+    } catch (error) {
+      setActionError(errText(error, "Could not mark this event completed."));
     } finally {
       setActionBusy(null);
     }
@@ -515,9 +545,11 @@ export default function PartyRoom() {
                   Plan together in a shared Party room
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#a99c88]">
-                  Create a room and share the invite link or code with family and friends. Owners and
-                  editors can move, rotate, add or remove pieces in the shared 2D plan; viewers can
-                  watch live. The owner can lock the room or finalize it when everyone agrees.
+                  One paid event plan includes up to <strong className="text-[#f2d593]">6 people</strong>{" "}
+                  in the same Party room — shared plan, Stud AI context and history stay together
+                  until the event is completed. Owners and editors can move, rotate, add or remove
+                  pieces; viewers can watch live. The owner can lock edits, finalize the plan or mark
+                  the event completed when it is over.
                 </p>
               </div>
 
@@ -532,8 +564,8 @@ export default function PartyRoom() {
                   </p>
                   <h2 className="mt-1 text-base font-bold text-[#f7f0e2]">Have an invite code?</h2>
                   <p className="mt-1 text-[11px] leading-relaxed text-[#8f8069]">
-                    Enter the room code the owner shared with you. You will join as a viewer unless
-                    the owner gives you editor access.
+                    Enter the room code the owner shared with you. You will join as an editor with
+                    access to the shared plan; the owner can change your role to viewer at any time.
                   </p>
                   <label className="mt-4 block">
                     <span className={LABEL}>Room code</span>
@@ -926,10 +958,15 @@ export default function PartyRoom() {
                   <div className="rounded-3xl border border-[#3b3123] bg-[#15110d]/95 p-4">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
-                        Members ({activeRoom.members.length})
+                        Members ({activeRoom.members.length}/{maxMembers})
                       </p>
                       {isOwner && <span className="text-[9.5px] text-[#8f8069]">Owner controls</span>}
                     </div>
+                    {activeRoom.members.length >= maxMembers && (
+                      <p className="mt-1 text-[10px] text-[#e6c27a]">
+                        Party is full — {maxMembers} people are included in this paid event plan.
+                      </p>
+                    )}
                     <div className="mt-3 space-y-2">
                       {activeRoom.members.length === 0 && (
                         <p className="text-[11px] text-[#8f8069]">No members listed yet.</p>
@@ -1044,11 +1081,24 @@ export default function PartyRoom() {
                               Cancel
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => void completeRoom()}
+                            disabled={actionBusy !== null || isCompleted}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#3a3024] bg-[#17120e] px-3.5 py-2.5 text-xs font-bold text-[#c9bca6] transition hover:border-[#6b5736] disabled:opacity-45"
+                          >
+                            {actionBusy === "complete" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                            {isCompleted ? "Event completed" : "Mark event completed"}
+                          </button>
                         </div>
                       </>
                     ) : (
                       <p className="mt-1.5 text-[11px] leading-relaxed text-[#8f8069]">
-                        Only the room owner can change roles, lock or finalize this room.
+                        Only the room owner can change roles, lock, finalize or complete this room. Up to {maxMembers} people are included on one paid event plan.
                       </p>
                     )}
                     {activeRoom.designId && (
