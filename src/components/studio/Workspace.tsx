@@ -52,6 +52,7 @@ import {
   BUILTIN_LIBRARY,
   CC0_LIBRARY,
   LIBRARY_CATEGORIES,
+  STAGING_LIBRARY,
   catalogToLibraryItems,
   customComponentToLibraryItem,
   libraryItemToAddObject,
@@ -227,6 +228,7 @@ export default function Workspace() {
   const library = useMemo(
     () => [
       ...BUILTIN_LIBRARY,
+      ...STAGING_LIBRARY,
       ...CC0_LIBRARY,
       ...customComponents.map(customComponentToLibraryItem),
       ...catalog,
@@ -1131,6 +1133,7 @@ export default function Workspace() {
                       <p className="truncate text-[11.5px] font-semibold text-[#eadcc4]">{item.name}</p>
                       <p className="text-[9.5px] text-[#8f8069]">
                         {item.category} · {item.width}m × {item.depth}m
+                        {item.metadata?.planningOnly ? " · planning only" : ""}
                       </p>
                     </div>
                     <button

@@ -6,6 +6,7 @@ import {
   Building2,
   Flower2,
   GripVertical,
+  Layers,
   Lightbulb,
   Package,
   Palette,
@@ -38,6 +39,7 @@ interface StudioLeftPanelProps {
 
 const CATEGORY_ICON: Record<LibraryCategory, typeof Package> = {
   Structure: Building2,
+  Staging: Layers,
   Seating: Armchair,
   Catering: Utensils,
   Production: Lightbulb,
@@ -49,6 +51,7 @@ const CATEGORY_ICON: Record<LibraryCategory, typeof Package> = {
 
 const CATEGORY_COLOR: Record<LibraryCategory, string> = {
   Structure: "text-[#e6bf75] bg-[#2b2115]",
+  Staging: "text-[#a8d8ff] bg-[#13202e]",
   Seating: "text-[#f0b6b6] bg-[#2e1b1d]",
   Catering: "text-[#f3d28b] bg-[#2c2414]",
   Production: "text-[#b7c6f5] bg-[#1b2030]",
@@ -274,7 +277,9 @@ export default function StudioLeftPanel({
                         ? " · verified catalog"
                         : item.category === "CC0"
                           ? " · CC0 · planning only"
-                          : ""}
+                          : item.metadata?.planningOnly
+                            ? " · planning only"
+                            : ""}
                     </p>
                     {item.description && (
                       <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[#776b5a]">{item.description}</p>

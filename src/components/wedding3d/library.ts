@@ -3,6 +3,7 @@ import type { CatalogEquipmentItem, CustomComponent, Layer, LibraryItem } from "
 export const LIBRARY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "all", label: "All" },
   { id: "Structure", label: "Structure" },
+  { id: "Staging", label: "Staging" },
   { id: "Seating", label: "Seating" },
   { id: "Catering", label: "Catering" },
   { id: "Production", label: "Production" },
@@ -656,9 +657,241 @@ export const CC0_LIBRARY: LibraryItem[] = [
   },
 ];
 
+/**
+ * Original parametric staging & rigging pieces authored by Eventalogy.
+ * Inspired by common industry dimensions (290/300mm box truss, 2m segments,
+ * 2x1m stage decks) but built from scratch as procedural Three.js geometry.
+ * Planning-only visuals: never billable, no price, no load/engineering rating.
+ * Reference notes: docs/STUDIO_3D_TRUSS_REFERENCE.md
+ */
+export const STAGING_LIBRARY: LibraryItem[] = [
+  {
+    id: "staging-box-truss-2m",
+    name: "Box Truss Segment 2m (290mm)",
+    category: "Staging",
+    type: "staging_box_truss",
+    layer: "rigging",
+    shape: "rect",
+    width: 2.0,
+    depth: 0.29,
+    height: 0.29,
+    description:
+      "Original 290mm box truss segment with four aluminium chords, diagonal lacing and bolted end plates. Planning-only visual, no load rating.",
+    tags: ["staging", "truss", "box truss", "290mm", "300mm", "2m", "rigging", "aluminium"],
+    keywords: [
+      "box truss",
+      "truss segment",
+      "truss 2m",
+      "2m truss",
+      "290mm truss",
+      "300mm truss",
+      "truss",
+      "stage truss",
+      "rigging",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      standardSizeMm: 290,
+      note: "Generic industry reference dimensions; not engineering or load data.",
+    },
+    color: "#c7cad0",
+  },
+  {
+    id: "staging-truss-goalpost",
+    name: "Truss Goalpost Portal 6×4.2m",
+    category: "Staging",
+    type: "staging_truss_goalpost",
+    layer: "rigging",
+    shape: "rect",
+    width: 6.0,
+    depth: 0.8,
+    height: 4.2,
+    description:
+      "Ground-supported truss goalpost: two 290mm box-truss legs on steel base plates with outriggers and a top beam. Planning-only visual, no load rating.",
+    tags: ["staging", "truss", "goalpost", "goal post", "portal", "frame", "arch", "rigging"],
+    keywords: [
+      "goalpost",
+      "goal post",
+      "truss goalpost",
+      "truss portal",
+      "portal frame",
+      "truss frame",
+      "truss arch",
+      "stage portal",
+      "entry arch",
+      "truss",
+      "rigging",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      standardSizeMm: 290,
+      note: "Ground support shown for planning only; ballast and engineering are not verified.",
+    },
+    color: "#b9bcc2",
+  },
+  {
+    id: "staging-truss-tower-par",
+    name: "Truss Tower with Par Bar 4.5m",
+    category: "Staging",
+    type: "staging_truss_tower_par",
+    layer: "rigging",
+    shape: "rect",
+    width: 2.4,
+    depth: 1.2,
+    height: 4.5,
+    description:
+      "Vertical box-truss tower on a ballasted base with a horizontal par light bar and warm wash fixtures. Planning-only visual.",
+    tags: ["staging", "truss", "tower", "par bar", "light bar", "lighting", "rigging"],
+    keywords: [
+      "truss tower with par bar",
+      "truss tower with par light",
+      "truss tower light bar",
+      "truss tower with lights",
+      "truss tower",
+      "lighting tower",
+      "par bar",
+      "par can tower",
+      "light bar",
+      "stage lighting tower",
+      "truss",
+      "rigging",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      standardSizeMm: 290,
+      note: "Lighting placement visual only; no power, aiming or rigging certification.",
+    },
+    color: "#b9bcc2",
+  },
+  {
+    id: "staging-stage-deck-2x1",
+    name: "Modular Stage Deck 2×1m",
+    category: "Staging",
+    type: "staging_stage_deck",
+    layer: "stage",
+    shape: "rect",
+    width: 2.0,
+    depth: 1.0,
+    height: 0.4,
+    description:
+      "Modular 2×1m staging deck with black non-slip top, aluminium frame and telescopic legs. Adjust height in Properties. Planning-only visual.",
+    tags: ["staging", "stage", "deck", "platform", "riser", "modular", "stage deck"],
+    keywords: [
+      "stage deck",
+      "stage platform",
+      "modular stage",
+      "stage riser",
+      "stage block",
+      "deck",
+      "riser",
+      "platform",
+      "staging",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      moduleSizeM: "2x1",
+      note: "Generic modular deck proportions; check actual deck load and height with vendor.",
+    },
+    color: "#25262b",
+  },
+  {
+    id: "staging-stage-steps",
+    name: "Stage Riser Steps",
+    category: "Staging",
+    type: "staging_stage_steps",
+    layer: "stage",
+    shape: "rect",
+    width: 1.2,
+    depth: 0.9,
+    height: 0.6,
+    description:
+      "Modular stage access steps with aluminium stringers and anti-slip treads. Height sets the step count and Depth sets the run. Planning-only visual.",
+    tags: ["staging", "stage", "steps", "stairs", "riser", "access", "staircase"],
+    keywords: [
+      "stage steps",
+      "stage stairs",
+      "riser steps",
+      "stage access",
+      "stairs",
+      "steps",
+      "staircase",
+      "riser",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      stepRiserM: 0.18,
+      note: "Simplified access steps for layout planning; verify building codes and handrails.",
+    },
+    color: "#9aa0a6",
+  },
+  {
+    id: "staging-truss-led-wall",
+    name: "Truss-Mounted LED Video Wall",
+    category: "Staging",
+    type: "staging_truss_led_wall",
+    layer: "equipment",
+    shape: "rect",
+    width: 4.0,
+    depth: 0.7,
+    height: 2.8,
+    description:
+      "Modular LED video wall hung in a ground-supported box-truss frame with visible cabinet seams. Planning-only visual.",
+    tags: ["staging", "truss", "led", "video wall", "screen", "vision", "rigging"],
+    keywords: [
+      "truss led wall",
+      "led video wall",
+      "video wall",
+      "led screen",
+      "truss screen",
+      "led wall",
+      "vision panel",
+      "screen wall",
+      "led",
+      "screen",
+    ],
+    metadata: {
+      planningOnly: true,
+      billable: false,
+      original: true,
+      referenceOnly: true,
+      license: "Eventalogy original",
+      standardSizeMm: 290,
+      note: "Screen size and pitch are visual estimates only; confirm cabinet spec with vendor.",
+    },
+    color: "#2a2340",
+  },
+];
+
 /** Normalize an equipment category/name to a parametric 3D builder type. */
 export function builderTypeForEquipment(category: string, name: string): string {
   const hay = `${category} ${name}`.toLowerCase();
+  // Original staging/rigging builders (before generic stage/truss/led fallbacks).
+  if (hay.includes("box truss") || hay.includes("truss segment") || /\btruss\s*[123](\.\d+)?\s*m\b/.test(hay)) return "staging_box_truss";
+  if (hay.includes("goal post") || hay.includes("goalpost") || hay.includes("truss portal") || hay.includes("truss frame")) return "staging_truss_goalpost";
+  if (hay.includes("truss tower") || hay.includes("lighting tower")) return "staging_truss_tower_par";
+  if (hay.includes("stage deck") || hay.includes("modular stage") || hay.includes("stage riser")) return "staging_stage_deck";
+  if (hay.includes("stage stair") || hay.includes("stage step") || hay.includes("riser step")) return "staging_stage_steps";
+  if (hay.includes("truss") && (hay.includes("led") || hay.includes("screen") || hay.includes("video wall"))) return "staging_truss_led_wall";
   if (hay.includes("cocktail")) return "cocktail_table";
   if (hay.includes("cabaret")) return "cabaret_table";
   if (hay.includes("round_table") || hay.includes("round table") || hay.includes("banquet table")) return "round_table";

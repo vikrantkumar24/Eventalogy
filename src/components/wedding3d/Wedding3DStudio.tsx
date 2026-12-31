@@ -89,6 +89,7 @@ import {
 import {
   BUILTIN_LIBRARY,
   CC0_LIBRARY,
+  STAGING_LIBRARY,
   catalogToLibraryItems,
   compressReferenceImage,
   customComponentToLibraryItem,
@@ -426,6 +427,7 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
   const library = useMemo(
     () => [
       ...BUILTIN_LIBRARY,
+      ...STAGING_LIBRARY,
       ...CC0_LIBRARY,
       ...customComponents.map(customComponentToLibraryItem),
       ...catalog,
