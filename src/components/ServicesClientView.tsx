@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -307,11 +307,28 @@ const SERVICE_CHAPTERS = [
 
 export default function ServicesClientView() {
   const [activeIdx, setActiveIdx] = useState(0);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const pillRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const active = EVENT_TYPES[activeIdx];
   const ActiveIcon = active.icon;
 
   const prev = () => setActiveIdx((i) => (i - 1 + EVENT_TYPES.length) % EVENT_TYPES.length);
   const next = () => setActiveIdx((i) => (i + 1) % EVENT_TYPES.length);
+
+  // Smoothly scroll the carousel rail so the active pill stays centered in view
+  useEffect(() => {
+    const rail = railRef.current;
+    const pill = pillRefs.current[activeIdx];
+    if (!rail || !pill) return;
+    const targetLeft = pill.offsetLeft - rail.clientWidth / 2 + pill.clientWidth / 2;
+    rail.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  }, [activeIdx]);
+
+  const scrollRail = (dir: -1 | 1) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    rail.scrollBy({ left: dir * 240, behavior: "smooth" });
+  };
 
   return (
     <div className="bg-background">
@@ -349,22 +366,53 @@ export default function ServicesClientView() {
           </div>
         </div>
 
-        {/* Airy typographic selector pills */}
-        <div className="mt-7 flex flex-wrap gap-2">
-          {EVENT_TYPES.map((ev, idx) => (
-            <button
-              key={ev.id}
-              type="button"
-              onClick={() => setActiveIdx(idx)}
-              className={`rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-[13px] ${
-                idx === activeIdx
-                  ? "bg-ink text-white shadow-sm"
-                  : "border border-ink/12 bg-white/80 text-textSecondary hover:border-accent hover:text-textPrimary"
-              }`}
+        {/* Single-row horizontal pill carousel with edge fades & arrow controls */}
+        <div className="relative mt-7 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => scrollRail(-1)}
+            aria-label="Scroll event pills left"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/12 bg-white text-textSecondary transition hover:border-accent hover:text-textPrimary sm:inline-flex"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+          </button>
+
+          <div className="relative min-w-0 flex-1">
+            <div
+              ref={railRef}
+              className="flex flex-nowrap items-center gap-2 overflow-x-auto scroll-smooth py-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {ev.label}
-            </button>
-          ))}
+              {EVENT_TYPES.map((ev, idx) => (
+                <button
+                  key={ev.id}
+                  ref={(el) => {
+                    pillRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  onClick={() => setActiveIdx(idx)}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold transition-all sm:text-[13px] ${
+                    idx === activeIdx
+                      ? "bg-ink text-white shadow-sm"
+                      : "border border-ink/12 bg-white/85 text-textSecondary hover:border-accent hover:text-textPrimary"
+                  }`}
+                >
+                  {ev.label}
+                </button>
+              ))}
+            </div>
+            {/* Soft right/left fade cues */}
+            <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-background to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent" />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => scrollRail(1)}
+            aria-label="Scroll event pills right"
+            className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/12 bg-white text-textSecondary transition hover:border-accent hover:text-textPrimary sm:inline-flex"
+          >
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
 
         {/* Single Spacious Editorial Spotlight Stage */}
