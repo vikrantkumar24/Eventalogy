@@ -5,12 +5,16 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   ChevronDown,
   ClipboardList,
+  CreditCard,
   FileText,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
+  ShieldCheck,
   ThumbsDown,
 } from "lucide-react";
 import { listDesigns } from "@/components/wedding3d/api";
@@ -20,13 +24,24 @@ import { useStudioSession } from "./StudioSession";
 import {
   approveWorkOrderChange,
   createWorkOrderFromPlan,
+  createWorkOrderPaymentOrder,
+  DEFAULT_PAYMENT_MODEL_ID,
+  DEFAULT_PAYMENT_PLANS,
+  fetchPaymentPlans,
+  fetchPlanningFee,
   formatInr,
   getRememberedPlanPartners,
+  isPaymentPlanId,
   listMyWorkOrders,
   rejectWorkOrderChange,
+  verifyPayment,
+  type PaymentPlan,
+  type PaymentPlanId,
   type RememberedPartner,
   type WorkOrder,
   type WorkOrderChange,
+  type WorkOrderPaymentMilestone,
+  type WorkOrderPaymentOrder,
 } from "./studioApi";
 import { joinStudioPath, useStudioBase } from "./studioPaths";
 
@@ -58,6 +73,11 @@ function statusText(status: string): string {
 
 function awaitingOwnerApproval(status: string): boolean {
   return status.toLowerCase() === "pending_owner";
+}
+
+function isPaymentReadyStatus(status: string): boolean {
+  const s = status.toLowerCase();
+  return s === "accepted" || s === "change_approved";
 }
 
 function scheduleLine(entry: any, index: number): string {
@@ -98,6 +118,7 @@ export default function WorkOrders() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [createNote, setCreateNote] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>(DEFAULT_PAYMENT_PLANS);
 
   useEffect(() => {
     if (!user) return;
@@ -139,6 +160,17 @@ export default function WorkOrders() {
         setDesignId((prev) => prev || list?.[0]?.designId || "");
       })
       .catch(() => setMyDesigns([]));
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    fetchPaymentPlans(token)
+      .then((plans) => {
+        if (Array.isArray(plans) && plans.length > 0) setPaymentPlans(plans);
+      })
+      .catch(() => {
+        // Keep the built-in 4 plan definitions when metadata cannot be fetched.
+      });
   }, [token]);
 
   useEffect(() => {
@@ -465,7 +497,7 @@ export default function WorkOrders() {
             </div>
           )}
 
-          {loading ? (
+          {loading && orders.length === 0 ? (
             <div className="flex items-center gap-2 rounded-2xl border border-[#2f281f] bg-[#120f0c] px-4 py-6 text-sm text-[#b8aa93]">
               <Loader2 className="h-4 w-4 animate-spin text-[#d6b25e]" /> Loading your work orders…
             </div>
@@ -623,8 +655,8 @@ export default function WorkOrders() {
                           )}
                         </div>
 
-                        {/* Payment schedule */}
-                        {order.paymentSchedule.length > 0 && (
+                        {/* Payment schedule (pre-acceptance preview only; accepted orders use the payment panel below) */}
+                        {!isPaymentReadyStatus(order.status) && order.paymentSchedule.length > 0 && (
                           <div>
                             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
                               Payment schedule (client instalments)
@@ -641,6 +673,16 @@ export default function WorkOrders() {
                             </div>
                           </div>
                         )}
+
+                        {/* Pay now / Client instalments */}
+                        <WorkOrderPaymentPanel
+                          order={order}
+                          token={token}
+                          userEmail={user?.email}
+                          userDisplayName={user?.displayName}
+                          plans={paymentPlans}
+                          onRefresh={() => setReloadTick((n) => n + 1)}
+                        />
 
                         {/* Changes */}
                         <div>
@@ -724,6 +766,728 @@ export default function WorkOrders() {
             </div>
           )}
         </main>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Pay now / Client instalments panel                                  */
+/* ------------------------------------------------------------------ */
+
+interface PlanMilestoneRow {
+  key: string;
+  label: string;
+  percent?: number;
+  ratio?: number;
+  amount: number;
+  paid: boolean;
+  next: boolean;
+}
+
+function formatTranchePercent(percent?: number, ratio?: number): string | null {
+  if (typeof percent === "number" && Number.isFinite(percent)) return `${percent}%`;
+  if (typeof ratio === "number" && Number.isFinite(ratio)) return `${Math.round(ratio * 100)}%`;
+  return null;
+}
+
+function buildPlanRows(
+  plan: PaymentPlan,
+  total: number,
+  storedModel: string,
+  storedMilestones: WorkOrderPaymentMilestone[],
+  paidKeys: Set<string>,
+  nextUnpaidKey: string | null
+): PlanMilestoneRow[] {
+  const sameModel = storedModel === plan.id;
+  let allocated = 0;
+  return plan.tranches.map((tranche, index) => {
+    const isLast = index === plan.tranches.length - 1;
+    const computed = isLast
+      ? Math.round(Math.max(0, total - allocated) * 100) / 100
+      : Math.round(total * tranche.ratio * 100) / 100;
+    allocated = Math.round((allocated + computed) * 100) / 100;
+    const stored = sameModel ? storedMilestones.find((m) => m.key === tranche.key) : undefined;
+    const storedAmount = stored?.amount;
+    const amount =
+      typeof storedAmount === "number" && Number.isFinite(storedAmount) && storedAmount > 0
+        ? storedAmount
+        : computed;
+    const paid = paidKeys.has(tranche.key);
+    return {
+      key: tranche.key,
+      label: stored?.label || tranche.label || tranche.key,
+      percent: tranche.percent ?? Math.round(tranche.ratio * 100),
+      ratio: tranche.ratio,
+      amount,
+      paid,
+      next: !paid && nextUnpaidKey === tranche.key,
+    };
+  });
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  const w = window as any;
+  if (typeof w.Razorpay === "function") return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => finish(typeof w.Razorpay === "function"), 12000);
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[data-eventalogy-razorpay="1"]'
+    );
+    if (existing) {
+      existing.addEventListener(
+        "load",
+        () => {
+          window.clearTimeout(timer);
+          finish(typeof w.Razorpay === "function");
+        },
+        { once: true }
+      );
+      existing.addEventListener(
+        "error",
+        () => {
+          window.clearTimeout(timer);
+          finish(false);
+        },
+        { once: true }
+      );
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.eventalogyRazorpay = "1";
+    script.onload = () => {
+      window.clearTimeout(timer);
+      finish(typeof w.Razorpay === "function");
+    };
+    script.onerror = () => {
+      window.clearTimeout(timer);
+      script.remove();
+      finish(false);
+    };
+    document.body.appendChild(script);
+  });
+}
+
+function WorkOrderPaymentPanel({
+  order,
+  token,
+  userEmail,
+  userDisplayName,
+  plans,
+  onRefresh,
+}: {
+  order: WorkOrder;
+  token: string | null;
+  userEmail?: string | null;
+  userDisplayName?: string | null;
+  plans: PaymentPlan[];
+  onRefresh: () => void;
+}) {
+  const ready = isPaymentReadyStatus(order.status);
+  const acceptedTotal = Number(order.acceptedQuoteTotal) || Number(order.quotedTotal) || 0;
+  const storedMilestones = order.paymentMilestones;
+  const safePlans = plans.length > 0 ? plans : DEFAULT_PAYMENT_PLANS;
+  const storedModelRaw = (order.paymentModel || "").toLowerCase();
+  const storedModel = isPaymentPlanId(storedModelRaw) ? storedModelRaw : "";
+  const paidKeys = useMemo(
+    () => new Set(storedMilestones.filter((m) => m.status === "paid").map((m) => m.key)),
+    [storedMilestones]
+  );
+  const nextUnpaid = storedMilestones.find((m) => m.status !== "paid") || null;
+  const initialPlanId: PaymentPlanId = storedModel || DEFAULT_PAYMENT_MODEL_ID;
+
+  const [selectedPlanId, setSelectedPlanId] = useState<PaymentPlanId>(initialPlanId);
+  const [selectedTrancheKey, setSelectedTrancheKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [result, setResult] = useState<WorkOrderPaymentOrder | null>(null);
+  const [verified, setVerified] = useState(false);
+  const [checkoutState, setCheckoutState] = useState<
+    "none" | "opened" | "unavailable" | "script_failed"
+  >("none");
+  const [feeInfo, setFeeInfo] = useState<{
+    planningFee: number;
+    tierLabel: string;
+    threeDMode: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!token || !ready || !(acceptedTotal > 0)) return;
+    let cancelled = false;
+    fetchPlanningFee(token, acceptedTotal)
+      .then((fee) => {
+        if (!cancelled) {
+          setFeeInfo({
+            planningFee: fee.planningFee,
+            tierLabel: fee.tierLabel,
+            threeDMode: fee.threeDMode,
+          });
+        }
+      })
+      .catch(() => {
+        // The fee note still renders with a generic server-resolved message.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, ready, acceptedTotal]);
+
+  const selectedPlan =
+    safePlans.find((p) => p.id === selectedPlanId) ||
+    safePlans.find((p) => p.id === DEFAULT_PAYMENT_MODEL_ID) ||
+    safePlans[0];
+
+  const planRows = useMemo(
+    () =>
+      buildPlanRows(
+        selectedPlan,
+        acceptedTotal,
+        storedModel,
+        storedMilestones,
+        paidKeys,
+        nextUnpaid?.key ?? null
+      ),
+    [selectedPlan, acceptedTotal, storedModel, storedMilestones, paidKeys, nextUnpaid?.key]
+  );
+  const nextPlanRow = planRows.find((row) => !row.paid) || null;
+  const chosenRow = selectedTrancheKey
+    ? planRows.find((row) => row.key === selectedTrancheKey && !row.paid) || null
+    : null;
+  const selectedRow = chosenRow || nextPlanRow;
+
+  const labelForTranche = (key?: string | null): string => {
+    if (!key) return "Instalment";
+    const fromPlan = planRows.find((row) => row.key === key)?.label;
+    if (fromPlan) return fromPlan;
+    const fromStored = storedMilestones.find((m) => m.key === key)?.label;
+    if (fromStored) return fromStored;
+    const fromAnyPlan = safePlans
+      .flatMap((p) => p.tranches)
+      .find((t) => t.key === key)?.label;
+    return fromAnyPlan || key;
+  };
+
+  const verifyCheckoutPayment = async (payload: any) => {
+    const razorpay_order_id =
+      typeof payload?.razorpay_order_id === "string" ? payload.razorpay_order_id : "";
+    const razorpay_payment_id =
+      typeof payload?.razorpay_payment_id === "string" ? payload.razorpay_payment_id : "";
+    const razorpay_signature =
+      typeof payload?.razorpay_signature === "string" ? payload.razorpay_signature : "";
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      setCheckoutState("none");
+      setError(
+        "Checkout finished without verification details, so the payment was not verified. If money was deducted, contact support with your order ID."
+      );
+      onRefresh();
+      return;
+    }
+    if (!token) {
+      setError(
+        "Your session expired before the payment could be verified. Sign in again, then contact support with your payment ID."
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const verification = await verifyPayment(token, {
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+      });
+      setVerified(true);
+      setCheckoutState("none");
+      setInfo(verification.message || "Payment verified successfully.");
+      onRefresh();
+    } catch (err) {
+      setCheckoutState("none");
+      setError(
+        `Payment could not be verified on the server: ${errText(
+          err,
+          "verification failed"
+        )}. If money was deducted, contact support with payment ID ${razorpay_payment_id}.`
+      );
+      onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const launchCheckout = (created: WorkOrderPaymentOrder, keyId: string) => {
+    const RazorpayCtor = (window as any).Razorpay;
+    if (typeof RazorpayCtor !== "function") {
+      setCheckoutState("script_failed");
+      setError(
+        "Razorpay checkout is not available in this browser. The order was created; no payment was taken."
+      );
+      return;
+    }
+    const options = {
+      key: keyId,
+      amount: created.amount,
+      currency: created.currency || "INR",
+      name: "Eventalogy",
+      description: `Work order payment · ${labelForTranche(created.milestoneTranche)}`,
+      order_id: created.orderId,
+      prefill: {
+        ...(userDisplayName ? { name: userDisplayName } : {}),
+        ...(userEmail ? { email: userEmail } : {}),
+      },
+      notes: {
+        workOrderId: order.id,
+        paymentId: created.paymentId,
+        ...(created.milestoneTranche ? { milestoneTranche: created.milestoneTranche } : {}),
+      },
+      theme: { color: "#c9a24f" },
+      handler: (response: any) => {
+        void verifyCheckoutPayment(response);
+      },
+      modal: {
+        ondismiss: () => {
+          setCheckoutState("none");
+          setInfo((prev) =>
+            prev ||
+            "Checkout closed before payment. The payment order is saved and can be retried — no payment was taken yet."
+          );
+          onRefresh();
+        },
+      },
+    };
+    try {
+      const checkout = new RazorpayCtor(options);
+      if (checkout && typeof checkout.on === "function") {
+        checkout.on("payment.failed", (failure: any) => {
+          const description =
+            failure?.error?.description ||
+            failure?.error?.reason ||
+            "Payment failed inside Razorpay checkout.";
+          setError(`Razorpay checkout reported: ${description}`);
+        });
+      }
+      setCheckoutState("opened");
+      setInfo("Razorpay checkout opened. Complete the payment in the Razorpay window.");
+      checkout.open();
+    } catch {
+      setCheckoutState("none");
+      setError(
+        "Could not open Razorpay checkout. The order was created; no payment was taken."
+      );
+    }
+  };
+
+  const startPayment = async (body: { paymentModel?: string; milestoneTranche?: string }) => {
+    if (!token || busy) return;
+    if (!(acceptedTotal > 0)) {
+      setError("This work order has no accepted total yet, so an online payment cannot be started.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setInfo(null);
+    setVerified(false);
+    setCheckoutState("none");
+    try {
+      const created = await createWorkOrderPaymentOrder(token, order.id, body);
+      setResult(created);
+      if (!created.keyId) {
+        setCheckoutState("unavailable");
+        setInfo(
+          created.isTestMode
+            ? "Payment order created in Razorpay test mode, but no public key is configured on the server, so the hosted checkout cannot open. No payment was taken."
+            : "Payment order created on the server, but no Razorpay public key was returned, so the hosted checkout cannot open. No payment was taken."
+        );
+        onRefresh();
+        return;
+      }
+      const scriptLoaded = await loadRazorpayCheckoutScript();
+      if (!scriptLoaded) {
+        setCheckoutState("script_failed");
+        setError(
+          "The Razorpay checkout script could not be loaded (check your connection or content blocker). The order was created; no payment was taken."
+        );
+        onRefresh();
+        return;
+      }
+      launchCheckout(created, created.keyId);
+    } catch (err) {
+      setError(errText(err, "Could not create the payment order."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!ready) {
+    return (
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
+          Pay now / Client instalments
+        </p>
+        <div className="mt-2 flex items-start gap-2 rounded-2xl border border-[#2c251c] bg-[#120f0c] p-3 text-[11px] leading-relaxed text-[#9c8e79]">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8f8069]" />
+          <div>
+            <p className="font-semibold text-[#d8c9b2]">
+              Payments open after vendor accepts this work order.
+            </p>
+            <p className="mt-0.5">
+              Current status: {statusText(order.status)}. Online payment unlocks once the vendor
+              accepts the quote (or an approved change updates it). The planning fee is billed
+              separately.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
+        Pay now / Client instalments
+      </p>
+      <div className="mt-2 rounded-2xl border border-[#2c251c] bg-[#120f0c] p-3">
+        {/* Current stored schedule */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold text-[#f1e4cc]">
+            Current payment schedule
+            {storedModel ? ` · ${storedModel.replace(/_/g, "-")}` : ""}
+          </p>
+          <span className="text-[10.5px] text-[#9c8e79]">
+            Accepted total:{" "}
+            <span className="font-semibold text-[#8fe3b3]">{formatInr(acceptedTotal)}</span>
+          </span>
+        </div>
+        {storedMilestones.length === 0 ? (
+          <p className="mt-2 text-[11px] leading-relaxed text-[#9c8e79]">
+            No instalment schedule is stored on this work order — the full accepted total is payable
+            in one payment.
+          </p>
+        ) : (
+          <div className="mt-2 space-y-1.5">
+            {storedMilestones.map((milestone) => {
+              const milestonePaid = milestone.status === "paid";
+              const isNext = !milestonePaid && nextUnpaid?.key === milestone.key;
+              const percentLabel = formatTranchePercent(milestone.percent, milestone.ratio);
+              return (
+                <div
+                  key={milestone.key}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[11px] ${
+                    isNext
+                      ? "border-[#c9a24f]/60 bg-[#1a150e]"
+                      : "border-[#2c251c] bg-[#0f0c09]"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#e8dcc8]">
+                      {milestone.label}
+                      {isNext && (
+                        <span className="ml-2 rounded-full border border-[#5d4a27] bg-[#221a10] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#e6c27a]">
+                          Next due
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-[#8f8069]">
+                      {[percentLabel, formatInr(milestone.amount)].filter(Boolean).join(" · ")}
+                      {milestone.paidAt
+                        ? ` · paid ${new Date(milestone.paidAt).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}`
+                        : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[9.5px] font-semibold ${statusTone(milestone.status)}`}
+                  >
+                    {statusText(milestone.status)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {nextUnpaid ? (
+          <button
+            type="button"
+            onClick={() => void startPayment({})}
+            disabled={busy || !token}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-4 py-2.5 text-xs font-bold text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CreditCard className="h-3.5 w-3.5" />
+            )}
+            Pay next instalment · {nextUnpaid.label} · {formatInr(nextUnpaid.amount)}
+          </button>
+        ) : storedMilestones.length > 0 ? (
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#2b4a36] bg-[#12241a] px-3 py-2 text-[11px] font-semibold text-[#8fe3b3]">
+            <CheckCircle2 className="h-3.5 w-3.5" /> All instalments on this work order are marked
+            paid.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void startPayment({})}
+            disabled={busy || !token || !(acceptedTotal > 0)}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-4 py-2.5 text-xs font-bold text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CreditCard className="h-3.5 w-3.5" />
+            )}
+            Pay full accepted total · {formatInr(acceptedTotal)}
+          </button>
+        )}
+
+        {/* Planning fee note */}
+        <div className="mt-2 rounded-xl border border-[#2c3530] bg-[#101a15] px-3 py-2 text-[10.5px] leading-relaxed text-[#9cc4ae]">
+          <span className="font-semibold text-[#a7e9c3]">Planning fee (billed separately):</span>{" "}
+          {feeInfo
+            ? `${formatInr(feeInfo.planningFee)} (${feeInfo.tierLabel}${
+                feeInfo.threeDMode && feeInfo.threeDMode !== "none"
+                  ? ` · 3D ${feeInfo.threeDMode}`
+                  : ""
+              })`
+            : "resolved by the server from the accepted quote"}{" "}
+          — billed to the client separately and never deducted from the vendor&apos;s accepted
+          quote. Instalments apply to the accepted quote only.
+        </div>
+
+        {/* Plan selector */}
+        <div className="mt-3">
+          <p className="text-[11px] font-bold text-[#f1e4cc]">
+            Choose a payment plan (client instalment timing)
+          </p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-[#8f8069]">
+            Plans only split when the client pays; the vendor still receives 100% of the accepted
+            quote. Default is 30-50-20.
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {safePlans.map((plan) => {
+              const active = plan.id === selectedPlan.id;
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlanId(plan.id);
+                    setSelectedTrancheKey(null);
+                  }}
+                  disabled={busy}
+                  aria-pressed={active}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${
+                    active
+                      ? "border-[#c9a24f] bg-[#1c160e]"
+                      : "border-[#2c251c] bg-[#0f0c09] hover:border-[#6b5736]"
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#f1e4cc]">{plan.label}</span>
+                    {plan.id === DEFAULT_PAYMENT_MODEL_ID && (
+                      <span className="rounded-full border border-[#4b3c23] px-1.5 py-0.5 text-[9px] font-semibold text-[#e4bf72]">
+                        Default
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] leading-snug text-[#9c8e79]">
+                    {plan.description || plan.tranches.map((t) => `${t.percent}%`).join(" / ")}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-2 space-y-1.5">
+            {planRows.map((row) => {
+              const active = selectedRow?.key === row.key;
+              return (
+                <button
+                  key={row.key}
+                  type="button"
+                  onClick={() => setSelectedTrancheKey(row.key)}
+                  disabled={busy || row.paid}
+                  aria-pressed={active}
+                  className={`flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-[11px] transition ${
+                    active
+                      ? "border-[#c9a24f] bg-[#1a150e]"
+                      : "border-[#2c251c] bg-[#0f0c09] hover:border-[#6b5736]"
+                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-[#e8dcc8]">{row.label}</span>
+                    <span className="mt-0.5 block text-[10px] text-[#8f8069]">
+                      {[formatTranchePercent(row.percent, row.ratio), formatInr(row.amount)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {row.next ? " · next unpaid" : ""}
+                    </span>
+                  </span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[9.5px] font-semibold ${
+                      row.paid
+                        ? statusTone("paid")
+                        : active
+                          ? "border-[#c9a24f] bg-[#221a10] text-[#f1d189]"
+                          : "border-[#3a3024] bg-[#17120e] text-[#c9bca6]"
+                    }`}
+                  >
+                    {row.paid ? "Paid" : active ? "Selected" : "Choose"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedRow ? (
+            <button
+              type="button"
+              onClick={() =>
+                void startPayment({
+                  paymentModel: selectedPlan.id,
+                  milestoneTranche: selectedRow.key,
+                })
+              }
+              disabled={busy || !token}
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-4 py-2.5 text-xs font-bold text-[#1b1308] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CreditCard className="h-3.5 w-3.5" />
+              )}
+              Pay {selectedPlan.label} · {selectedRow.label} · {formatInr(selectedRow.amount)}
+            </button>
+          ) : (
+            <p className="mt-2 rounded-xl border border-[#2b4a36] bg-[#12241a] px-3 py-2 text-[11px] text-[#8fe3b3]">
+              Every instalment in the {selectedPlan.label} plan is already marked paid.
+            </p>
+          )}
+        </div>
+
+        {error && (
+          <p className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#6b2d34] bg-[#2a1317] px-3 py-2 text-[11px] leading-relaxed text-[#ffb4bc]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{error}</span>
+          </p>
+        )}
+        {info && (
+          <p
+            className={`mt-2 flex items-start gap-1.5 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+              verified
+                ? "border-[#2b4a36] bg-[#12241a] text-[#8fe3b3]"
+                : "border-[#4b3c23] bg-[#1c160e] text-[#e6cf9c]"
+            }`}
+          >
+            {verified ? (
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{info}</span>
+          </p>
+        )}
+
+        {result && (
+          <div className="mt-2 rounded-xl border border-[#2c251c] bg-[#0f0c09] p-3 text-[10.5px] text-[#b8aa93]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#d6b25e]">
+              Payment order details · {verified ? "verified" : "not paid yet"}
+            </p>
+            <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
+              <p>
+                Order ID:{" "}
+                <span className="break-all font-mono text-[#e8dcc8]">{result.orderId}</span>
+              </p>
+              <p>
+                Payment record:{" "}
+                <span className="break-all font-mono text-[#e8dcc8]">
+                  {result.paymentId || "—"}
+                </span>
+              </p>
+              <p>
+                Amount:{" "}
+                <span className="font-semibold text-[#f2d593]">
+                  {formatInr(result.amount / 100)}
+                </span>{" "}
+                ({result.currency})
+              </p>
+              <p>
+                Instalment:{" "}
+                <span className="font-semibold text-[#e8dcc8]">
+                  {labelForTranche(result.milestoneTranche)}
+                  {result.paymentModel ? ` · ${result.paymentModel.replace(/_/g, "-")}` : ""}
+                </span>
+              </p>
+              <p>
+                Accepted total:{" "}
+                <span className="font-semibold text-[#8fe3b3]">
+                  {formatInr(result.acceptedQuoteTotal ?? acceptedTotal)}
+                </span>
+              </p>
+              <p>
+                Planning fee (billed separately):{" "}
+                <span className="font-semibold text-[#a7e9c3]">
+                  {formatInr(result.planningFee)}
+                  {result.planningTier ? ` · ${result.planningTier.replace(/_/g, " ")}` : ""}
+                </span>
+              </p>
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {result.isExisting && (
+                <span className="rounded-full border border-[#5d4a27] bg-[#221a10] px-2 py-0.5 text-[9.5px] font-semibold text-[#e6c27a]">
+                  Existing pending order reused
+                </span>
+              )}
+              {result.isTestMode && (
+                <span className="rounded-full border border-[#5d4a27] bg-[#221a10] px-2 py-0.5 text-[9.5px] font-semibold text-[#e6c27a]">
+                  Server test mode
+                </span>
+              )}
+              {!result.keyId && (
+                <span className="rounded-full border border-[#3a3024] bg-[#17120e] px-2 py-0.5 text-[9.5px] font-semibold text-[#c9bca6]">
+                  Checkout key not configured
+                </span>
+              )}
+              {verified && (
+                <span className="rounded-full border border-[#2b4a36] bg-[#12241a] px-2 py-0.5 text-[9.5px] font-semibold text-[#8fe3b3]">
+                  Payment verified
+                </span>
+              )}
+            </div>
+            {checkoutState === "unavailable" && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#8f8069]">
+                The server created this order but did not return a Razorpay key, so the Razorpay
+                checkout window cannot open. Do not treat this as a completed payment.
+              </p>
+            )}
+            {checkoutState === "script_failed" && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#8f8069]">
+                The Razorpay checkout script did not load, so the payment window did not open. No
+                payment was taken.
+              </p>
+            )}
+            {(checkoutState === "opened" || verified) && (
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#8f8069]">
+                {verified
+                  ? "Server signature verification passed. Refreshing your work orders."
+                  : "Finish the payment in the Razorpay window. This panel only shows verified status after the server checks the signature."}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

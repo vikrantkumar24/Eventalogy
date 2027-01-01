@@ -18,6 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/resources", priority: 0.8, changeFrequency: "weekly" },
     { path: "/support", priority: 0.8, changeFrequency: "monthly" },
     { path: "/releases", priority: 0.7, changeFrequency: "weekly" },
+    { path: "/download", priority: 0.4, changeFrequency: "monthly" },
     { path: "/masoom-sharma", priority: 0.85, changeFrequency: "daily" },
     { path: "/privacy", priority: 0.3, changeFrequency: "monthly" },
     { path: "/terms", priority: 0.3, changeFrequency: "monthly" },

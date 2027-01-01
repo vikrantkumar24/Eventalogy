@@ -64,6 +64,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "How payments work", href: "/pricing#payments", desc: "Milestone payments and settlements" },
       { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
       { label: "Web Studio & Partner app", href: "/app", desc: "Browser Studio for clients & admins; Android app for vendors & venues" },
+      { label: "Android app downloads", href: "/download", desc: "Partner app 1.0.0 APK & AAB test builds" },
     ],
   },
   {

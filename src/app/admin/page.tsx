@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Boxes,
   Building2,
   ClipboardList,
   RefreshCw,
@@ -13,10 +14,12 @@ import {
 } from "lucide-react";
 import {
   fetchPlanningFeeTiers,
+  listAdminComponents,
   listAdminOutbox,
   listAdminPartners,
   listAdminPartnerLeads,
   listAdminWorkOrders,
+  type AdminComponent,
   type AdminOutboxRecord,
   type AdminPartner,
   type AdminPartnerLead,
@@ -40,6 +43,8 @@ interface OverviewState {
   partners?: AdminPartner[];
   leads?: AdminPartnerLead[];
   orders?: AdminWorkOrder[];
+  components?: AdminComponent[];
+  componentsTotal?: number;
   outbox?: AdminOutboxRecord[];
   channels?: OutboxChannels | null;
   tiers?: PlanningFeeTier[];
@@ -113,10 +118,11 @@ export default function AdminOverviewPage() {
     };
 
     (async () => {
-      const [partners, leads, orders, outboxResult, tiers] = await Promise.all([
+      const [partners, leads, orders, componentsResult, outboxResult, tiers] = await Promise.all([
         safe(() => listAdminPartners(), "Partners"),
         safe(() => listAdminPartnerLeads(), "Partner leads"),
         safe(() => listAdminWorkOrders({}), "Work orders"),
+        safe(() => listAdminComponents({ limit: 500 }), "3D components"),
         safe(() => listAdminOutbox({}), "Outbox"),
         safe(() => fetchPlanningFeeTiers(), "Planning fees"),
       ]);
@@ -125,6 +131,8 @@ export default function AdminOverviewPage() {
         partners: partners ?? undefined,
         leads: leads ?? undefined,
         orders: orders ?? undefined,
+        components: componentsResult?.components,
+        componentsTotal: componentsResult?.total,
         outbox: outboxResult?.outbox,
         channels: outboxResult?.channels ?? null,
         tiers: tiers ?? undefined,
@@ -141,6 +149,8 @@ export default function AdminOverviewPage() {
   const partners = state?.partners;
   const leads = state?.leads;
   const orders = state?.orders;
+  const components = state?.components;
+  const componentsTotal = state?.componentsTotal;
   const outbox = state?.outbox;
   const channels = state?.channels;
   const tiers = state?.tiers;
@@ -158,7 +168,8 @@ export default function AdminOverviewPage() {
           <h1 className={`mt-1 ${ADMIN_H2}`}>Console overview</h1>
           <p className={ADMIN_SUBTITLE}>
             Live counts from the Eventalogy backend. Open a section to review partner approvals,
-            work partner leads, send draft work orders or inspect the notification outbox.
+            work partner leads, send draft work orders, manage the 3D component catalog or inspect
+            the notification outbox.
           </p>
         </div>
         <button
@@ -183,7 +194,7 @@ export default function AdminOverviewPage() {
         <LoadingRow label="Loading admin overview…" />
       ) : (
         <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <OverviewCard
               href="/admin/partners"
               cta="Review partners"
@@ -229,6 +240,23 @@ export default function AdminOverviewPage() {
                 <MiniStat label="Draft" value={count(orders, (o) => o.status === "draft")} />
                 <MiniStat label="Sent" value={count(orders, (o) => o.status === "sent")} />
                 <MiniStat label="Accepted" value={count(orders, (o) => o.status === "accepted")} />
+              </div>
+            </OverviewCard>
+
+            <OverviewCard
+              href="/admin/components"
+              cta="Open 3D components"
+              icon={Boxes}
+              title="3D components"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <MiniStat
+                  label="Total"
+                  value={components ? componentsTotal ?? components.length : null}
+                />
+                <MiniStat label="Active" value={count(components, (c) => c.active)} />
+                <MiniStat label="Inactive" value={count(components, (c) => !c.active)} />
+                <MiniStat label="Custom" value={count(components, (c) => c.source === "custom")} />
               </div>
             </OverviewCard>
 

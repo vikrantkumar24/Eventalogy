@@ -11,12 +11,19 @@ import { getStudioAuth } from "@/components/wedding3d/firebaseAuth";
 export class AdminApiError extends Error {
   status: number;
   code?: string;
+  fieldErrors?: Array<{ field: string; message: string }>;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    fieldErrors?: Array<{ field: string; message: string }>
+  ) {
     super(message);
     this.name = "AdminApiError";
     this.status = status;
     this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -86,10 +93,19 @@ async function adminFetch<T>(
       (typeof data?.error === "string" && data.error) ||
       (typeof data?.message === "string" && data.message) ||
       undefined;
+    const fieldErrors = Array.isArray(data?.errors)
+      ? data.errors
+          .filter((item: any) => item && typeof item === "object" && (item.field || item.message))
+          .map((item: any) => ({
+            field: String(item.field ?? ""),
+            message: String(item.message ?? ""),
+          }))
+      : [];
     throw new AdminApiError(
       friendlyStatus(response.status, fallback),
       response.status,
-      typeof data?.code === "string" ? data.code : undefined
+      typeof data?.code === "string" ? data.code : undefined,
+      fieldErrors.length > 0 ? fieldErrors : undefined
     );
   }
 
@@ -717,4 +733,335 @@ export async function fetchPlanningFeeTiers(): Promise<PlanningFeeTier[]> {
       };
     })
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* 3D design component catalog (admin CRUD)                            */
+/* ------------------------------------------------------------------ */
+
+export const ADMIN_COMPONENT_CATEGORIES = [
+  "seating",
+  "table",
+  "stage",
+  "truss",
+  "lighting",
+  "sound",
+  "led",
+  "power",
+  "tent",
+  "venue",
+  "decor",
+  "catering",
+  "sanitation",
+  "security",
+  "av",
+  "sfx",
+  "photo",
+  "registration",
+  "barricade",
+  "furniture",
+  "other",
+] as const;
+
+export const ADMIN_COMPONENT_LAYERS = [
+  "venue",
+  "decor",
+  "equipment",
+  "seating",
+  "catering",
+  "power",
+  "av",
+] as const;
+
+export const ADMIN_COMPONENT_GEOMETRY_KINDS = [
+  "box",
+  "cylinder",
+  "round_table",
+  "rect_table",
+  "chair",
+  "sofa",
+  "stool",
+  "stage",
+  "riser",
+  "steps",
+  "ramp",
+  "runway",
+  "podium",
+  "dance_floor",
+  "truss_bar",
+  "truss_tower",
+  "truss_arch",
+  "goalpost",
+  "roof",
+  "tent",
+  "pagoda",
+  "shamiana",
+  "panel",
+  "line_array",
+  "speaker",
+  "subwoofer",
+  "microphone",
+  "mixer",
+  "monitor",
+  "dj_console",
+  "light",
+  "moving_head",
+  "followspot",
+  "chandelier",
+  "blinder",
+  "led_wall",
+  "screen",
+  "projector",
+  "generator",
+  "distro",
+  "cable_ramp",
+  "fuel_bund",
+  "toilet",
+  "toilet_trailer",
+  "handwash",
+  "bar",
+  "counter",
+  "buffet",
+  "food_stall",
+  "arch",
+  "mandap",
+  "backdrop",
+  "entry_gate",
+  "floral",
+  "centerpiece",
+  "planter",
+  "signage",
+  "photo_booth",
+  "registration_desk",
+  "security_gate",
+  "security_post",
+  "first_aid",
+  "green_room",
+  "barricade",
+  "cooler",
+  "fan",
+  "heater",
+  "sfx",
+  "other",
+] as const;
+
+export const COMPONENT_DEFAULT_LAYER_BY_CATEGORY: Record<string, string> = {
+  seating: "seating",
+  table: "seating",
+  stage: "equipment",
+  truss: "equipment",
+  lighting: "equipment",
+  sound: "av",
+  led: "av",
+  power: "power",
+  tent: "venue",
+  venue: "venue",
+  decor: "decor",
+  catering: "catering",
+  sanitation: "venue",
+  security: "venue",
+  av: "av",
+  sfx: "equipment",
+  photo: "decor",
+  registration: "venue",
+  barricade: "venue",
+  furniture: "seating",
+  other: "decor",
+};
+
+export interface AdminComponentMaterial {
+  color: string;
+  metalness: number;
+  roughness: number;
+  opacity: number;
+}
+
+export interface AdminComponent {
+  componentId: string;
+  name: string;
+  category: string;
+  layer: string;
+  geometryKind: string;
+  geometryParams: Record<string, any>;
+  widthM: number;
+  depthM: number;
+  heightM: number;
+  footprintM2: number;
+  material: AdminComponentMaterial;
+  tags: string[];
+  symbol: string;
+  has3D: boolean;
+  has2D: boolean;
+  active: boolean;
+  version: number;
+  source: string;
+  deactivationReason?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  raw: Record<string, any>;
+}
+
+export function normalizeAdminComponent(raw: any, fallbackId = ""): AdminComponent {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const str = (value: unknown) =>
+    value === undefined || value === null ? undefined : String(value);
+  const geo =
+    source.geometry && typeof source.geometry === "object" && !Array.isArray(source.geometry)
+      ? (source.geometry as Record<string, any>)
+      : {};
+  const mat =
+    source.material && typeof source.material === "object" && !Array.isArray(source.material)
+      ? (source.material as Record<string, any>)
+      : {};
+  const numOr = (value: unknown, fallback: number) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const category = String(source.category ?? "other").toLowerCase();
+  return {
+    componentId: String(source.componentId ?? source.id ?? fallbackId ?? ""),
+    name: String(source.name ?? source.componentId ?? "Component"),
+    category,
+    layer: String(
+      source.layer ?? COMPONENT_DEFAULT_LAYER_BY_CATEGORY[category] ?? "decor"
+    ).toLowerCase(),
+    geometryKind: String(geo.kind ?? "box").toLowerCase(),
+    geometryParams:
+      geo.params && typeof geo.params === "object" && !Array.isArray(geo.params)
+        ? (geo.params as Record<string, any>)
+        : {},
+    widthM: numOr(source.widthM, 0),
+    depthM: numOr(source.depthM, 0),
+    heightM: numOr(source.heightM, 0),
+    footprintM2: numOr(source.footprintM2, 0),
+    material: {
+      color: typeof mat.color === "string" ? mat.color : "#c9c2b6",
+      metalness: numOr(mat.metalness, 0),
+      roughness: numOr(mat.roughness, 0.7),
+      opacity: numOr(mat.opacity, 1),
+    },
+    tags: Array.isArray(source.tags)
+      ? source.tags.map((t: unknown) => String(t)).filter(Boolean)
+      : [],
+    symbol: String(source.symbol ?? ""),
+    has3D: source.has3D !== false,
+    has2D: source.has2D !== false,
+    active: source.active !== false,
+    version: numOr(source.version, 1),
+    source: String(source.source ?? "custom"),
+    deactivationReason: source.deactivationReason
+      ? String(source.deactivationReason)
+      : undefined,
+    createdAt: str(source.createdAt),
+    updatedAt: str(source.updatedAt),
+    raw: source,
+  };
+}
+
+export interface AdminComponentList {
+  components: AdminComponent[];
+  total: number;
+  categories: string[];
+}
+
+export async function listAdminComponents(
+  filters: {
+    q?: string;
+    category?: string;
+    includeInactive?: boolean;
+    limit?: number;
+  } = {}
+): Promise<AdminComponentList> {
+  const data = await adminFetch<any>(
+    `admin/components${qs({
+      q: filters.q,
+      category: filters.category,
+      includeInactive: filters.includeInactive === false ? "false" : "true",
+      limit: filters.limit ?? 500,
+    })}`
+  );
+  const raw = Array.isArray(data?.components) ? data.components : Array.isArray(data) ? data : [];
+  return {
+    components: raw
+      .filter((item: any) => item && typeof item === "object")
+      .map((item: any) => normalizeAdminComponent(item)),
+    total:
+      typeof data?.total === "number" && Number.isFinite(data.total) ? data.total : raw.length,
+    categories: Array.isArray(data?.categories)
+      ? data.categories.map((c: unknown) => String(c))
+      : [],
+  };
+}
+
+export interface AdminComponentPayload {
+  componentId?: string;
+  name?: string;
+  category?: string;
+  layer?: string;
+  widthM?: number | string;
+  depthM?: number | string;
+  heightM?: number | string;
+  geometry?: { kind?: string; params?: Record<string, any> };
+  material?: {
+    color?: string;
+    metalness?: number | string;
+    roughness?: number | string;
+    opacity?: number | string;
+  };
+  tags?: string[];
+  symbol?: string;
+  has3D?: boolean;
+  has2D?: boolean;
+  active?: boolean;
+}
+
+export async function createAdminComponent(
+  payload: AdminComponentPayload
+): Promise<AdminComponent> {
+  const data = await adminFetch<any>("admin/components", { method: "POST", body: payload });
+  if (!data?.component || typeof data.component !== "object") {
+    throw new AdminApiError("The server did not return the created component.", 502);
+  }
+  return normalizeAdminComponent(data.component);
+}
+
+export async function updateAdminComponent(
+  componentId: string,
+  payload: AdminComponentPayload
+): Promise<AdminComponent> {
+  const data = await adminFetch<any>(`admin/components/${encodeURIComponent(componentId)}`, {
+    method: "PATCH",
+    body: payload,
+  });
+  if (!data?.component || typeof data.component !== "object") {
+    throw new AdminApiError("The server did not return the updated component.", 502);
+  }
+  return normalizeAdminComponent(data.component, componentId);
+}
+
+/** Soft deactivate (DELETE) or re-activate (PATCH active:true) a component. */
+export async function setAdminComponentActive(
+  componentId: string,
+  active: boolean,
+  reason?: string
+): Promise<AdminComponent> {
+  if (active) {
+    const data = await adminFetch<any>(`admin/components/${encodeURIComponent(componentId)}`, {
+      method: "PATCH",
+      body: { active: true },
+    });
+    if (!data?.component || typeof data.component !== "object") {
+      throw new AdminApiError("The server did not return the updated component.", 502);
+    }
+    return normalizeAdminComponent(data.component, componentId);
+  }
+  const trimmed = (reason || "").trim();
+  const data = await adminFetch<any>(
+    `admin/components/${encodeURIComponent(componentId)}${qs({ reason: trimmed || undefined })}`,
+    { method: "DELETE" }
+  );
+  if (!data?.component || typeof data.component !== "object") {
+    throw new AdminApiError("The server did not return the deactivated component.", 502);
+  }
+  return normalizeAdminComponent(data.component, componentId);
 }

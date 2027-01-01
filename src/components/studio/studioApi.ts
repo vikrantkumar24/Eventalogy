@@ -941,6 +941,34 @@ export interface WorkOrderChange {
   raw: Record<string, any>;
 }
 
+export interface WorkOrderPaymentMilestone {
+  key: string;
+  label: string;
+  ratio?: number;
+  percent?: number;
+  amount?: number;
+  status: string;
+  paidAt?: string;
+  raw: Record<string, any>;
+}
+
+export type PaymentPlanId = "30_50_20" | "80_20" | "50_50" | "full_100";
+
+export interface PaymentPlanTranche {
+  key: string;
+  ratio: number;
+  percent: number;
+  label: string;
+  stage?: string;
+}
+
+export interface PaymentPlan {
+  id: PaymentPlanId;
+  label: string;
+  description: string;
+  tranches: PaymentPlanTranche[];
+}
+
 export interface WorkOrder {
   id: string;
   title: string;
@@ -948,6 +976,9 @@ export interface WorkOrder {
   quotedTotal?: number;
   acceptedQuoteTotal?: number;
   paymentSchedule: any[];
+  paymentModel?: string;
+  paymentScheduleTotal?: number;
+  paymentMilestones: WorkOrderPaymentMilestone[];
   scopeItems: WorkOrderScopeItem[];
   changes: WorkOrderChange[];
   createdAt?: string;
@@ -1025,6 +1056,23 @@ function normalizeChange(raw: any, index: number): WorkOrderChange {
   };
 }
 
+function normalizePaymentMilestone(raw: any, index: number): WorkOrderPaymentMilestone {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const ratio = num(source.ratio);
+  const percent = num(source.percent) ?? (ratio !== undefined ? Math.round(ratio * 100) : undefined);
+  const key = String(source.key ?? source.milestone ?? source.id ?? `milestone-${index + 1}`);
+  return {
+    key,
+    label: String(source.label ?? source.name ?? source.title ?? source.stage ?? key),
+    ratio,
+    percent,
+    amount: num(source.amount ?? source.value ?? source.amountRupees ?? source.total),
+    status: String(source.status ?? "pending").toLowerCase(),
+    paidAt: source.paidAt ? String(source.paidAt) : undefined,
+    raw: source,
+  };
+}
+
 export function normalizeWorkOrder(raw: any): WorkOrder {
   const source = raw?.workOrder ?? raw ?? {};
   const scopeRaw = Array.isArray(source.scopeItems)
@@ -1039,19 +1087,31 @@ export function normalizeWorkOrder(raw: any): WorkOrder {
     : Array.isArray(source.changeRequests)
       ? source.changeRequests
       : [];
+  const scheduleObject =
+    source.paymentSchedule &&
+    typeof source.paymentSchedule === "object" &&
+    !Array.isArray(source.paymentSchedule)
+      ? (source.paymentSchedule as Record<string, any>)
+      : null;
+  const scheduleMilestonesRaw = Array.isArray(source.paymentSchedule)
+    ? source.paymentSchedule
+    : Array.isArray(scheduleObject?.milestones)
+      ? (scheduleObject!.milestones as any[])
+      : Array.isArray(source.instalments)
+        ? source.instalments
+        : [];
   return {
     id: String(source.id ?? source.workOrderId ?? source.orderId ?? ""),
     title: String(source.title ?? source.eventTitle ?? source.name ?? "Work order"),
     status: String(source.status ?? "draft").toLowerCase(),
     quotedTotal: num(source.quotedTotal ?? source.total),
     acceptedQuoteTotal: num(source.acceptedQuoteTotal ?? source.acceptedTotal),
-    paymentSchedule: Array.isArray(source.paymentSchedule)
-      ? source.paymentSchedule
-      : Array.isArray(source.paymentSchedule?.milestones)
-        ? source.paymentSchedule.milestones
-        : Array.isArray(source.instalments)
-          ? source.instalments
-          : [],
+    paymentSchedule: scheduleMilestonesRaw,
+    paymentModel: scheduleObject?.model ? String(scheduleObject.model).toLowerCase() : undefined,
+    paymentScheduleTotal: num(scheduleObject?.total),
+    paymentMilestones: scheduleMilestonesRaw.map((entry: any, index: number) =>
+      normalizePaymentMilestone(entry, index)
+    ),
     scopeItems: scopeRaw.map(normalizeScopeItem),
     changes: changesRaw.map(normalizeChange),
     createdAt: source.createdAt || undefined,
@@ -1157,6 +1217,216 @@ export async function createWorkOrderFromPlan(
     token,
   });
   return maybeWorkOrder(data, "");
+}
+
+/* ------------------------------------------------------------------ */
+/* Work-order client payments (Razorpay)                               */
+/* ------------------------------------------------------------------ */
+
+export const PAYMENT_PLAN_IDS: PaymentPlanId[] = ["30_50_20", "80_20", "50_50", "full_100"];
+export const DEFAULT_PAYMENT_MODEL_ID: PaymentPlanId = "30_50_20";
+
+export const DEFAULT_PAYMENT_PLANS: PaymentPlan[] = [
+  {
+    id: "30_50_20",
+    label: "30-50-20",
+    description: "30% at booking, 50% before production, 20% on completion",
+    tranches: [
+      { key: "booking_30", ratio: 0.3, percent: 30, label: "30% Booking Deposit", stage: "Booking" },
+      { key: "production_50", ratio: 0.5, percent: 50, label: "50% Production Payment", stage: "Production" },
+      { key: "final_20", ratio: 0.2, percent: 20, label: "20% Completion Balance", stage: "Completion" },
+    ],
+  },
+  {
+    id: "80_20",
+    label: "80-20",
+    description: "80% at booking, 20% on completion",
+    tranches: [
+      { key: "booking_80", ratio: 0.8, percent: 80, label: "80% Booking Payment", stage: "Booking" },
+      { key: "final_20", ratio: 0.2, percent: 20, label: "20% Completion Balance", stage: "Completion" },
+    ],
+  },
+  {
+    id: "50_50",
+    label: "50-50",
+    description: "50% at booking, 50% on completion",
+    tranches: [
+      { key: "booking_50", ratio: 0.5, percent: 50, label: "50% Booking Payment", stage: "Booking" },
+      { key: "final_50", ratio: 0.5, percent: 50, label: "50% Completion Balance", stage: "Completion" },
+    ],
+  },
+  {
+    id: "full_100",
+    label: "100% at once",
+    description: "Full amount paid once at checkout",
+    tranches: [{ key: "full", ratio: 1, percent: 100, label: "100% Full Payment", stage: "Full payment" }],
+  },
+];
+
+export function isPaymentPlanId(value: unknown): value is PaymentPlanId {
+  return typeof value === "string" && (PAYMENT_PLAN_IDS as string[]).includes(value);
+}
+
+function normalizePaymentPlans(raw: any): PaymentPlan[] {
+  const list = Array.isArray(raw?.models) ? raw.models : Array.isArray(raw) ? raw : [];
+  const byId = new Map<PaymentPlanId, PaymentPlan>();
+  for (const item of list) {
+    const id = String(item?.id ?? "").toLowerCase();
+    if (!isPaymentPlanId(id)) continue;
+    const tranchesRaw = Array.isArray(item?.tranches) ? item.tranches : [];
+    const tranches: PaymentPlanTranche[] = tranchesRaw
+      .map((t: any) => {
+        const ratio = num(t?.ratio) ?? 0;
+        return {
+          key: String(t?.key ?? ""),
+          ratio,
+          percent: num(t?.percent) ?? Math.round(ratio * 100),
+          label: String(t?.label ?? t?.key ?? "Instalment"),
+          stage: t?.stage ? String(t.stage) : undefined,
+        };
+      })
+      .filter((t: PaymentPlanTranche) => Boolean(t.key));
+    if (tranches.length === 0) continue;
+    byId.set(id, {
+      id,
+      label: String(item?.label ?? id),
+      description: String(item?.description ?? ""),
+      tranches,
+    });
+  }
+  const ordered = PAYMENT_PLAN_IDS.map((id) => byId.get(id)).filter(
+    (plan): plan is PaymentPlan => Boolean(plan)
+  );
+  return ordered.length > 0 ? ordered : DEFAULT_PAYMENT_PLANS;
+}
+
+/** Load the backend payment plan metadata (tranche keys/ratios), with a safe fallback. */
+export async function fetchPaymentPlans(token: string): Promise<PaymentPlan[]> {
+  const data = await studioFetch<any>("payments/models", { token });
+  return normalizePaymentPlans(data);
+}
+
+export interface WorkOrderPaymentOrder {
+  success: boolean;
+  orderId: string;
+  paymentId: string;
+  /** Amount in paise, as returned by Razorpay / the backend. */
+  amount: number;
+  currency: string;
+  isExisting: boolean;
+  workOrderId: string;
+  eventId?: string | null;
+  paymentModel?: string | null;
+  milestoneTranche?: string | null;
+  acceptedQuoteTotal?: number;
+  paymentSchedule?: {
+    model?: string;
+    total?: number;
+    milestones: WorkOrderPaymentMilestone[];
+  };
+  planningFee?: number;
+  planningTier?: string;
+  threeDMode?: string;
+  planningFeeBilledSeparately: boolean;
+  keyId: string | null;
+  isTestMode?: boolean;
+  raw: Record<string, any>;
+}
+
+/**
+ * POST /api/work-orders/:id/payment-order (owner only).
+ * Backend enforces accepted / change_approved status; amount derives from the
+ * accepted quote, never from client-supplied values.
+ */
+export async function createWorkOrderPaymentOrder(
+  token: string,
+  workOrderId: string,
+  input: { paymentModel?: string; milestoneTranche?: string; eventId?: string } = {}
+): Promise<WorkOrderPaymentOrder> {
+  const body: Record<string, unknown> = {};
+  if (input.paymentModel) body.paymentModel = input.paymentModel;
+  if (input.milestoneTranche) body.milestoneTranche = input.milestoneTranche;
+  if (input.eventId) body.eventId = input.eventId;
+  const data = await studioFetch<any>(
+    `work-orders/${encodeURIComponent(workOrderId)}/payment-order`,
+    { method: "POST", body, token }
+  );
+  const orderId = String(data?.orderId ?? "");
+  if (!orderId) {
+    throw new StudioApiError(
+      "The payment order response was incomplete. No payment was started.",
+      502,
+      "PAYMENT_ORDER_INCOMPLETE"
+    );
+  }
+  const scheduleRaw =
+    data?.paymentSchedule && typeof data.paymentSchedule === "object"
+      ? (data.paymentSchedule as Record<string, any>)
+      : null;
+  const amount = num(data?.amount);
+  return {
+    success: data?.success !== false,
+    orderId,
+    paymentId: String(data?.paymentId ?? ""),
+    amount: amount !== undefined ? amount : 0,
+    currency: String(data?.currency ?? "INR"),
+    isExisting: data?.isExisting === true,
+    workOrderId: String(data?.workOrderId ?? workOrderId),
+    eventId: data?.eventId ? String(data.eventId) : data?.eventId === null ? null : undefined,
+    paymentModel: data?.paymentModel
+      ? String(data.paymentModel)
+      : data?.paymentModel === null
+        ? null
+        : undefined,
+    milestoneTranche: data?.milestoneTranche
+      ? String(data.milestoneTranche)
+      : data?.milestoneTranche === null
+        ? null
+        : undefined,
+    acceptedQuoteTotal: num(data?.acceptedQuoteTotal),
+    paymentSchedule: scheduleRaw
+      ? {
+          model: scheduleRaw.model ? String(scheduleRaw.model) : undefined,
+          total: num(scheduleRaw.total),
+          milestones: Array.isArray(scheduleRaw.milestones)
+            ? scheduleRaw.milestones.map((m: any, index: number) => normalizePaymentMilestone(m, index))
+            : [],
+        }
+      : undefined,
+    planningFee: num(data?.planningFee),
+    planningTier: data?.planningTier ? String(data.planningTier) : undefined,
+    threeDMode: data?.threeDMode ? String(data.threeDMode) : undefined,
+    planningFeeBilledSeparately: data?.planningFeeBilledSeparately !== false,
+    keyId: typeof data?.keyId === "string" && data.keyId.trim() ? data.keyId.trim() : null,
+    isTestMode: data?.isTestMode === true,
+    raw: data && typeof data === "object" ? data : {},
+  };
+}
+
+export interface PaymentVerificationResult {
+  success: boolean;
+  message?: string;
+  alreadyTerminal: boolean;
+}
+
+/**
+ * POST /api/payments/verify — server verifies the Razorpay signature before
+ * the payment is treated as confirmed. Never call this with fabricated ids.
+ */
+export async function verifyPayment(
+  token: string,
+  input: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }
+): Promise<PaymentVerificationResult> {
+  const data = await studioFetch<any>("payments/verify", {
+    method: "POST",
+    body: input,
+    token,
+  });
+  return {
+    success: data?.success !== false,
+    message: typeof data?.message === "string" ? data.message : undefined,
+    alreadyTerminal: data?.alreadyTerminal === true,
+  };
 }
 
 /* ------------------------------------------------------------------ */
