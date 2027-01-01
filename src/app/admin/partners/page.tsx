@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
+  Download,
   ExternalLink,
   FileText,
   Loader2,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   approveAdminPartner,
+  downloadAdminPartnerDocument,
   getAdminPartner,
   listAdminPartners,
   partnerDisplayName,
@@ -166,6 +168,9 @@ function DigiLockerPanel({ digilocker }: { digilocker: Record<string, any> | nul
 }
 
 function DocumentList({ documents }: { documents: Record<string, any>[] }) {
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [openErrors, setOpenErrors] = useState<Record<string, string>>({});
+
   if (documents.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-[#3a3024] bg-[#120f0c] px-4 py-4 text-xs text-[#8f8069]">
@@ -173,13 +178,41 @@ function DocumentList({ documents }: { documents: Record<string, any>[] }) {
       </p>
     );
   }
+
+  const openDocument = async (doc: Record<string, any>, key: string) => {
+    if (busyKey) return;
+    setBusyKey(key);
+    setOpenErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      await downloadAdminPartnerDocument(
+        adminStr(doc.documentId),
+        adminStr(doc.name) || "document"
+      );
+    } catch (error) {
+      setOpenErrors((prev) => ({
+        ...prev,
+        [key]: error instanceof Error ? error.message : "Could not open this document.",
+      }));
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   return (
     <div className="space-y-2">
       {documents.map((doc, index) => {
-        const url = typeof doc.url === "string" && /^https?:\/\//i.test(doc.url) ? doc.url : null;
+        const docId = adminStr(doc.documentId);
+        const key = docId || String(index);
+        const busy = busyKey === key;
+        const error = openErrors[key];
         return (
           <div
-            key={adminStr(doc.documentId) || index}
+            key={key}
             className="rounded-xl border border-[#2c251c] bg-[#120f0c] p-3"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -190,9 +223,10 @@ function DocumentList({ documents }: { documents: Record<string, any>[] }) {
                 <p className="mt-0.5 text-[10.5px] text-[#9c8e79]">
                   {humanize(doc.type)} · {humanize(doc.source)} · {humanize(doc.storage)} ·{" "}
                   {formatBytes(doc.size)}
+                  {doc.mimeType ? ` · ${adminStr(doc.mimeType)}` : ""}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <span
                   className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                     doc.verified === true
@@ -202,22 +236,36 @@ function DocumentList({ documents }: { documents: Record<string, any>[] }) {
                 >
                   {doc.verified === true ? "Verified" : "Unverified"}
                 </span>
-                {url && (
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#e4bf72] hover:text-[#f2d593]"
-                  >
-                    Open <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
+                <button
+                  type="button"
+                  onClick={() => void openDocument(doc, key)}
+                  disabled={busyKey !== null || !docId}
+                  title={
+                    docId
+                      ? "Open PDFs and images in a new tab; other files download."
+                      : "This document has no ID."
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#3a3024] bg-[#17120e] px-2.5 py-1.5 text-[11px] font-semibold text-[#e6c37c] transition hover:border-[#c9a24f] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  {busy ? "Opening…" : "View / Download"}
+                </button>
               </div>
             </div>
             <p className="mt-1.5 text-[10px] text-[#7d705e]">
               {humanize(doc.type)} · uploaded {formatDateTime(doc.createdAt)}
               {doc.verifiedSource ? ` · source: ${humanize(doc.verifiedSource)}` : ""}
+              {docId ? ` · ID: ${docId}` : ""}
             </p>
+            {error && (
+              <p className="mt-2 rounded-lg border border-[#6b2d34] bg-[#2a1317] px-2.5 py-1.5 text-[10.5px] text-[#ffb4bc]">
+                {error}
+              </p>
+            )}
           </div>
         );
       })}
@@ -282,8 +330,30 @@ function InventoryList({ inventory }: { inventory: Record<string, any>[] }) {
                   One-time: <span className="font-semibold text-[#f2d593]">{formatInr(oneTimeRate)}</span>
                 </span>
               )}
+              {Number.isFinite(Number(item.extraCharge)) && Number(item.extraCharge) > 0 && (
+                <span>Extra charge: {formatInr(item.extraCharge)}</span>
+              )}
+              {Number.isFinite(Number(item.manpowerCharge)) &&
+                Number(item.manpowerCharge) > 0 && (
+                  <span>Manpower charge: {formatInr(item.manpowerCharge)}</span>
+                )}
+              {item.manpowerIncluded !== undefined && item.manpowerIncluded !== null && (
+                <span>Manpower included: {item.manpowerIncluded ? "Yes" : "No"}</span>
+              )}
+              {Number.isFinite(Number(item.transportIncludedKm)) &&
+                Number(item.transportIncludedKm) > 0 && (
+                  <span>Transport included: {adminStr(item.transportIncludedKm)} km</span>
+                )}
+              {Number.isFinite(Number(item.transportCharge)) &&
+                Number(item.transportCharge) > 0 && (
+                  <span>Transport charge: {formatInr(item.transportCharge)}</span>
+                )}
+              {item.rateCover && <span>Rate cover: {adminStr(item.rateCover)}</span>}
               {item.setupTime && <span>Setup: {adminStr(item.setupTime)}</span>}
               {item.strikeTime && <span>Strike: {adminStr(item.strikeTime)}</span>}
+              {Array.isArray(item.stagesIncluded) && item.stagesIncluded.length > 0 && (
+                <span>Stages: {item.stagesIncluded.map((s: unknown) => adminStr(s)).join(", ")}</span>
+              )}
               {item.licenseRef && <span>Licence: {adminStr(item.licenseRef)}</span>}
               {item.notes && <span>Notes: {adminStr(item.notes)}</span>}
             </div>
@@ -640,6 +710,27 @@ function PartnerDetailPanel({
   const canApprove = ["submitted", "under_review"].includes(partner.status);
   const canReject = partner.status !== "approved";
   const catalogDoc = detail.catalogDoc;
+  const verificationDocTypes = [
+    "id_proof",
+    "gst_certificate",
+    "trade_licence",
+    "fssai",
+    "psara",
+    "dgca",
+  ];
+  const hasVerificationDoc = detail.documents.some((doc) => {
+    const type = adminStr(doc.type).toLowerCase();
+    const storage = adminStr(doc.storage).toLowerCase();
+    const hasUrl = typeof doc.url === "string" && /^https?:\/\//i.test(doc.url);
+    return verificationDocTypes.includes(type) && (storage !== "metadata_only" || hasUrl);
+  });
+  const digilockerVerified = partner.digilocker?.verified === true;
+  const hasApprovalProof = hasVerificationDoc || digilockerVerified;
+  const catalogRecordId =
+    adminStr(catalogDoc?.vendorId) ||
+    adminStr(catalogDoc?.venueId) ||
+    adminStr(catalogDoc?.catalogDocId) ||
+    adminStr(raw.catalogDocId);
 
   return (
     <div className="space-y-5">
@@ -715,6 +806,13 @@ function PartnerDetailPanel({
             listing instead.
           </p>
         )}
+        {canApprove && !hasApprovalProof && (
+          <p className="mt-2 rounded-xl border border-[#5d4a27] bg-[#221a10] px-3 py-2 text-[11px] text-[#e6c27a]">
+            No verification document (ID proof, GST certificate, trade licence, FSSAI, PSARA or
+            DGCA) or DigiLocker verification is on file yet. Backend approval will fail until one
+            is uploaded and visible. You can still open the documents below to check them.
+          </p>
+        )}
         {rejectOpen && canReject && (
           <div className="mt-3 space-y-2">
             <label className={ADMIN_LABEL} htmlFor="partner-reject-reason">
@@ -754,7 +852,13 @@ function PartnerDetailPanel({
           <InfoField label="Owner name">{adminText(partner.ownerName)}</InfoField>
           <InfoField label="Partner type">{humanize(partner.partnerType)}</InfoField>
           <InfoField label="Email">{adminText(partner.email)}</InfoField>
-          <InfoField label="Phone">{adminText(partner.phonePrimary)}</InfoField>
+          <InfoField label="Primary phone">{adminText(partner.phonePrimary)}</InfoField>
+          <InfoField label="Secondary phone">
+            {adminText(raw.phoneSecondary || raw.secondaryPhone)}
+          </InfoField>
+          <InfoField label="Backup phone">
+            {adminText(raw.phoneBackup || raw.backupPhone)}
+          </InfoField>
           <InfoField label="WhatsApp">{adminText(partner.whatsapp)}</InfoField>
           <InfoField label="Entity type">{humanize(raw.entityType)}</InfoField>
           <InfoField label="GSTIN">{adminText(partner.gstin)}</InfoField>
@@ -788,19 +892,25 @@ function PartnerDetailPanel({
           <InfoField label="Sub-categories">
             <Chips values={raw.subCategories} />
           </InfoField>
+          <InfoField label="Keywords">
+            <Chips values={raw.keywords} />
+          </InfoField>
           <InfoField label="Event types">
             <Chips values={raw.eventTypes} />
           </InfoField>
           <InfoField label="Service cities">
             <Chips values={raw.serviceCities} />
           </InfoField>
+          {raw.launchRegion && (
+            <InfoField label="Launch region">{adminText(raw.launchRegion)}</InfoField>
+          )}
           <InfoField label="Social links">
             <SocialLinks value={raw.socialLinks} />
           </InfoField>
-          {raw.bookingTerms && <InfoField label="Booking terms">{adminText(raw.bookingTerms)}</InfoField>}
-          {raw.cancellationPolicy && (
-            <InfoField label="Cancellation policy">{adminText(raw.cancellationPolicy)}</InfoField>
-          )}
+          <InfoField label="Booking terms">{adminText(raw.bookingTerms)}</InfoField>
+          <InfoField label="Cancellation policy">
+            {adminText(raw.cancellationPolicy)}
+          </InfoField>
         </div>
       </section>
 
@@ -811,6 +921,10 @@ function PartnerDetailPanel({
             <FileText className="h-3.5 w-3.5" /> {detail.documents.length}
           </span>
         </div>
+        <p className="mt-2 text-[11px] text-[#8f8069]">
+          Open each document to check it manually (PDFs and images open in a new tab; other files
+          download). DigiLocker is optional while manual verification is in use.
+        </p>
         <div className="mt-3">
           <DocumentList documents={detail.documents} />
         </div>
@@ -835,8 +949,11 @@ function PartnerDetailPanel({
         <div className="mt-3">
           {catalogDoc ? (
             <div className="grid gap-2 sm:grid-cols-2">
-              <InfoField label="Catalog doc ID">
-                {adminText(catalogDoc.catalogDocId || partner.raw?.catalogDocId || raw.catalogDocId)}
+              <InfoField label="Catalog record ID">{adminText(catalogRecordId)}</InfoField>
+              <InfoField label="Catalog name">
+                {adminText(
+                  catalogDoc.name || catalogDoc.displayName || catalogDoc.businessName
+                )}
               </InfoField>
               <InfoField label="Catalog status">
                 <StatusPill status={catalogDoc.status || "unknown"} />
@@ -847,8 +964,21 @@ function PartnerDetailPanel({
               <InfoField label="Catalog verified">
                 {catalogDoc.verified === true ? "Yes" : "No"}
               </InfoField>
+              <InfoField label="Profile complete">
+                {catalogDoc.profileComplete === true ? "Yes" : "No"}
+              </InfoField>
+              <InfoField label="Quality status">
+                {humanize(catalogDoc.qualityStatus)}
+              </InfoField>
               <InfoField label="Updated">{formatDateTime(catalogDoc.updatedAt)}</InfoField>
               <InfoField label="Published">{formatDateTime(catalogDoc.publishedAt)}</InfoField>
+              {Array.isArray(catalogDoc.categoryIds) && (
+                <div className="sm:col-span-2">
+                  <InfoField label="Catalog categories">
+                    <Chips values={catalogDoc.categoryIds} />
+                  </InfoField>
+                </div>
+              )}
             </div>
           ) : (
             <p className="rounded-xl border border-dashed border-[#3a3024] bg-[#120f0c] px-4 py-4 text-xs text-[#8f8069]">

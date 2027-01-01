@@ -32,21 +32,24 @@ function friendlyStatus(status: number, fallback?: string): string {
   return fallback || "The request could not be completed.";
 }
 
+async function getAdminIdToken(): Promise<string> {
+  const user = getStudioAuth().currentUser;
+  if (!user) {
+    throw new AdminApiError("Sign in is required.", 401, "AUTH_REQUIRED");
+  }
+  try {
+    return await user.getIdToken();
+  } catch {
+    throw new AdminApiError("Your session expired. Sign in again.", 401, "TOKEN_FAILED");
+  }
+}
+
 async function adminFetch<T>(
   path: string,
   options: { method?: string; body?: unknown } = {}
 ): Promise<T> {
   const { method = "GET", body } = options;
-  const user = getStudioAuth().currentUser;
-  if (!user) {
-    throw new AdminApiError("Sign in is required.", 401, "AUTH_REQUIRED");
-  }
-  let token: string;
-  try {
-    token = await user.getIdToken();
-  } catch {
-    throw new AdminApiError("Your session expired. Sign in again.", 401, "TOKEN_FAILED");
-  }
+  const token = await getAdminIdToken();
 
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -245,6 +248,184 @@ export async function rejectAdminPartner(
   return {
     partner: data?.partner ? normalizePartner(data.partner, partnerId) : null,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Partner documents (admin manual verification)                       */
+/* ------------------------------------------------------------------ */
+
+export interface AdminPartnerDocumentOpenResult {
+  mode: "tab" | "download";
+  filename: string;
+  url?: string;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const utf8 = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;]+)/i.exec(header);
+  if (utf8?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8[1].trim().replace(/^"|"$/g, ""));
+      if (decoded) return decoded;
+    } catch {
+      // fall through to plain filename
+    }
+  }
+  const quoted = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(header);
+  if (quoted?.[1]) return quoted[1].replace(/\\(.)/g, "$1").trim();
+  const plain = /filename\s*=\s*([^;]+)/i.exec(header);
+  if (plain?.[1]) return plain[1].trim().replace(/^"|"$/g, "");
+  return null;
+}
+
+function sanitizeDocumentFilename(name: string): string {
+  const cleaned = name.replace(/[\\/:*?"<>|\r\n]+/g, "_").trim();
+  return cleaned || "document";
+}
+
+function guessMimeTypeFromFilename(filename: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".bmp")) return "image/bmp";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".txt")) return "text/plain";
+  return "";
+}
+
+function openExternalUrlInNewTab(url: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+/**
+ * Download or view a partner document through the authenticated same-origin
+ * proxy. The Firebase token travels only in the Authorization header, never in
+ * a URL. Binary files open inline in a new tab when they are PDFs/images;
+ * everything else downloads. URL-only documents open their stored URL.
+ */
+export async function downloadAdminPartnerDocument(
+  documentId: string,
+  fallbackName = "document"
+): Promise<AdminPartnerDocumentOpenResult> {
+  const id = String(documentId || "").trim();
+  if (!id) {
+    throw new AdminApiError("This document has no ID.", 400, "INVALID_DOCUMENT_ID");
+  }
+  const token = await getAdminIdToken();
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/studio/partner/documents/${encodeURIComponent(id)}/download`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json, application/pdf, image/*, */*",
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      }
+    );
+  } catch {
+    throw new AdminApiError(
+      "Could not reach Eventalogy. Check your connection and try again.",
+      0,
+      "NETWORK"
+    );
+  }
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    const fallback =
+      (typeof data?.error === "string" && data.error) ||
+      (typeof data?.message === "string" && data.message) ||
+      undefined;
+    throw new AdminApiError(
+      friendlyStatus(response.status, fallback),
+      response.status,
+      typeof data?.code === "string" ? data.code : undefined
+    );
+  }
+
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+
+  // URL-only document: backend replies with JSON { success, url, document }.
+  if (contentType.includes("application/json")) {
+    const text = await response.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    const url = typeof data?.url === "string" ? data.url.trim() : "";
+    if (/^https?:\/\//i.test(url)) {
+      openExternalUrlInNewTab(url);
+      const filename = sanitizeDocumentFilename(
+        (typeof data?.document?.name === "string" && data.document.name) || fallbackName
+      );
+      return { mode: "tab", filename, url };
+    }
+    const message =
+      (typeof data?.error === "string" && data.error) ||
+      (typeof data?.message === "string" && data.message) ||
+      "This document has no downloadable file or URL.";
+    throw new AdminApiError(message, 502, "DOCUMENT_NO_CONTENT");
+  }
+
+  const rawBlob = await response.blob();
+  if (!rawBlob || rawBlob.size === 0) {
+    throw new AdminApiError("The document file is empty.", 502, "DOCUMENT_EMPTY");
+  }
+
+  const filename = sanitizeDocumentFilename(
+    parseContentDispositionFilename(response.headers.get("content-disposition")) ||
+      fallbackName
+  );
+  const headerMime = contentType.split(";")[0].trim();
+  let mimeType =
+    headerMime && headerMime !== "application/octet-stream"
+      ? headerMime
+      : rawBlob.type || "";
+  if (!mimeType || mimeType === "application/octet-stream") {
+    mimeType = guessMimeTypeFromFilename(filename) || "application/octet-stream";
+  }
+  const blob =
+    rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+
+  const canPreview =
+    mimeType === "application/pdf" ||
+    mimeType.startsWith("image/") ||
+    mimeType === "text/plain";
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.rel = "noopener noreferrer";
+  if (canPreview) {
+    link.target = "_blank";
+  } else {
+    link.download = filename;
+  }
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  return { mode: canPreview ? "tab" : "download", filename };
 }
 
 /* ------------------------------------------------------------------ */
