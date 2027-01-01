@@ -975,6 +975,375 @@ export async function createWorkOrderFromPlan(
 }
 
 /* ------------------------------------------------------------------ */
+/* Plan advisor (AI plan review)                                       */
+/* ------------------------------------------------------------------ */
+
+export type AdvisorSeverity = "error" | "warning" | "info";
+export type AdvisorSuggestionType =
+  | "room"
+  | "layout"
+  | "budget"
+  | "venue"
+  | "components"
+  | "upgrade";
+export type AdvisorPriority = "high" | "medium" | "low";
+
+export interface AdvisorCheck {
+  id: string;
+  severity: AdvisorSeverity;
+  title: string;
+  message: string;
+}
+
+export interface AdvisorAction {
+  kind: string;
+  params?: Record<string, unknown>;
+}
+
+export interface AdvisorSuggestion {
+  id: string;
+  type: AdvisorSuggestionType;
+  title: string;
+  message: string;
+  priority: AdvisorPriority;
+  action?: AdvisorAction;
+}
+
+export interface AdvisorRoom {
+  areaM2?: number;
+  requiredAreaM2?: number;
+  recommendedWidthM?: number;
+  recommendedLengthM?: number;
+  capacityStatus?: string;
+}
+
+export interface AdvisorBudget {
+  eventValue?: number;
+  estimatedMin?: number;
+  estimatedMax?: number;
+  status?: string;
+  currency?: string;
+  planningFee?: number;
+  tier?: string;
+  threeDMode?: string;
+  notes?: string;
+}
+
+export interface AdvisorComposition {
+  countsByType: Record<string, number>;
+  missingEssentials: string[];
+  ratios?: Record<string, number>;
+}
+
+export interface AdvisorAlternative {
+  title: string;
+  summary: string;
+  room?: AdvisorRoom;
+  layoutMode?: string;
+  estimatedBudget?: number | { min?: number; max?: number };
+  rationale?: string;
+}
+
+export interface PlanAdvisor {
+  designId: string;
+  score: number;
+  grade: string;
+  feasible: boolean;
+  summary: string;
+  checks: AdvisorCheck[];
+  suggestions: AdvisorSuggestion[];
+  room?: AdvisorRoom;
+  budget?: AdvisorBudget;
+  composition?: AdvisorComposition;
+  alternatives?: AdvisorAlternative[];
+}
+
+function textValue(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : undefined;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+function normalizeAdvisorSeverity(raw: unknown): AdvisorSeverity {
+  const value = String(raw ?? "").toLowerCase();
+  if (value === "error" || value === "critical" || value === "high") return "error";
+  if (value === "warning" || value === "warn" || value === "medium") return "warning";
+  return "info";
+}
+
+function normalizeAdvisorSuggestionType(raw: unknown): AdvisorSuggestionType {
+  const value = String(raw ?? "").toLowerCase();
+  if (
+    value === "room" ||
+    value === "layout" ||
+    value === "budget" ||
+    value === "venue" ||
+    value === "components" ||
+    value === "upgrade"
+  ) {
+    return value;
+  }
+  if (value === "component" || value === "pieces" || value === "items") return "components";
+  if (value === "3d" || value === "three_d" || value === "three_d_view") return "upgrade";
+  return "layout";
+}
+
+function normalizeAdvisorPriority(raw: unknown): AdvisorPriority {
+  const value = String(raw ?? "").toLowerCase();
+  if (value === "high" || value === "critical" || value === "urgent") return "high";
+  if (value === "low" || value === "minor") return "low";
+  return "medium";
+}
+
+function normalizeAdvisorAction(raw: any): AdvisorAction | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const kind = textValue(raw.kind ?? raw.type ?? raw.name);
+  if (!kind) return undefined;
+  const params =
+    raw.params && typeof raw.params === "object" && !Array.isArray(raw.params)
+      ? (raw.params as Record<string, unknown>)
+      : undefined;
+  return params ? { kind, params } : { kind };
+}
+
+function normalizeAdvisorRoom(raw: any): AdvisorRoom | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const room: AdvisorRoom = {
+    areaM2: num(raw.areaM2 ?? raw.currentAreaM2 ?? raw.area),
+    requiredAreaM2: num(raw.requiredAreaM2 ?? raw.neededAreaM2 ?? raw.requiredArea),
+    recommendedWidthM: num(
+      raw.recommendedWidthM ?? raw.recommendedWidth ?? raw.widthM ?? raw.width
+    ),
+    recommendedLengthM: num(
+      raw.recommendedLengthM ?? raw.recommendedLength ?? raw.lengthM ?? raw.length
+    ),
+    capacityStatus: textValue(raw.capacityStatus ?? raw.status),
+  };
+  if (
+    room.areaM2 === undefined &&
+    room.requiredAreaM2 === undefined &&
+    room.recommendedWidthM === undefined &&
+    room.recommendedLengthM === undefined &&
+    !room.capacityStatus
+  ) {
+    return undefined;
+  }
+  return room;
+}
+
+function normalizeAdvisorBudget(raw: any): AdvisorBudget | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  let notes = textValue(raw.notes ?? raw.note);
+  if (!notes && Array.isArray(raw.notes)) {
+    notes = raw.notes.map((item: unknown) => textValue(item)).filter(Boolean).join(" · ") || undefined;
+  }
+  const budget: AdvisorBudget = {
+    eventValue: num(raw.eventValue ?? raw.value),
+    estimatedMin: num(raw.estimatedMin ?? raw.min ?? raw.estimatedMinValue),
+    estimatedMax: num(raw.estimatedMax ?? raw.max ?? raw.estimatedMaxValue),
+    status: textValue(raw.status),
+    currency: textValue(raw.currency) || "INR",
+    planningFee: num(raw.planningFee),
+    tier: textValue(raw.tier),
+    threeDMode: textValue(raw.threeDMode),
+    notes,
+  };
+  if (
+    budget.eventValue === undefined &&
+    budget.estimatedMin === undefined &&
+    budget.estimatedMax === undefined &&
+    !budget.status &&
+    budget.planningFee === undefined &&
+    !budget.tier &&
+    !budget.threeDMode &&
+    !budget.notes
+  ) {
+    return undefined;
+  }
+  return budget;
+}
+
+function normalizeAdvisorComposition(raw: any): AdvisorComposition | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const countsByType: Record<string, number> = {};
+  if (raw.countsByType && typeof raw.countsByType === "object") {
+    for (const [key, value] of Object.entries(raw.countsByType)) {
+      const count = num(value);
+      if (count !== undefined) countsByType[key] = count;
+    }
+  }
+  const missingEssentials = Array.isArray(raw.missingEssentials)
+    ? raw.missingEssentials
+        .map((item: unknown) => {
+          if (typeof item === "string") return item.trim();
+          if (item && typeof item === "object") {
+            const record = item as Record<string, unknown>;
+            return textValue(record.label ?? record.name ?? record.type ?? record.id) || "";
+          }
+          return "";
+        })
+        .filter(Boolean)
+    : [];
+  let ratios: Record<string, number> | undefined;
+  if (raw.ratios && typeof raw.ratios === "object") {
+    const next: Record<string, number> = {};
+    for (const [key, value] of Object.entries(raw.ratios)) {
+      const ratio = num(value);
+      if (ratio !== undefined) next[key] = ratio;
+    }
+    if (Object.keys(next).length > 0) ratios = next;
+  }
+  if (
+    Object.keys(countsByType).length === 0 &&
+    missingEssentials.length === 0 &&
+    !ratios
+  ) {
+    return undefined;
+  }
+  return { countsByType, missingEssentials, ratios };
+}
+
+function normalizeAdvisorAlternative(raw: any, index: number): AdvisorAlternative | null {
+  if (!raw || typeof raw !== "object") return null;
+  const title = textValue(raw.title ?? raw.name ?? raw.label) || `Alternative ${index + 1}`;
+  const summary = textValue(raw.summary ?? raw.description ?? raw.message) || "";
+  let estimatedBudget: AdvisorAlternative["estimatedBudget"];
+  if (raw.estimatedBudget !== undefined && raw.estimatedBudget !== null) {
+    if (typeof raw.estimatedBudget === "object") {
+      const min = num(raw.estimatedBudget.min ?? raw.estimatedBudget.estimatedMin);
+      const max = num(raw.estimatedBudget.max ?? raw.estimatedBudget.estimatedMax);
+      if (min !== undefined || max !== undefined) estimatedBudget = { min, max };
+    } else {
+      const value = num(raw.estimatedBudget);
+      if (value !== undefined) estimatedBudget = value;
+    }
+  }
+  return {
+    title,
+    summary,
+    room: normalizeAdvisorRoom(raw.room),
+    layoutMode: textValue(raw.layoutMode ?? raw.layout),
+    estimatedBudget,
+    rationale: textValue(raw.rationale ?? raw.reason),
+  };
+}
+
+export function normalizePlanAdvisor(raw: any, fallbackDesignId = ""): PlanAdvisor {
+  const source = raw?.advisor && typeof raw.advisor === "object" ? raw.advisor : raw ?? {};
+  const checksRaw = Array.isArray(source.checks)
+    ? source.checks
+    : Array.isArray(source.issues)
+      ? source.issues
+      : [];
+  const checks: AdvisorCheck[] = checksRaw
+    .filter((item: any) => item && typeof item === "object")
+    .map((item: any, index: number) => {
+      const severity = normalizeAdvisorSeverity(item.severity ?? item.level);
+      const title =
+        textValue(item.title ?? item.label ?? item.code) ||
+        (severity === "error" ? "Problem found" : severity === "warning" ? "Check warning" : "Note");
+      return {
+        id: textValue(item.id ?? item.code) || `check-${index + 1}`,
+        severity,
+        title,
+        message: textValue(item.message ?? item.detail ?? item.description) || title,
+      };
+    });
+  const suggestionsRaw = Array.isArray(source.suggestions)
+    ? source.suggestions
+    : Array.isArray(source.recommendations)
+      ? source.recommendations
+      : [];
+  const suggestions: AdvisorSuggestion[] = suggestionsRaw
+    .filter((item: any) => item && typeof item === "object")
+    .map((item: any, index: number) => {
+      const type = normalizeAdvisorSuggestionType(item.type ?? item.category);
+      const title = textValue(item.title ?? item.label) || "Suggestion";
+      return {
+        id: textValue(item.id) || `suggestion-${index + 1}`,
+        type,
+        title,
+        message: textValue(item.message ?? item.detail ?? item.description) || title,
+        priority: normalizeAdvisorPriority(item.priority ?? item.severity),
+        action: normalizeAdvisorAction(item.action),
+      };
+    });
+  const alternativesRaw = Array.isArray(source.alternatives) ? source.alternatives : [];
+  const alternatives = alternativesRaw
+    .map((item: any, index: number) => normalizeAdvisorAlternative(item, index))
+    .filter((item: AdvisorAlternative | null): item is AdvisorAlternative => item !== null);
+  const scoreRaw = num(source.score);
+  const score = Math.max(0, Math.min(100, Math.round(scoreRaw ?? 0)));
+  const grade =
+    textValue(source.grade) ||
+    (score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "E");
+  const feasible =
+    typeof source.feasible === "boolean"
+      ? source.feasible
+      : source.feasible === "true"
+        ? true
+        : source.feasible === "false"
+          ? false
+          : !checks.some((check) => check.severity === "error");
+  return {
+    designId: textValue(source.designId) || fallbackDesignId,
+    score,
+    grade,
+    feasible,
+    summary: textValue(source.summary) || "",
+    checks,
+    suggestions,
+    room: normalizeAdvisorRoom(source.room),
+    budget: normalizeAdvisorBudget(source.budget),
+    composition: normalizeAdvisorComposition(source.composition),
+    alternatives: alternatives.length > 0 ? alternatives : undefined,
+  };
+}
+
+export async function fetchPlanAdvisor(
+  token: string,
+  designId: string,
+  eventValue?: number | null
+): Promise<PlanAdvisor> {
+  if (!designId) throw new StudioApiError("Open a saved plan first.", 400);
+  const body: Record<string, unknown> = {};
+  if (typeof eventValue === "number" && Number.isFinite(eventValue) && eventValue > 0) {
+    body.eventValue = Math.round(eventValue);
+  }
+  const data = await studioFetch<any>(
+    `design/${encodeURIComponent(designId)}/advisor`,
+    { method: "POST", body, token }
+  );
+  if (data && data.success === false) {
+    throw new StudioApiError(
+      textValue(data.error ?? data.message) || "Plan review is not available right now.",
+      501,
+      textValue(data.code)
+    );
+  }
+  const raw = data?.advisor ?? data?.review ?? data;
+  if (!raw || typeof raw !== "object") {
+    throw new StudioApiError("Plan review is not available on the server yet.", 501);
+  }
+  return normalizePlanAdvisor(raw, designId);
+}
+
+export function isPlanAdvisorUnavailable(error: unknown): boolean {
+  if (!(error instanceof StudioApiError)) return false;
+  return (
+    error.status === 0 ||
+    error.status === 404 ||
+    error.status === 405 ||
+    error.status === 501 ||
+    error.status === 502 ||
+    error.status === 503
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Formatting helpers                                                  */
 /* ------------------------------------------------------------------ */
 
