@@ -111,11 +111,12 @@ Venues may include `capacity` and `priceFrom`; filters `minCapacity` / `maxBudge
 
 ## 2. Planning Fee + Tier Gating + 100% Vendor Payout
 
-- Tiers (from `stud_tier_policy`): **Tier 1** `< ₹2,00,000`; **Tier 2** `₹2,00,000 – under ₹5,00,000`; **Tier 3** `₹5,00,000+`.
+- Tiers (from `stud_tier_policy`, used by live config and payments): **Tier 1** `< ₹2,00,000`; **Tier 2** `₹2,00,000 – ₹5,00,000`; **Tier 3** `> ₹5,00,000`.
 - Flat one-time planning fee defaults (admin-configurable in Firestore `config/planning_fees` → `tiers.{tier_1,tier_2,tier_3}.{planningFee,threeDMode}`):
-  - Tier 1: **₹4,999**, `threeDMode: "none"`
-  - Tier 2: **₹9,999**, `threeDMode: "optional"`
-  - Tier 3: **₹19,999**, `threeDMode: "included"`
+  - Tier 1 (`< ₹2,00,000`): **₹4,999** one-time, `threeDMode: "none"`
+  - Tier 2 (`₹2,00,000 – ₹5,00,000`): **₹9,999** one-time, `threeDMode: "optional"`
+  - Tier 3 (`> ₹5,00,000`): **₹19,999** one-time, `threeDMode: "included"`
+- **Packages include `planningFee` and `threeDMode`** (along with `planningTier`) on package list/detail responses and checkout quotes; the planning fee is billed to the client separately from the package price.
 - **Vendor payout = 100% of accepted quote.** No 20% vendor deduction in the new settlement/work-order flow. The planning fee is billed to the client separately. Explicit legacy `platformFeeBps` overrides remain accepted in settlement/quotation APIs for old contracts (default is now `0` bps → `vendorPoolBps: 10000`, split label `100/0`).
 - The 4 payment plans (`80_20`, `30_50_20`, `50_50`, `full_100`) are **client instalment timing only** and never change vendor payout.
 

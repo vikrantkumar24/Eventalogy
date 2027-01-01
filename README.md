@@ -144,9 +144,9 @@ Eventalogy/
 
 > [!NOTE]
 > **Marketing Website & Studio Web (`eventalogy.com` / `studio.eventalogy.com`):**
-> The live Next.js 15 website is in the local checkout **`D:\Projects\Eventology-Website`**, which is a second worktree of this same GitHub repo (not a separate GitHub repo yet) on the website branch line (`integrate/studio-ux`). The `main` branch holds the core platform, Flutter app and backend. See **`REPO_ORGANIZATION.md`** for the active V2 build register (worktrees, feature scope, deployment gates) and the repo split plan.
+> The live Next.js 15 website is in the local checkout **`D:\Projects\Eventology-Website`**, which is a second worktree of this same GitHub repo (not a separate GitHub repo yet) on the website branch line (`integrate/studio-ux`). The `main` branch holds the core platform, Flutter app and backend. See **`REPO_ORGANIZATION.md`** for the current state register, verified integration status and repo split plan.
 >
-> **Active V2 build (31 Dec 2026):** baseline `main` @ `477bf8d`; workstreams run in `platform-backend` (`feat/platform-backend-v2`), `vendor-app-update` (`feat/vendor-app-update`) and the website checkout `integrate/studio-ux`. Deployment gates: merge worktrees → backend/website/Flutter checks → DB seed dry-run then `--apply` → regenerate `DATABASE_STATE.md` → Cloud Run deploy → website build + MilesWeb web-live deploy after Studio alias/SSL/DNS → vendor web build to `app.eventalogy.com` → live smoke tests. APK is deferred; SMS is not enabled.
+> **Current status (1 Jan 2027):** PRs #21–#26 merged; `main` includes V3 backend (party paid seats/shared AI, work-order AI copy, payment timing gate) and PR #23/#25; backend live on Cloud Run revision `eventology-backend-00015-l99` (`api.eventalogy.com`); website/Studio (`origin/ui/website-redesign` @ `431b786`) live on MilesWeb `web-live` after DNS cutover to `45.199.139.33` with Studio SSL live; automation runs the self-improve loop + integration QA suite (`EventalogyQA` every 4h). Vendor app manual verification + DigiLocker "Coming Soon" remake in progress; production web builds must use `--dart-define=API_URL=https://api.eventalogy.com`. Latest integration QA: 57 checks = 52 PASS, 1 FAIL (vendor web bundle API base), 3 BLOCKED keys, 1 SKIP.
 
 ---
 
