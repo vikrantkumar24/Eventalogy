@@ -189,16 +189,29 @@ async function main() {
 
   const offline = args.offline || process.env.EVENTOLOGY_BENCHMARK_OFFLINE === "1";
   const liveIdsEnv = process.env.EVENTOLOGY_BENCHMARK_LIVE_IDS;
-  let liveIds;
-  if (args.allLive || liveIdsEnv === "all" || process.env.EVENTOLOGY_BENCHMARK_ALL_LIVE === "1") {
-    liveIds = new Set(benchmarks.map((b) => b.id));
+  const maxLiveRaw = process.env.EVENTOLOGY_BENCHMARK_MAX_LIVE;
+  const maxLiveParsed = Number(maxLiveRaw);
+  const maxLive = Number.isFinite(maxLiveParsed) && maxLiveParsed >= 0 ? Math.floor(maxLiveParsed) : 2;
+  const explicitAll = args.allLive || liveIdsEnv === "all" || process.env.EVENTOLOGY_BENCHMARK_ALL_LIVE === "1";
+  let liveIdList;
+  let liveIdsCapExempt = false;
+  if (explicitAll) {
+    liveIdList = benchmarks.map((b) => b.id);
+    liveIdsCapExempt = true;
   } else if (args.liveIds) {
-    liveIds = new Set(args.liveIds);
+    liveIdList = args.liveIds;
+    liveIdsCapExempt = true;
   } else if (liveIdsEnv !== undefined) {
-    liveIds = new Set(liveIdsEnv.split(",").map((s) => s.trim()).filter((s) => s && s !== "none"));
+    liveIdList = liveIdsEnv.split(",").map((s) => s.trim()).filter((s) => s && s !== "none");
   } else {
-    liveIds = new Set(DEFAULT_LIVE_IDS);
+    liveIdList = [...DEFAULT_LIVE_IDS];
   }
+  let liveIdsCapped = false;
+  if (!liveIdsCapExempt && maxLive > 0 && liveIdList.length > maxLive) {
+    liveIdList = liveIdList.slice(0, maxLive);
+    liveIdsCapped = true;
+  }
+  const liveIds = new Set(liveIdList);
 
   const creds = offline ? null : getDemoCredentials();
   const auth = offline
@@ -361,6 +374,8 @@ async function main() {
     offline,
     auth: { attempted: auth.attempted, ok: Boolean(auth.ok), reason: auth.ok ? null : auth.reason || null },
     liveIds: [...liveIds],
+    maxLiveIds: liveIdsCapExempt ? null : maxLive,
+    liveIdsCapped,
     liveGeneration,
     feeLookupSummary,
     feeLookup,

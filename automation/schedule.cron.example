@@ -7,15 +7,21 @@
 #   (paste the line below, save)
 #
 # Without auto-fix (reports only):
-5 */4 * * * cd /path/to/Eventalogy && /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
+5 */4 * * * cd /path/to/Eventalogy && EVENTOLOGY_RUN_TIMEOUT_MINUTES=24 /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
 #
 # With auto-fix (writes FIX_PROMPT.md, and invokes `opencode run --agent build`
-# only when the git tree is clean and the opencode CLI is available):
-# 5 */4 * * * cd /path/to/Eventalogy && EVENTOLOGY_AUTO_FIX=1 /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
+# in a temporary worktree on branch `auto/fix-<timestamp>` only when tracked
+# files are clean and the opencode CLI is available):
+# 5 */4 * * * cd /path/to/Eventalogy && EVENTOLOGY_AUTO_FIX=1 EVENTOLOGY_RUN_TIMEOUT_MINUTES=24 /usr/bin/env node automation/run-automation.mjs >> automation/reports/schedule.log 2>&1
 #
 # Notes:
 # - Make sure `node` (v22+) is on PATH for cron; use an absolute path if needed.
 # - Set CHROME_PATH if Google Chrome is not at a standard location.
+# - The orchestrator keeps a lock file (automation/reports/.automation.lock) so
+#   overlapping runs are skipped; use `timeout --kill-after=30s 25m node ...`
+#   if you also want an OS-level hard timeout.
+# - Auto-fix never merges/pushes/deploys: review automation/reports/auto-fix-*.patch
+#   and the auto/fix-* branch, run tests, then merge manually.
 # - Credentials for optional authenticated checks come from environment variables
 #   or eventology_backend/.env; never put secrets in the crontab line.
 # - Rotate automation/reports/schedule.log occasionally (e.g. logrotate copytruncate).

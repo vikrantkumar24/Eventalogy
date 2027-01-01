@@ -34,8 +34,9 @@ npm test                              # unit tests for the scoring engine (node 
 npm run qa                            # platform smoke tests  -> reports/LATEST_QA.md
 npm run benchmark                     # architect benchmark  -> reports/LATEST_BENCHMARK.md
 npm run all                           # both + merged report -> reports/LATEST_REPORT.md
-npm run auto-fix                      # merged report + FIX_PROMPT.md (+ optional opencode invoke)
-node run-automation.mjs               # merged report + history (same as npm run all)
+npm run auto-fix                      # merged report + FIX_PROMPT.md (+ optional opencode in auto/fix worktree)
+npm run daily-summary                 # regenerate reports/DAILY_SUMMARY.md from history
+node run-automation.mjs               # merged report + history + daily summary (same as npm run all)
 ```
 
 Useful flags:
@@ -44,9 +45,10 @@ Useful flags:
 |---|---|
 | `run-platform-qa.mjs` | `--no-browser` (skip Chrome, API checks only) |
 | `run-architect-benchmark.mjs` | `--offline` (no network, fixtures only), `--ids=WR-200-HALL,SAN-250` (subset), `--live-ids=...` (override live briefs), `--all-live` (generate all briefs through API) |
-| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-benchmark`, `--no-browser` |
+| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-integration`, `--skip-benchmark`, `--no-browser`, `--daily-summary` |
+| `feedback-loop.mjs` | `--no-invoke`, `--in-place` / `--no-worktree` (legacy: edit repo directly instead of a temporary worktree), `--timeout-ms=900000` |
 
-Exit codes are meaningful: `0` = all checks passed / no error faults, `1` = failures found (reported, not thrown), `2` = harness/config crash or invalid benchmark schema.
+Exit codes are meaningful: `0` = all checks passed / no error faults (also used when a run is skipped because another run holds the lock, or for `--daily-summary`), `1` = failures found (reported, not thrown), `2` = harness/config crash or orchestrator error, `124` = wrapper hard timeout (node killed and reported).
 
 ---
 
@@ -71,11 +73,18 @@ All variables are optional. Missing URLs fall back to production defaults; missi
 | `EVENTOLOGY_QA_HEADED` | `1` = show Chrome window (debugging) |
 | `EVENTOLOGY_BENCHMARK_OFFLINE` | `1` = fixtures only, no network |
 | `EVENTOLOGY_BENCHMARK_IDS` | comma list to evaluate only some benchmarks |
-| `EVENTOLOGY_BENCHMARK_LIVE_IDS` | comma list of briefs to generate live (default `WR-200-HALL,CORP-THEATRE-300,EXPO-1200,FEST-5000`), `all`, or `none`. Benchmarks not generated live use saved fixtures and are labelled `fixture` |
+| `EVENTOLOGY_BENCHMARK_LIVE_IDS` | comma list of briefs to generate live (default list `WR-200-HALL,CORP-THEATRE-300,EXPO-1200,FEST-5000`, capped by `EVENTOLOGY_BENCHMARK_MAX_LIVE`), `all`, or `none`. Benchmarks not generated live use saved fixtures and are labelled `fixture` |
+| `EVENTOLOGY_BENCHMARK_MAX_LIVE` | cap on live briefs per run (default `2` -> `WR-200-HALL,CORP-THEATRE-300`; `0` = no cap). `--all-live` and explicit `--live-ids` bypass the cap. Keeps scheduled runs short |
 | `EVENTOLOGY_BENCHMARK_ALL_LIVE` | `1` = generate every brief live |
+| `EVENTOLOGY_BENCHMARK_TIMEOUT_MS` | per-brief live generation HTTP timeout (default `30000`) |
+| `EVENTOLOGY_RUN_TIMEOUT_MINUTES` | wrapper/orchestrator run budget (wrapper default `25`; wrapper passes `timeout - 1` minutes to node; default orchestrator budget `24`) |
 | `EVENTOLOGY_AUTO_FIX` | `1` = same as `--auto-fix` |
 | `EVENTOLOGY_AUTO_FIX_INVOKE` | `0` = write `FIX_PROMPT.md` only, never invoke `opencode` |
-| `EVENTOLOGY_AUTO_FIX_TIMEOUT_MS` | max time for an `opencode run` attempt (default 15 min) |
+| `EVENTOLOGY_AUTO_FIX_TIMEOUT_MS` | max time for an `opencode run` attempt (default `900000` = 15 min; also capped by remaining run budget) |
+| `EVENTOLOGY_AUTO_FIX_WORKTREE` | `0` = legacy in-place mode (edits the current checkout, leaves changes uncommitted). Default is a dedicated worktree/branch |
+| `EVENTOLOGY_AUTO_FIX_WORKTREE_ROOT` | where auto-fix worktrees are created (default `%TEMP%\opencode` -> `C:\Users\<you>\AppData\Local\Temp\opencode`) |
+| `EVENTOLOGY_OPENCODE_BIN` | override the `opencode` executable name/path (default `opencode`) |
+| `EVENTOLOGY_SKIP_INTEGRATION` | `1` = skip optional integration QA even if `automation/run-integration-qa.mjs` exists |
 
 Use `EVENTOLOGY_BACKEND_ENV_FILE=D:\Projects\Eventology\eventology_backend\.env` when running from a worktree that has no `.env`.
 
@@ -120,7 +129,7 @@ Each preset declares: room footprint, exits, expected area per guest, occupant-l
 
 ### Where plans come from
 
-- If demo credentials exist and the brief is in the live set (default 4 briefs), the runner signs in via Firebase REST and calls `POST {API}/api/design/generate`, then labels the result `api`.
+- If demo credentials exist and the brief is in the live set (default list of 4 capped to 2 live briefs by `EVENTOLOGY_BENCHMARK_MAX_LIVE=2`: `WR-200-HALL`, `CORP-THEATRE-300`), the runner signs in via Firebase REST and calls `POST {API}/api/design/generate`, then labels the result `api`.
 - Briefs not generated live use saved fixtures in `fixtures/plans/live-<ID>.json`, labelled `fixture` with capture metadata.
 - If live generation fails, the runner records an `API_GENERATION_FAILED` error fault and falls back to a fixture if one exists (never fakes a pass).
 - Offline mode (`--offline` / `EVENTOLOGY_BENCHMARK_OFFLINE=1`) skips all network calls; the tier-gating factor is then marked `skipped` and weights are normalised (score is out of 90 available).
@@ -153,19 +162,26 @@ To add a regression: drop a failing plan JSON in `fixtures/plans/`, add an asser
 
 `run-automation.mjs`:
 
-1. Runs platform QA and the benchmark as child processes.
-2. Merges results into `reports/latest-report.json` and `reports/LATEST_REPORT.md` with failure count, merged top faults, recommended code areas, regression fixtures and links to both detailed reports.
+1. Runs platform QA, optional integration QA (only if `automation/run-integration-qa.mjs` exists; reads `reports/integration-qa.json` / `LATEST_INTEGRATION_QA.md`, or falls back generically to its exit code), and the benchmark as child processes with budget-aware timeouts.
+2. Merges results into `reports/latest-report.json` and `reports/LATEST_REPORT.md` with failure count, merged top faults, recommended code areas, regression fixtures, a **What changed since last run** delta section and a **Needs attention** section. Also writes `reports/DAILY_SUMMARY.md` (last 24 h runs, auto-fix branches/patches, handoffs).
 3. Saves history to `reports/history/YYYYMMDD-HHmmss.json` (gitignored).
-4. When failures exist **and** `--auto-fix` / `EVENTOLOGY_AUTO_FIX=1`:
+4. Holds `reports/.automation.lock` for the whole run so overlapping runs exit `0` with a skip message instead of stacking.
+5. When failures exist **and** `--auto-fix` / `EVENTOLOGY_AUTO_FIX=1`:
    - writes `reports/FIX_PROMPT.md` with exact faults, evidence, relevant files, tests to run and acceptance criteria;
-   - if the `opencode` CLI is available **and** the git working tree is clean (and `--no-invoke` / `EVENTOLOGY_AUTO_FIX_INVOKE=0` is not set), runs once per run:
-     `opencode run --agent build "Read automation/reports/FIX_PROMPT.md and fix ..."`
-   - **Guards:** max 1 attempt per run, never auto-commits, never auto-deploys, never pushes, skips invocation when the tree is dirty or CLI missing (prompt still written), timeout default 15 min, result saved in `reports/auto-fix-result.json`.
-5. Exit code reflects remaining failures.
+   - **Git guard:** only uncommitted changes to **tracked** files block invocation (`git status --porcelain --untracked-files=no`). Untracked files such as `ANTIGRAVITY_TASK_QUEUE.md` and gitignored `reports/` never block auto-fix;
+   - if the `opencode` CLI is available (`--no-invoke` / `EVENTOLOGY_AUTO_FIX_INVOKE=0` disables), runs once per run:
+     `opencode run --agent build "Read automation/reports/FIX_PROMPT.md and fix ..."` inside a **dedicated temporary git worktree** on a new branch `auto/fix-<timestamp>` created from current HEAD (default under `%TEMP%\opencode\automation-fix-<timestamp>`). The main checkout stays untouched and clean. `node_modules` folders are junction-linked into the worktree so tests can run;
+   - after `opencode` finishes, the orchestrator commits any remaining changes on that branch (subject starts with `chore(auto-fix): ...`), or keeps commits the agent already made on the branch, and writes a reviewable patch to `reports/auto-fix-<timestamp>.patch` plus branch/commit/diffstat/changed-file list in `reports/auto-fix-result.json` and the merged report;
+   - if there are no changes, the worktree and branch are cleaned up automatically;
+   - **Guards:** max 1 attempt per run, hard timeout (default 15 min, capped to remaining run budget) killing the whole process tree, never merges, never pushes, never deploys, never edits the main checkout. Timeouts/failures preserve the worktree for debugging and record its path + cleanup command.
+6. Review/merge workflow (manual): read `reports/auto-fix-<timestamp>.patch`, inspect branch `auto/fix-<timestamp>`, run `cd automation; npm test` and the backend tests from `FIX_PROMPT.md`, then merge manually: `git merge --no-ff auto/fix-<timestamp>` (or `git apply reports/auto-fix-<timestamp>.patch`). Clean up with the `cleanupHint` command in `auto-fix-result.json`.
+7. Exit code reflects remaining failures (`1`) or orchestrator errors (`2`).
 
-The `opencode` agent is told to leave changes uncommitted for human review. Review the diff, run `cd automation; npm test`, then commit manually.
+**Scope / handoffs:** the auto-fix worktree is the Eventology main repo only, so `eventology_backend/` and `automation/` faults can be fixed there. The public website lives in the separate repo `D:\Projects\Eventology-Website`; the Flutter app is `eventology_app/`. The prompt tells the agent NOT to edit the wrong repo or the main checkout and instead write ready-to-use handoff prompts to `automation/reports/HANDOFF_PROMPTS.md`, which the orchestrator copies to `reports/auto-fix-<timestamp>-handoff.md`.
 
-`feedback-loop.mjs` can also be run standalone after an orchestrator run: `node automation/feedback-loop.mjs [--no-invoke]`.
+**Integration QA:** when a suite agent later adds `automation/run-integration-qa.mjs`, `run-automation.mjs` runs it automatically and its faults (JSON `faults` array, `checks` with `fail`/`warn`, or summary-only fallback) flow into the merged report, `FIX_PROMPT.md` and auto-fix. No dependency exists today: if the script is absent, the report simply notes it as optional.
+
+`feedback-loop.mjs` can also be run standalone after an orchestrator run: `node automation/feedback-loop.mjs [--no-invoke]` (default worktree mode).
 
 ---
 
@@ -174,20 +190,43 @@ The `opencode` agent is told to leave changes uncommitted for human review. Revi
 ### Windows (Task Scheduler)
 
 ```powershell
-# Register: every 4 hours (~6 runs/day), first run in 2 minutes, logs to automation/reports/schedule.log
+# Register: every 4 hours (~6 runs/day), first run in 2 minutes, 25 min wrapper timeout,
+# logs to automation/reports/schedule.log + per-run files in reports\logs\ and reports\runs\
 powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1
 
-# With auto-fix prompt + opencode invocation and an immediate test run
+# With auto-fix prompt + opencode invocation (in auto/fix-* worktree) and an immediate test run
 powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1 -AutoFix -RunNow
 
-# Custom interval / node path / task name
-powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1 -IntervalHours 6 -NodePath "C:\Program Files\nodejs\node.exe" -TaskName "EventalogyQA"
+# Custom interval / timeout / node path / task name
+powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1 -IntervalHours 6 -TimeoutMinutes 25 -NodePath "C:\nvm4w\nodejs\node.exe" -TaskName "EventalogyQA"
+
+# Optional: run whether the user is logged on or not (S4U principal; needs Administrator)
+powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1 -AutoFix -RunWhetherLoggedOn
 
 # Remove
 powershell -ExecutionPolicy Bypass -File automation\install-schedule.ps1 -Uninstall
 ```
 
-The task runs `automation\run-scheduled.ps1`, which invokes `node automation\run-automation.mjs` (with `--auto-fix` when registered with `-AutoFix`) and appends output to `automation\reports\schedule.log`. Run PowerShell as Administrator if Windows blocks task registration. Check status with `Get-ScheduledTask -TaskName EventalogyQA | Get-ScheduledTaskInfo`.
+The task runs `powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File automation\run-scheduled.ps1 -NodePath <node> -TimeoutMinutes 25 [-AutoFix]`, which invokes `node automation\run-automation.mjs` with a hard timeout guard, a lock file (`reports\.scheduler.lock`) and UTF-8 logs:
+
+- `reports\schedule.log`: live human-readable log (header, streamed stdout/stderr, exit footer).
+- `reports\logs\<stamp>.stdout.log` / `.stderr.log`: raw per-run OS-redirected output (UTF-8, written directly by the child so nothing buffers forever).
+- `reports\runs\run-<stamp>.start.json` / `.end.json`: run start/end records with pid, args, exit code, duration, timeout flag.
+- On timeout the wrapper kills the whole process tree (`taskkill /PID <pid> /T /F`) and exits `124`.
+- Task settings enable start on batteries, do not stop on battery/idle changes, and set the Windows execution limit to wrapper timeout + 5 min. `install-schedule.ps1` uses an interactive-token principal by default (works without admin); `-RunWhetherLoggedOn` uses S4U and needs an elevated shell.
+
+**Reliability note (2027-01-01 17:37 failure):** the old task action was a manually started `InteractiveToken` PowerShell run using `*>>` pipeline redirection (buffered, header-only log) and returned `0xC000013A` (`STATUS_CONTROL_C_EXIT`) because the console process was terminated mid-run (e.g. stopped task/console close; Windows Task Scheduler operational log had no event for that manual run). The old task XML also stopped on battery/idle changes and had a 2 h limit, and had no run-start/end records. The wrapper now avoids PowerShell pipeline buffering, survives console/close issues (non-interactive hidden child + OS redirect + S4U option), kills runaway runs at 25 min, and the Node loop has its own lock + budget.
+
+After pulling these automation changes into the main repo, re-register the real task (path for the main repo):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\Projects\Eventology\automation\install-schedule.ps1 -AutoFix
+# optional immediate test run (or use -RunNow above):
+Start-ScheduledTask -TaskName EventalogyQA
+Get-ScheduledTask -TaskName EventalogyQA | Get-ScheduledTaskInfo
+```
+
+Check status with `Get-ScheduledTask -TaskName EventalogyQA | Get-ScheduledTaskInfo`; LastTaskResult `0` = clean, `1` = faults reported, `2` = harness error, `124` = wrapper timeout.
 
 ### Linux / macOS (cron)
 
@@ -200,12 +239,17 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 | File | Content |
 |---|---|
 | `LATEST_QA.md` / `platform-qa.json` | platform check table, failures, warnings/skips, evidence |
+| `LATEST_INTEGRATION_QA.md` / `integration-qa.json` | optional integration QA report (only when the suite exists; read generically if present) |
 | `LATEST_BENCHMARK.md` / `benchmark.json` | per-benchmark scores, factor breakdown, top faults, per-plan fault details |
-| `LATEST_REPORT.md` / `latest-report.json` | merged summary for the latest run (this is what `run-automation.mjs` writes) |
+| `LATEST_REPORT.md` / `latest-report.json` | merged summary for the latest run with delta, needs-attention, integration and auto-fix branch/patch details |
+| `DAILY_SUMMARY.md` | last 24 h runs, auto-fix branches/patches awaiting review, latest needs-attention list, wrapper run records |
 | `history/YYYYMMDD-HHmmss.json` | full history of automation runs |
 | `screenshots/` | PNGs of failed browser checks |
-| `FIX_PROMPT.md`, `auto-fix-result.json` | generated when auto-fix is enabled and failures exist |
-| `schedule.log` | append-only log from the scheduled task |
+| `FIX_PROMPT.md`, `auto-fix-result.json` | generated when auto-fix is enabled and failures exist (result includes branch, worktree, commit, patchFile, diffstat, changedFiles, timeout/cleanup hint) |
+| `auto-fix-<timestamp>.patch` | reviewable git patch for the branch `auto/fix-<timestamp>` (never auto-applied/merged/pushed) |
+| `auto-fix-<timestamp>-handoff.md` | copied handoff prompts for the website/Flutter agents when a fault is out of scope for the main-repo worktree |
+| `schedule.log`, `logs/`, `runs/` | scheduled wrapper append-only log, raw per-run stdout/stderr logs, and run start/end JSON records |
+| `.automation.lock`, `.scheduler.lock` | active-run lock files (removed automatically, stale locks reclaimed) |
 
 ---
 
@@ -214,4 +258,6 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 - No secrets are required in the repo. Credentials come from env or a gitignored `.env`; tokens live in memory only; errors/outputs are redacted for bearer tokens/API keys.
 - If Chrome or a URL is unreachable, browser checks record `SKIP` instead of crashing; if the API is unreachable, HTTP checks record `SKIP` and the benchmark falls back to fixtures.
 - Automated checks are planning aids, not legal, fire, structural, rigging or electrical certification. Verify with local authorities and licensed professionals.
-- Live plan generation creates design documents in Firestore for the demo account; keep the live ID list small for frequent scheduled runs or use `EVENTOLOGY_BENCHMARK_OFFLINE=1`.
+- Live plan generation creates design documents in Firestore for the demo account; live briefs default to 2 (`EVENTOLOGY_BENCHMARK_MAX_LIVE=2`), keep it small for frequent scheduled runs or use `EVENTOLOGY_BENCHMARK_OFFLINE=1`.
+- Auto-fix never touches the main checkout, never merges, never pushes and never deploys; it commits only on `auto/fix-*` branches in temporary worktrees and exports a patch. Worktrees with changes are kept for review; delete them with the `cleanupHint` command after merging or discarding the patch.
+- Test: `cd automation; npm test` runs 37 unit tests (scoring, locks, delta/integration normalization, git guard, prompt generation, worktree auto-fix with mocked agent, timeout/failure handling, and Windows scheduled-wrapper timeout/tree-kill/lock tests).
