@@ -278,11 +278,13 @@ export default function StudioLeftPanel({
                       {item.width}m × {item.depth}m × {item.height}m
                       {item.equipmentId
                         ? " · verified catalog"
-                        : item.category === "CC0"
-                          ? " · CC0 · planning only"
-                          : item.metadata?.planningOnly
-                            ? " · planning only"
-                            : ""}
+                        : item.metadata?.catalogComponentId
+                          ? " · 3D catalog"
+                          : item.category === "CC0"
+                            ? " · CC0 · planning only"
+                            : item.metadata?.planningOnly
+                              ? " · planning only"
+                              : ""}
                     </p>
                     {item.description && (
                       <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-[#776b5a]">{item.description}</p>

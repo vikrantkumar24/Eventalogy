@@ -12,6 +12,50 @@ export type Layer =
 
 export type RoomWall = "north" | "south" | "east" | "west";
 
+/** Parametric geometry descriptor from the backend 3D component catalog. */
+export interface CatalogComponentGeometry {
+  kind: string;
+  params?: Record<string, any>;
+}
+
+export interface CatalogComponentMaterial {
+  color?: string;
+  metalness?: number;
+  roughness?: number;
+  opacity?: number;
+}
+
+/** Public backend 3D design component (GET /api/public/components/catalog). */
+export interface CatalogComponent {
+  componentId: string;
+  name: string;
+  category: string;
+  shape?: "rect" | "circle";
+  widthM: number;
+  depthM: number;
+  heightM: number;
+  footprintM2?: number;
+  geometry: CatalogComponentGeometry;
+  material?: CatalogComponentMaterial;
+  tags?: string[];
+  layer?: string;
+  symbol?: string;
+  active?: boolean;
+  version?: number;
+}
+
+/** Metadata stored on a placed catalog object (primitives survive backend revisions). */
+export interface CatalogObjectMetadata {
+  catalogComponentId?: string;
+  catalogCategory?: string;
+  catalogKind?: string;
+  catalogSymbol?: string;
+  geometry?: CatalogComponentGeometry;
+  material?: CatalogComponentMaterial;
+  symbol?: string;
+  [key: string]: any;
+}
+
 export interface DesignObject {
   id: string;
   type: string;
@@ -29,7 +73,7 @@ export interface DesignObject {
   locked?: boolean;
   equipmentId?: string;
   source?: string;
-  metadata?: Record<string, any>;
+  metadata?: CatalogObjectMetadata;
 }
 
 export interface DesignRect {

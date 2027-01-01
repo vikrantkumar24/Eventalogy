@@ -1,5 +1,5 @@
 import { StudioApiError } from "@/components/wedding3d/api";
-import type { DesignPlan, RevisionOp } from "@/components/wedding3d/types";
+import type { CatalogComponent, DesignPlan, RevisionOp } from "@/components/wedding3d/types";
 
 /* ------------------------------------------------------------------ */
 /* Core request helper (same-origin proxy at /api/studio/*)            */
@@ -67,6 +67,191 @@ function qs(params: Record<string, string | number | undefined | null>): string 
   }
   const text = search.toString();
   return text ? `?${text}` : "";
+}
+
+/* ------------------------------------------------------------------ */
+/* Public 3D component catalog                                         */
+/* ------------------------------------------------------------------ */
+
+export interface PublicComponentCatalog {
+  components: CatalogComponent[];
+  categories: string[];
+  total: number;
+}
+
+const CATALOG_MEMORY_TTL_MS = 5 * 60 * 1000;
+const CATALOG_STORAGE_KEY = "eventalogy:componentCatalog:v1";
+const CATALOG_STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
+
+let catalogMemoryCache: { at: number; data: PublicComponentCatalog } | null = null;
+let lastCatalogSuccess: PublicComponentCatalog | null = null;
+let catalogInFlight: Promise<PublicComponentCatalog> | null = null;
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function positiveDimension(value: unknown, fallback = 1): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(500, Math.max(0.05, Math.round(n * 1000) / 1000));
+}
+
+function normalizeCatalogComponent(raw: any): CatalogComponent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const componentId = String(raw.componentId ?? raw.id ?? "").trim();
+  if (!componentId) return null;
+  const rawGeometry = raw.geometry && typeof raw.geometry === "object" ? raw.geometry : {};
+  const kind = String(rawGeometry.kind ?? raw.kind ?? "box").trim() || "box";
+  const params =
+    rawGeometry.params && typeof rawGeometry.params === "object" && !Array.isArray(rawGeometry.params)
+      ? (rawGeometry.params as Record<string, any>)
+      : {};
+  const rawMaterial = raw.material && typeof raw.material === "object" ? raw.material : {};
+  const color =
+    typeof rawMaterial.color === "string" && rawMaterial.color.trim()
+      ? rawMaterial.color.trim()
+      : "#c9c2b6";
+  const circleByKind =
+    kind === "round_table" || kind === "cylinder" || kind === "stool" || kind === "chandelier";
+  const shape: "rect" | "circle" =
+    raw.shape === "circle" || raw.shape === "rect" ? raw.shape : circleByKind ? "circle" : "rect";
+  const widthM = positiveDimension(raw.widthM, 1);
+  const depthM = positiveDimension(raw.depthM, widthM);
+  const heightM = positiveDimension(raw.heightM, 1);
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.filter((tag: unknown) => typeof tag === "string" && tag.trim()).map(String)
+    : [];
+  const category = String(raw.category ?? "other").trim().toLowerCase() || "other";
+  const versionNum = Number(raw.version);
+  return {
+    componentId,
+    name: String(raw.name ?? componentId).trim() || componentId,
+    category,
+    shape,
+    widthM,
+    depthM,
+    heightM,
+    footprintM2: typeof raw.footprintM2 === "number" && Number.isFinite(raw.footprintM2)
+      ? raw.footprintM2
+      : undefined,
+    geometry: { kind, params },
+    material: {
+      color,
+      metalness: clampNumber(rawMaterial.metalness, 0, 1, 0),
+      roughness: clampNumber(rawMaterial.roughness, 0.02, 1, 0.7),
+      opacity: clampNumber(rawMaterial.opacity, 0.05, 1, 1),
+    },
+    tags,
+    layer: typeof raw.layer === "string" ? raw.layer.trim().toLowerCase() || undefined : undefined,
+    symbol: typeof raw.symbol === "string" ? raw.symbol.trim() || undefined : undefined,
+    active: raw.active !== false,
+    version: Number.isFinite(versionNum) ? versionNum : undefined,
+  };
+}
+
+export function normalizeComponentCatalog(raw: any): PublicComponentCatalog {
+  const list = Array.isArray(raw?.components)
+    ? raw.components
+    : Array.isArray(raw?.items)
+      ? raw.items
+      : Array.isArray(raw)
+        ? raw
+        : [];
+  const seen = new Set<string>();
+  const components: CatalogComponent[] = [];
+  for (const item of list) {
+    const normalized = normalizeCatalogComponent(item);
+    if (!normalized || seen.has(normalized.componentId)) continue;
+    seen.add(normalized.componentId);
+    components.push(normalized);
+  }
+  const categories = Array.isArray(raw?.categories)
+    ? raw.categories.filter((c: unknown) => typeof c === "string" && c.trim()).map(String)
+    : Array.from(new Set(components.map((component) => component.category)));
+  const totalRaw = Number(raw?.total);
+  return {
+    components,
+    categories,
+    total: Number.isFinite(totalRaw) && totalRaw >= components.length ? totalRaw : components.length,
+  };
+}
+
+function readStoredCatalog(): PublicComponentCatalog | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CATALOG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.at === "number" && Date.now() - parsed.at > CATALOG_STORAGE_TTL_MS) {
+      return null;
+    }
+    const data = normalizeComponentCatalog(parsed.data ?? parsed);
+    return data.components.length > 0 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredCatalog(data: PublicComponentCatalog): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      CATALOG_STORAGE_KEY,
+      JSON.stringify({ at: Date.now(), data })
+    );
+  } catch {
+    // Storage may be unavailable or full — memory cache still works.
+  }
+}
+
+/**
+ * Public 3D component catalog (`GET /api/public/components/catalog`).
+ * Cached in memory (5 min) and localStorage (24 h). Never throws: on failure
+ * it falls back to the last good response, then to stale storage, then empty.
+ */
+export async function fetchComponentCatalog(
+  options: { force?: boolean; limit?: number } = {}
+): Promise<PublicComponentCatalog> {
+  const limit = Math.min(500, Math.max(1, Math.round(options.limit ?? 200)));
+  if (!options.force && catalogMemoryCache && Date.now() - catalogMemoryCache.at < CATALOG_MEMORY_TTL_MS) {
+    return catalogMemoryCache.data;
+  }
+  if (catalogInFlight) return catalogInFlight;
+
+  catalogInFlight = (async () => {
+    try {
+      const data = await studioFetch<any>(
+        `public/components/catalog${qs({ limit })}`,
+        { allowAnonymous: true }
+      );
+      if (data && data.success === false) {
+        throw new StudioApiError(String(data.error || "Catalog unavailable."), 502);
+      }
+      const normalized = normalizeComponentCatalog(data);
+      catalogMemoryCache = { at: Date.now(), data: normalized };
+      lastCatalogSuccess = normalized;
+      if (normalized.components.length > 0) writeStoredCatalog(normalized);
+      return normalized;
+    } catch {
+      const fallback = lastCatalogSuccess ?? readStoredCatalog();
+      if (fallback) {
+        catalogMemoryCache = { at: Date.now() - CATALOG_MEMORY_TTL_MS, data: fallback };
+        return fallback;
+      }
+      return { components: [], categories: [], total: 0 };
+    } finally {
+      catalogInFlight = null;
+    }
+  })();
+  return catalogInFlight;
+}
+
+export function getCachedComponentCatalog(): CatalogComponent[] {
+  return lastCatalogSuccess?.components ?? [];
 }
 
 /* ------------------------------------------------------------------ */

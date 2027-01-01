@@ -22,7 +22,14 @@ import {
   type ZoneRect,
 } from "./insights";
 import type { SoundSpatial } from "./soundPreview";
-import type { CustomComponent, DesignObject, DesignPlan, LibraryItem, ThemeId } from "./types";
+import type {
+  CatalogComponent,
+  CustomComponent,
+  DesignObject,
+  DesignPlan,
+  LibraryItem,
+  ThemeId,
+} from "./types";
 import { buildVenue } from "./venueBuilder";
 import {
   footprintOfObject,
@@ -198,6 +205,7 @@ export class Wedding3DEngine {
   private perfTime = 0;
   private animatedBeams: THREE.Object3D[] = [];
   private customComponents = new Map<string, CustomComponent>();
+  private catalogComponents = new Map<string, CatalogComponent>();
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks, theme: ThemeId) {
     this.container = container;
@@ -634,6 +642,23 @@ export class Wedding3DEngine {
     }
   }
 
+  /** Provides public backend catalog components (geometry + material) for catalog objects. */
+  setCatalogComponents(components: CatalogComponent[]): void {
+    const next = new Map<string, CatalogComponent>();
+    for (const component of components || []) {
+      if (component?.componentId) next.set(component.componentId, component);
+    }
+    this.catalogComponents = next;
+    if (
+      this.plan &&
+      this.plan.objects.some(
+        (o) => o.metadata?.catalogComponentId || String(o.type || "").startsWith("catalog_")
+      )
+    ) {
+      this.rebuildObjects(this.selectedId);
+    }
+  }
+
   private rebuildVenue(): void {
     if (!this.plan) return;
     if (this.venueRoot) {
@@ -681,6 +706,7 @@ export class Wedding3DEngine {
       this.plan.eventType || "wedding"
     );
     env.customComponents = this.customComponents;
+    env.catalogComponents = this.catalogComponents;
     for (const obj of this.plan.objects) {
       const group = buildObjectGroup(obj, env);
       if (obj.rotation) group.rotation.y = -THREE.MathUtils.degToRad(obj.rotation);

@@ -92,22 +92,39 @@ function truncateLabel(label: string, maxChars: number): string {
   return clean.length > maxChars ? `${clean.slice(0, Math.max(1, maxChars - 1))}…` : clean;
 }
 
+/** Effective object type: catalog components map to their backend geometry kind. */
+function objectType(obj: DesignObject): string {
+  const raw = String(obj.type || "");
+  if (obj.metadata?.catalogComponentId || raw.startsWith("catalog_")) {
+    const kind = String(obj.metadata?.catalogKind || raw.replace(/^catalog_/, "")).toLowerCase();
+    return kind || "box";
+  }
+  return raw;
+}
+
 function isStageLike(obj: DesignObject): boolean {
-  const t = obj.type;
+  const t = objectType(obj);
   if (/extension|ramp|step|backdrop|riser/.test(t)) return false;
-  return t === "stage" || t.startsWith("stage_") || t === "mandap" || t === "podium";
+  return (
+    t === "stage" ||
+    t.startsWith("stage_") ||
+    t === "mandap" ||
+    t === "podium" ||
+    t === "runway"
+  );
 }
 
 function isTentLike(obj: DesignObject): boolean {
-  return /tent|shamiana|pagoda|marquee|hangar|canopy/.test(obj.type);
+  return /tent|shamiana|pagoda|marquee|hangar|canopy/.test(objectType(obj));
 }
 
 function isTrussLike(obj: DesignObject): boolean {
-  return /truss|lighting_bar/.test(obj.type);
+  return /truss|lighting_bar|goalpost|roof/.test(objectType(obj));
 }
 
 function isTableLike(obj: DesignObject): boolean {
-  return /table/.test(obj.type) && !/backdrop|cake|gift/.test(obj.type);
+  const t = objectType(obj);
+  return /table/.test(t) && !/backdrop|cake|gift/.test(t);
 }
 
 /** Extra plan symbols drawn inside each object footprint (parametric, original). */
@@ -124,8 +141,10 @@ function ObjectGlyph({
   color: string;
   stroke: string;
 }) {
-  const type = obj.type || "";
+  const type = objectType(obj);
   const sw = 0.8;
+  const isCatalog =
+    Boolean(obj.metadata?.catalogComponentId) || String(obj.type || "").startsWith("catalog_");
   if (isStageLike(obj)) {
     return (
       <g pointerEvents="none">
@@ -169,7 +188,16 @@ function ObjectGlyph({
       </g>
     );
   }
-  if (type === "buffet_counter" || type === "bar_counter" || type === "live_counter" || type === "food_stall") {
+  if (
+    type === "buffet_counter" ||
+    type === "bar_counter" ||
+    type === "live_counter" ||
+    type === "food_stall" ||
+    type === "counter" ||
+    type === "bar" ||
+    type === "buffet" ||
+    type === "registration_desk"
+  ) {
     return (
       <g pointerEvents="none">
         <line x1={-w / 2 + 0.1} y1={h / 2 - 0.12} x2={w / 2 - 0.1} y2={h / 2 - 0.12} stroke="rgba(0,0,0,0.5)" strokeWidth={sw} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" />
@@ -186,7 +214,7 @@ function ObjectGlyph({
       </g>
     );
   }
-  if (type === "sfx_zone") {
+  if (type === "sfx_zone" || type === "sfx") {
     return (
       <g pointerEvents="none">
         <rect x={-w / 2 + 0.08} y={-h / 2 + 0.08} width={Math.max(0, w - 0.16)} height={Math.max(0, h - 0.16)} fill="none" stroke={stroke} strokeWidth={sw} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
@@ -199,7 +227,7 @@ function ObjectGlyph({
       <line x1={0} y1={-h / 2 + 0.1} x2={0} y2={h / 2 - 0.1} stroke={stroke} strokeWidth={sw} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />
     );
   }
-  if (type === "led_wall" || type === "staging_truss_led_wall") {
+  if (type === "led_wall" || type === "staging_truss_led_wall" || type === "screen") {
     return (
       <g pointerEvents="none">
         <line x1={-w / 2 + 0.12} y1={-h / 2} x2={-w / 2 + 0.12} y2={h / 2} stroke="#f4d48c" strokeWidth={sw} vectorEffect="non-scaling-stroke" />
@@ -216,7 +244,7 @@ function ObjectGlyph({
       </g>
     );
   }
-  if (type === "banquet_straight_table" || type === "classroom_table") {
+  if (type === "banquet_straight_table" || type === "classroom_table" || type === "rect_table" || type === "table") {
     return (
       <g pointerEvents="none" opacity={0.6}>
         <line x1={-w / 2 + 0.1} y1={-h / 2 + 0.1} x2={w / 2 - 0.1} y2={-h / 2 + 0.1} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
@@ -224,17 +252,17 @@ function ObjectGlyph({
       </g>
     );
   }
-  if (/generator|distro/.test(type)) {
+  if (/generator|distro|fuel_bund|cable_ramp/.test(type)) {
     return (
       <line x1={-w / 2} y1={-h / 2} x2={w / 2} y2={h / 2} stroke={stroke} strokeWidth={sw} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" />
     );
   }
-  if (/toilet/.test(type)) {
+  if (/toilet|handwash/.test(type)) {
     return (
       <rect x={-w * 0.25} y={-h * 0.25} width={w * 0.5} height={h * 0.5} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
     );
   }
-  if (/chair_row|chiavari_row|banquet_chair_row/.test(type)) {
+  if (/chair_row|chiavari_row|banquet_chair_row|^chair$|^stool$|^sofa$/.test(type)) {
     return (
       <g pointerEvents="none" opacity={0.65}>
         {[-0.3, -0.1, 0.1, 0.3].map((f, i) => (
@@ -257,9 +285,67 @@ function ObjectGlyph({
       </g>
     );
   }
-  if (/backdrop/.test(type)) {
+  if (/backdrop|^panel$|^signage$/.test(type)) {
     return (
       <line x1={-w / 2} y1={0} x2={w / 2} y2={0} stroke="#f4d48c" strokeWidth={sw + 0.5} opacity={0.75} vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (type === "arch" || type === "entry_gate" || type === "security_gate") {
+    return (
+      <g pointerEvents="none" opacity={0.7}>
+        <line x1={-w * 0.38} y1={-h / 2} x2={-w * 0.38} y2={h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={w * 0.38} y1={-h / 2} x2={w * 0.38} y2={h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w * 0.38} y1={-h / 2} x2={w * 0.38} y2={-h / 2} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "floral" || type === "centerpiece" || type === "planter") {
+    const cr = Math.min(w, h) * 0.22;
+    return (
+      <g pointerEvents="none" opacity={0.75}>
+        <circle cx={0} cy={0} r={cr} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <circle cx={cr * 0.55} cy={-cr * 0.3} r={cr * 0.55} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <circle cx={-cr * 0.5} cy={cr * 0.25} r={cr * 0.45} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "speaker" || type === "line_array" || type === "subwoofer" || type === "monitor") {
+    return (
+      <g pointerEvents="none" opacity={0.75}>
+        <circle cx={0} cy={0} r={Math.min(w, h) * 0.22} fill="none" stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w * 0.2} y1={0} x2={w * 0.2} y2={0} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (/^(light|moving_head|followspot|blinder)$/.test(type)) {
+    return (
+      <g pointerEvents="none" opacity={0.75}>
+        <circle cx={0} cy={0} r={Math.min(w, h) * 0.16} fill="none" stroke="#f4d48c" strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        <line x1={-w * 0.28} y1={0} x2={w * 0.28} y2={0} stroke="#f4d48c" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        <line x1={0} y1={-h * 0.28} x2={0} y2={h * 0.28} stroke="#f4d48c" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+      </g>
+    );
+  }
+  if (type === "steps" || type === "ramp") {
+    return (
+      <g pointerEvents="none" opacity={0.65}>
+        {[-0.25, 0, 0.25].map((f, i) => (
+          <line key={i} x1={-w / 2 + 0.08} y1={h * f} x2={w / 2 - 0.08} y2={h * f} stroke={stroke} strokeWidth={sw} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    );
+  }
+  if (type === "bar" || type === "counter" || type === "buffet") {
+    return (
+      <line x1={-w / 2 + 0.08} y1={h / 2 - 0.1} x2={w / 2 - 0.08} y2={h / 2 - 0.1} stroke={stroke} strokeWidth={sw} strokeDasharray="2 1.5" vectorEffect="non-scaling-stroke" />
+    );
+  }
+  if (isCatalog) {
+    return (
+      <g pointerEvents="none" opacity={0.45}>
+        <line x1={-w / 2 + 0.08} y1={-h / 2 + 0.08} x2={w / 2 - 0.08} y2={h / 2 - 0.08} stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        <line x1={-w / 2 + 0.08} y1={h / 2 - 0.08} x2={w / 2 - 0.08} y2={-h / 2 + 0.08} stroke={stroke} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+      </g>
     );
   }
   return null;
