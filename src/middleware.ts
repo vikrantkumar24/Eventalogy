@@ -90,6 +90,11 @@ export function middleware(req: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
+  // Admin web console lives on the main host. Studio host routing above is untouched.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return NextResponse.next();
+  }
+
   // Old main-domain 3D editor route: never render the editor here.
   if (pathname === "/studio/3d" || pathname.startsWith("/studio/3d/")) {
     const designId = req.nextUrl.searchParams.get("designId");

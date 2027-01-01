@@ -17,8 +17,9 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     pathname.startsWith("/3d-studio/") ||
     pathname === "/studio-app" ||
     pathname.startsWith("/studio-app/");
+  const isAdminConsole = pathname === "/admin" || pathname.startsWith("/admin/");
 
-  if (isFullScreenStudio) {
+  if (isFullScreenStudio || isAdminConsole) {
     return <>{children}</>;
   }
 

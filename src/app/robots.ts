@@ -14,6 +14,7 @@ export default function robots(): MetadataRoute.Robots {
           "/studio-app/preview/",
           "/studio-app/preview-slug/",
           "/api/",
+          "/admin",
           "/shortlist",
         ],
       },
