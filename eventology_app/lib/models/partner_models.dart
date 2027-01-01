@@ -4,6 +4,14 @@
 const String digiLockerNotConfiguredMessage =
     'DigiLocker keys not configured — admin will verify uploaded docs';
 
+/// Static copy shown while DigiLocker API integration is not live yet.
+const String digiLockerComingSoonTitle = 'DigiLocker — Coming Soon';
+const String digiLockerComingSoonStatus =
+    'Coming soon — manual verification via admin';
+const String digiLockerComingSoonMessage =
+    'DigiLocker API verification is not available yet. Please upload your '
+    'documents below for manual verification by the Eventalogy admin team.';
+
 const List<String> partnerEventTypes = [
   'Wedding',
   'Engagement',
@@ -271,6 +279,7 @@ class PartnerProfileModel {
   final String entityType; // individual | company
   final String cin;
   final String pan;
+  final String gstin;
   final String primaryPhone;
   final String secondaryPhone;
   final String backupPhone;
@@ -280,6 +289,7 @@ class PartnerProfileModel {
   final String city;
   final String state;
   final String pincode;
+  final String website;
   final int yearsExperience;
   final List<String> serviceCities;
   final List<String> eventTypes;
@@ -312,6 +322,7 @@ class PartnerProfileModel {
     this.entityType = 'individual',
     this.cin = '',
     this.pan = '',
+    this.gstin = '',
     this.primaryPhone = '',
     this.secondaryPhone = '',
     this.backupPhone = '',
@@ -321,6 +332,7 @@ class PartnerProfileModel {
     this.city = '',
     this.state = '',
     this.pincode = '',
+    this.website = '',
     this.yearsExperience = 0,
     this.serviceCities = const [],
     this.eventTypes = const [],
@@ -395,17 +407,28 @@ class PartnerProfileModel {
       entityType: (source['entityType'] ?? 'individual').toString(),
       cin: (source['cin'] ?? source['cinNumber'] ?? '').toString(),
       pan: (source['pan'] ?? source['panNumber'] ?? '').toString(),
+      gstin:
+          (source['gstin'] ?? source['gstNumber'] ?? source['gst'] ?? '')
+              .toString(),
       primaryPhone:
           (source['primaryPhone'] ??
+                  source['phonePrimary'] ??
                   source['phone'] ??
                   source['mobile'] ??
                   '')
               .toString(),
       secondaryPhone:
-          (source['secondaryPhone'] ?? source['alternatePhone'] ?? '')
+          (source['secondaryPhone'] ??
+                  source['phoneSecondary'] ??
+                  source['alternatePhone'] ??
+                  '')
               .toString(),
-      backupPhone: (source['backupPhone'] ?? source['emergencyPhone'] ?? '')
-          .toString(),
+      backupPhone:
+          (source['backupPhone'] ??
+                  source['phoneBackup'] ??
+                  source['emergencyPhone'] ??
+                  '')
+              .toString(),
       whatsapp: (source['whatsapp'] ?? source['whatsappNumber'] ?? '')
           .toString(),
       businessName:
@@ -414,6 +437,7 @@ class PartnerProfileModel {
       city: (source['city'] ?? '').toString(),
       state: (source['state'] ?? '').toString(),
       pincode: (source['pincode'] ?? source['pinCode'] ?? '').toString(),
+      website: (source['website'] ?? social['website'] ?? '').toString(),
       yearsExperience:
           int.tryParse((source['yearsExperience'] ?? '0').toString()) ?? 0,
       serviceCities: _parseStringList(source['serviceCities']),
@@ -455,21 +479,27 @@ class PartnerProfileModel {
   Map<String, dynamic> toRegisterPayload() {
     return {
       'partnerType': partnerType,
+      'businessName': businessName,
+      'ownerName': fullName,
       'fullName': fullName,
       'contactPerson': fullName,
       'email': email,
       'entityType': entityType,
       if (entityType == 'company') 'cin': cin,
       'pan': pan,
+      'gstin': gstin,
+      'phonePrimary': primaryPhone,
       'primaryPhone': primaryPhone,
+      'phoneSecondary': secondaryPhone,
       'secondaryPhone': secondaryPhone,
+      'phoneBackup': backupPhone,
       'backupPhone': backupPhone,
       if (whatsapp.isNotEmpty) 'whatsapp': whatsapp,
-      'businessName': businessName,
       'address': address,
       'city': city,
       'state': state,
       'pincode': pincode,
+      if (website.isNotEmpty) 'website': website,
       'yearsExperience': yearsExperience,
       'serviceCities': serviceCities,
       'eventTypes': eventTypes,

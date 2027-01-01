@@ -110,7 +110,7 @@ PartnerApplicationAdminModel _partnerApplication({
     'documents': [
       {
         'documentId': 'doc_gst',
-        'type': 'gst',
+        'type': 'gst_certificate',
         'label': 'GST certificate',
         'fileName': 'gst.pdf',
         'url': 'https://files.test/gst.pdf',

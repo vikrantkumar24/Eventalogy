@@ -30,13 +30,32 @@ flutter run -d android --dart-define=API_URL=https://eventology-backend-kffn.onr
 
 ## Production Builds
 
+> **Important:** every production web build MUST pass
+> `--dart-define=API_URL=https://api.eventalogy.com`. Without it the compiled
+> bundle falls back to the local dev default `http://127.0.0.1:3000`, and
+> login/data calls fail with connection refused in production.
+
 ```bash
-# Web bundle (e.g. for hosting under /studio/ or standalone)
-flutter build web --release --dart-define=API_URL=https://eventology-backend-kffn.onrender.com
+# Partner app (vendors + venues) web bundle — production
+flutter build web -t lib/main_partner.dart --release --dart-define=API_URL=https://api.eventalogy.com
+
+# Or use the verified build script (always bakes API_URL and fails the build
+# if the bundle is missing api.eventalogy.com or contains a localhost URL):
+powershell -ExecutionPolicy Bypass -File tool/build_web_partner.ps1
+
+# Customer Studio web bundle — production
+flutter build web --release --dart-define=API_URL=https://api.eventalogy.com
 
 # Android APK / App Bundle
-flutter build apk --release --dart-define=API_URL=https://eventology-backend-kffn.onrender.com
-flutter build appbundle --release --dart-define=API_URL=https://eventology-backend-kffn.onrender.com
+flutter build apk --release --dart-define=API_URL=https://api.eventalogy.com
+flutter build appbundle --release --dart-define=API_URL=https://api.eventalogy.com
+```
+
+After building the Partner web bundle, verify the API URL was baked in:
+
+```bash
+grep -o "api.eventalogy.com" build/web/main.dart.js | wc -l    # must be > 0
+grep -o "127.0.0.1:3000" build/web/main.dart.js | wc -l        # must be 0
 ```
 
 ## Verification

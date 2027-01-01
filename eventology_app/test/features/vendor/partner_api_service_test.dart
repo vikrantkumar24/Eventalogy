@@ -33,6 +33,7 @@ PartnerProfileModel _sampleProfile() {
     entityType: 'company',
     cin: 'U74999MH2020PTC123456',
     pan: 'ABCDE1234F',
+    gstin: '22AAAAA0000A1Z5',
     primaryPhone: '9876543210',
     secondaryPhone: '9876543211',
     backupPhone: '9876543212',
@@ -42,6 +43,7 @@ PartnerProfileModel _sampleProfile() {
     city: 'Raipur',
     state: 'Chhattisgarh',
     pincode: '492001',
+    website: 'https://royal.example.com',
     yearsExperience: 6,
     serviceCities: ['Raipur', 'Bhilai'],
     eventTypes: ['Wedding'],
@@ -126,11 +128,18 @@ void main() {
       final saved = await api.registerPartner(_sampleProfile());
       expect(captured['partnerType'], 'vendor');
       expect(captured['fullName'], 'Asha Rao');
+      expect(captured['contactPerson'], 'Asha Rao');
+      expect(captured['ownerName'], 'Asha Rao');
       expect(captured['cin'], 'U74999MH2020PTC123456');
       expect(captured['pan'], 'ABCDE1234F');
+      expect(captured['gstin'], '22AAAAA0000A1Z5');
+      expect(captured['website'], 'https://royal.example.com');
       expect(captured['primaryPhone'], '9876543210');
+      expect(captured['phonePrimary'], '9876543210');
       expect(captured['secondaryPhone'], '9876543211');
+      expect(captured['phoneSecondary'], '9876543211');
       expect(captured['backupPhone'], '9876543212');
+      expect(captured['phoneBackup'], '9876543212');
       expect(captured['primaryCategoryId'], 'cat_catering');
       expect(captured['secondaryCategoryIds'], ['cat_decor']);
       expect(captured['businessName'], 'Royal Catering');
@@ -156,12 +165,17 @@ void main() {
                 'partnerId': 'prt_2',
                 'partnerType': 'venue',
                 'status': 'under_review',
-                'fullName': 'Vikram Halls',
+                'ownerName': 'Vikram Halls',
+                'gstin': '22AAAAA0000A1Z5',
+                'website': 'https://grandhall.example.com',
+                'phonePrimary': '9876543210',
+                'phoneSecondary': '9876543211',
+                'phoneBackup': '9876543212',
                 'documents': [
                   {
                     'documentId': 'doc_1',
-                    'type': 'gst',
-                    'fileName': 'gst.pdf',
+                    'type': 'gst_certificate',
+                    'fileName': 'gst_certificate.pdf',
                   },
                 ],
                 'digiLocker': {'configured': false, 'verified': false},
@@ -178,7 +192,13 @@ void main() {
       expect(profile!.partnerType, 'venue');
       expect(profile.status, 'under_review');
       expect(profile.statusLabel, 'Under Review');
-      expect(profile.documents.single.fileName, 'gst.pdf');
+      expect(profile.fullName, 'Vikram Halls');
+      expect(profile.gstin, '22AAAAA0000A1Z5');
+      expect(profile.website, 'https://grandhall.example.com');
+      expect(profile.primaryPhone, '9876543210');
+      expect(profile.secondaryPhone, '9876543211');
+      expect(profile.backupPhone, '9876543212');
+      expect(profile.documents.single.fileName, 'gst_certificate.pdf');
       expect(profile.showVerifiedBadge, isFalse);
     });
 
@@ -212,9 +232,9 @@ void main() {
             jsonEncode({
               'document': {
                 'documentId': 'doc_9',
-                'type': 'gst',
-                'fileName': 'gst.pdf',
-                'url': 'https://files.test/gst.pdf',
+                'type': 'gst_certificate',
+                'fileName': 'gst_certificate.pdf',
+                'url': 'https://files.test/gst_certificate.pdf',
                 'status': 'uploaded',
               },
             }),
@@ -225,8 +245,12 @@ void main() {
         tokenProvider: () async => 'tok',
       );
       final doc = await api.uploadDocument(
-        type: 'gst',
-        file: _file(name: 'gst.pdf', content: 'PDF-BYTES', mime: 'application/pdf'),
+        type: 'gst_certificate',
+        file: _file(
+          name: 'gst_certificate.pdf',
+          content: 'PDF-BYTES',
+          mime: 'application/pdf',
+        ),
         label: 'GST certificate',
         categoryId: 'cat_catering',
       );
@@ -234,12 +258,14 @@ void main() {
       expect(captured.url.path, '/api/partner/documents');
       expect(captured.headers['content-type'], contains('multipart/form-data'));
       expect(captured.headers['Authorization'], 'Bearer tok');
-      expect(captured.body, contains('gst.pdf'));
+      expect(captured.body, contains('gst_certificate'));
+      expect(captured.body, contains('gst_certificate.pdf'));
       expect(captured.body, contains('PDF-BYTES'));
       expect(captured.body, contains('GST certificate'));
       expect(doc.documentId, 'doc_9');
-      expect(doc.fileName, 'gst.pdf');
-      expect(doc.url, 'https://files.test/gst.pdf');
+      expect(doc.type, 'gst_certificate');
+      expect(doc.fileName, 'gst_certificate.pdf');
+      expect(doc.url, 'https://files.test/gst_certificate.pdf');
     });
 
     test('DigiLocker status reports not configured without faking verification', () async {
@@ -676,7 +702,7 @@ void main() {
                     'digiLocker': {'configured': false, 'verified': false},
                   },
                   'documents': [
-                    {'documentId': 'd1', 'type': 'gst', 'fileName': 'gst.pdf'},
+                    {'documentId': 'd1', 'type': 'gst_certificate', 'fileName': 'gst.pdf'},
                   ],
                   'inventory': [
                     {

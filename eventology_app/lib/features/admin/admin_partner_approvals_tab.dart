@@ -393,11 +393,20 @@ class _AdminPartnerApprovalsTabState extends State<AdminPartnerApprovalsTab> {
                     _row('Backup phone', p.backupPhone),
                     _row('WhatsApp', p.whatsapp),
                     _row('PAN', p.pan),
+                    _row('GSTIN', p.gstin),
                     if (p.entityType == 'company') _row('CIN', p.cin),
                     _row(
                       'Address',
                       [p.address, p.city, p.state, p.pincode]
                           .where((e) => e.trim().isNotEmpty)
+                          .join(', '),
+                    ),
+                    _row('Website', p.website),
+                    _row(
+                      'Social links',
+                      p.socialLinks.entries
+                          .where((e) => e.key != 'website')
+                          .map((e) => '${e.key}: ${e.value}')
                           .join(', '),
                     ),
                     _row('Years of experience', '${p.yearsExperience}'),
