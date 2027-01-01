@@ -298,6 +298,56 @@ async function getCatalogMeta() {
   return metaCache;
 }
 
+/** Queries Firestore directly by categoryId (array-contains) so ALL 9k+ vendors are searchable regardless of import order. */
+async function fetchVendorsByCategoryId(categoryId: string, maxDocs = 120) {
+  if (!categoryId) return [];
+  try {
+    const snap = await db
+      .collection("vendors")
+      .where("status", "==", "active")
+      .where("categoryIds", "array-contains", categoryId)
+      .limit(maxDocs)
+      .get();
+    return snap.docs;
+  } catch (err: any) {
+    console.warn(`[PublicCatalog] categoryId+status query fallback for ${categoryId}:`, err?.message || err);
+    try {
+      const snap = await db
+        .collection("vendors")
+        .where("categoryIds", "array-contains", categoryId)
+        .limit(maxDocs)
+        .get();
+      return snap.docs;
+    } catch {
+      return [];
+    }
+  }
+}
+
+/** Fetches a balanced round-robin sample across vendor categories so page 1 isn't 100% one imported category (e.g. Mehendi). */
+async function fetchDiversifiedVendors(categoryIds: string[], targetTotal = 48) {
+  if (categoryIds.length === 0) {
+    return fetchOrderedCollection("vendors", targetTotal).then((s) => s.docs);
+  }
+  const perCat = Math.max(2, Math.ceil(targetTotal / Math.min(categoryIds.length, 16)));
+  const buckets = await Promise.all(
+    categoryIds.slice(0, 16).map((catId) => fetchVendorsByCategoryId(catId, perCat))
+  );
+  const seen = new Set<string>();
+  const interleaved: any[] = [];
+  const maxLen = Math.max(0, ...buckets.map((b) => b.length));
+  for (let i = 0; i < maxLen; i++) {
+    for (const bucket of buckets) {
+      const doc = bucket[i];
+      if (doc && !seen.has(doc.id)) {
+        seen.add(doc.id);
+        interleaved.push(doc);
+      }
+    }
+  }
+  return interleaved;
+}
+
 /** Queries Firestore directly by matching locationIds (chunks of 30) so ALL 31k+ venues are searched. */
 async function fetchByLocationIds(colName: string, locationIds: string[], maxPerBatch = 40) {
   if (locationIds.length === 0) return [];
@@ -358,7 +408,17 @@ function mapPublicVenueDoc(doc: any, meta: any): any | null {
     capacityPax: typeof d.capacity === "number" ? d.capacity : Number(d.capacity) || null,
     priceFrom: typeof d.priceFrom === "number" ? d.priceFrom : null,
     priceTo: typeof d.priceTo === "number" ? d.priceTo : null,
-    amenities: Array.isArray(d.amenities) ? d.amenities.slice(0, 6).map(String) : [],
+    priceUnit: d.priceUnit || d.pricingUnit || d.tariffUnit ? String(d.priceUnit || d.pricingUnit || d.tariffUnit) : null,
+    rating: typeof d.rating === "number" ? d.rating.toFixed(2) : null,
+    reviewCount: typeof d.reviewCount === "number" ? d.reviewCount : null,
+    address: d.address ? String(d.address) : null,
+    cancellationPolicy: d.cancellationPolicy ? String(d.cancellationPolicy) : null,
+    outsideCatering: d.outsideCatering ? String(d.outsideCatering) : null,
+    parking: d.parking ? String(d.parking) : null,
+    timings: d.timings ? String(d.timings) : null,
+    powerBackup: d.powerBackup ? String(d.powerBackup) : null,
+    curfew: d.curfew ? String(d.curfew) : null,
+    amenities: Array.isArray(d.amenities) ? d.amenities.slice(0, 12).map(String) : [],
     image: Array.isArray(d.images) && d.images[0] ? String(d.images[0]) : null,
     verified: Boolean(d.verified) && d.profileComplete === true,
     sourceVerified: Boolean(d.verified),
@@ -382,13 +442,18 @@ function mapPublicVendorDoc(doc: any, meta: any): any | null {
   const city = meta.locationMap.get(String(d.locationId ?? "")) || String(d.city ?? "Pan-India");
   return {
     id: doc.id,
-    name: String(d.businessName ?? d.name ?? "Verified Partner"),
+    name: String(d.businessName ?? d.name ?? "Event Partner"),
+    description: d.description ? String(d.description).slice(0, 420) : "",
     category,
     categoryIds: catIds.slice(0, 10),
     city,
     pricingModel: String(d.pricingModel ?? "package"),
+    priceUnit: d.priceUnit || d.pricingUnit ? String(d.priceUnit || d.pricingUnit) : null,
     priceRange: d.priceRange ? String(d.priceRange) : null,
     rating: typeof d.rating === "number" ? d.rating.toFixed(2) : null,
+    reviewCount: typeof d.reviewCount === "number" ? d.reviewCount : null,
+    cancellationPolicy: d.cancellationPolicy ? String(d.cancellationPolicy) : null,
+    advanceTerms: d.advanceTerms ? String(d.advanceTerms) : null,
     verified: Boolean(d.verified) && d.profileComplete === true,
     sourceVerified: Boolean(d.verified),
     profileComplete: d.profileComplete === true,
@@ -453,9 +518,13 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       }
     }
 
-    const wantVenues = tab === "all" || tab === "venues" || tab === "partners";
+    const wantVenues = (tab === "all" || tab === "venues" || tab === "partners") && !(categoryId && tab !== "all");
     const wantVendors = tab === "all" || tab === "vendors" || tab === "partners";
     const fetchLimit = q ? 300 : page * limit;
+
+    const preferredCategoryIds = Array.from(meta.categoryMap.keys());
+    const useCategoryQuery = Boolean(categoryId);
+    const useDiversifiedVendors = !q && !categoryId && page === 1 && wantVendors;
 
     const [venuesDocs, vendorsDocs, publicPackages] = await Promise.all([
       !wantVenues
@@ -465,6 +534,10 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
         : fetchOrderedCollection("venues", fetchLimit).then((s) => s.docs),
       !wantVendors
         ? Promise.resolve(null)
+        : useCategoryQuery
+        ? fetchVendorsByCategoryId(categoryId, q ? 250 : Math.max(60, page * limit))
+        : useDiversifiedVendors
+        ? fetchDiversifiedVendors(preferredCategoryIds, Math.max(limit * 2, 48))
         : queryCoord && (exactLocIds.length > 0 || nearbyLocIds.length > 0)
         ? fetchByLocationIds("vendors", [...exactLocIds, ...nearbyLocIds], 50)
         : fetchOrderedCollection("vendors", fetchLimit).then((s) => s.docs),
@@ -509,6 +582,10 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
       });
       if (q) out = out.filter((i) => i.geoMatch !== "none");
       const rank = (m: string) => (m === "exact" ? 0 : m === "text" ? 1 : m === "nearby" ? 2 : 3);
+      // Preserve round-robin category diversity when browsing unfiltered page 1
+      if (!q && partnerType === "vendor" && useDiversifiedVendors) {
+        return out;
+      }
       return out.sort((a, b) => {
         const dr = rank(a.geoMatch) - rank(b.geoMatch);
         if (dr !== 0) return dr;
@@ -562,7 +639,18 @@ publicRouter.get("/catalog", async (req: express.Request, res: express.Response)
     };
     const partners =
       tab === "partners"
-        ? [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
+        ? !q && !categoryId && page === 1
+          ? (() => {
+              // Interleave venues & diversified vendors so All Partners shows real variety on page 1
+              const mixed: any[] = [];
+              const maxLen = Math.max(allVenues.length, rawVendors.length);
+              for (let i = 0; i < maxLen; i++) {
+                if (allVenues[i]) mixed.push(allVenues[i]);
+                if (rawVendors[i]) mixed.push(rawVendors[i]);
+              }
+              return mixed.slice(0, limit);
+            })()
+          : [...allVenues, ...rawVendors].sort(sortByGeo).slice(start, start + limit)
         : undefined;
 
     let packages: any[] = [];

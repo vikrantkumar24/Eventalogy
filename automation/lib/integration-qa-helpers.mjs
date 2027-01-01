@@ -273,6 +273,54 @@ export function analyzeBundleApiBase(jsText) {
   };
 }
 
+const CHECK_FIX_FILES = {
+  "web-partner": ["public website /partner page source", "hosting/deployment build (old Vercel vs new MilesWeb build)"],
+  "web-workorder-share": ["public website /work-order/[token] viewer", "hosting/deployment routing or website API proxy"],
+  "web-studio-3d-redirect": ["public website middleware/next config (/studio/3d redirect)"],
+  "web-studio-3d-no-export-links": ["studio web app 3D route gating", "hosting/deployment (studio host)"],
+  "web-api-studio-proxy-noauth": ["website/api/studio proxy route"],
+  "studio-http": ["hosting/DNS cutover for studio.eventalogy.com (TLS + app serving)", "automation/run-integration-qa.mjs"],
+  "studio-login-gate": ["studio web app login gate", "hosting/DNS cutover for studio.eventalogy.com"],
+  "studio-login-page": ["studio web app login page"],
+  "studio-e2e-login": ["studio web app + Firebase auth"],
+  "app-loads": ["partner app Flutter web deployment (app.eventalogy.com)"],
+  "app-bundle-labels": ["partner app Flutter build (main.dart.js) and deployment"],
+  "app-api-base": [
+    "eventology_app/lib/core/config/api_config.dart",
+    "partner app Flutter web build/deploy (--dart-define API base URL) - out of auto-fix worktree scope, use handoff prompt",
+  ],
+  "admin-console": ["admin console deployment / in-app admin tabs"],
+};
+
+/** Convert failing/warning checks into actionable fault records (used by run-automation/feedback-loop). */
+export function buildIntegrationFaults(checks) {
+  const faults = [];
+  for (const c of checks || []) {
+    if (c.status !== "fail" && c.status !== "warn") continue;
+    const code = `INTEGRATION_${String(c.id || c.name || "CHECK")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")}`;
+    const files = CHECK_FIX_FILES[c.id] || (/(^|-)api-|^web-proxy-/.test(String(c.id)) ? ["eventology_backend/src"] : ["automation/run-integration-qa.mjs"]);
+    const recommendation = `${c.detail || c.actual}. Likely owner: ${c.owner || "see check"}. ${files.some((f) => /website|studio|partner app|hosting|eventology_app/i.test(f)) ? "If the fix belongs to the website/Studio/Flutter repo or hosting, write a handoff prompt instead of editing out-of-scope files." : "Fix and add/update the regression check in automation/run-integration-qa.mjs."}`;
+    faults.push({
+      code,
+      severity: c.status === "fail" ? "error" : "warning",
+      category: "integrationQa",
+      count: 1,
+      id: c.id,
+      name: c.name,
+      owner: c.owner || null,
+      benchmarks: [c.id],
+      sampleMessages: [`${c.name}: expected ${c.expected}; actual ${c.actual}${c.detail ? ` - ${c.detail}` : ""}`],
+      recommendation,
+      files,
+      url: c.url || null,
+    });
+  }
+  return faults;
+}
+
 /** Turn failed checks into a prioritised breakpoint list for the report. */
 export function buildBreakpoints(checks) {
   return checks

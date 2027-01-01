@@ -37,6 +37,7 @@ import {
   PLANNING_FEE_BOUNDARIES,
   analyzeBundleApiBase,
   buildBreakpoints,
+  buildIntegrationFaults,
   bundleFeatureCounts,
   classifyServerFlavor,
   classifyWebsiteBuild,
@@ -2173,6 +2174,7 @@ async function main() {
       runtime: {},
       breakpoints: [],
       contractMismatches: [],
+      faults: [],
       checks,
     };
   } else {
@@ -2237,6 +2239,7 @@ async function main() {
     };
     report.breakpoints = buildBreakpoints(checks);
     report.breakpoints = report.breakpoints.map((b, i) => ({ ...b, rank: i + 1 }));
+    report.faults = buildIntegrationFaults(checks);
   }
 
   const screenshotCount = report.checks.filter((c) => c.screenshot).length;

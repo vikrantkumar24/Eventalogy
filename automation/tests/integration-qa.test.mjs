@@ -5,6 +5,7 @@ import {
   PLANNING_FEE_BOUNDARIES,
   analyzeBundleApiBase,
   buildBreakpoints,
+  buildIntegrationFaults,
   bundleFeatureCounts,
   classifyServerFlavor,
   classifyWebsiteBuild,
@@ -287,6 +288,38 @@ test("analyzeBundleApiBase detects localhost API bases baked into production bun
   const good = analyzeBundleApiBase('const api="https://api.eventalogy.com"; fetch(api+"/api/health")');
   assert.equal(good.localhostCount, 0);
   assert.equal(good.apiProdCount, 1);
+});
+
+test("buildIntegrationFaults emits actionable faults for fail/warn checks only", () => {
+  const faults = buildIntegrationFaults([
+    { id: "api-health", status: "pass" },
+    {
+      id: "app-api-base",
+      name: "Partner app bundle API base",
+      status: "fail",
+      expected: "prod API",
+      actual: "44 localhost refs",
+      detail: "build missing --dart-define",
+      owner: "partner app build",
+      url: "https://app.eventalogy.com/main.dart.js",
+    },
+    {
+      id: "api-auth-admin-partners",
+      name: "Admin list",
+      status: "warn",
+      expected: "200",
+      actual: "403",
+      detail: "not admin",
+      owner: "demo account",
+    },
+  ]);
+  assert.equal(faults.length, 2);
+  assert.equal(faults[0].code, "INTEGRATION_APP_API_BASE");
+  assert.equal(faults[0].severity, "error");
+  assert.ok(faults[0].files.some((f) => /api_config\.dart/.test(f)));
+  assert.match(faults[0].recommendation, /partner app build/);
+  assert.equal(faults[1].severity, "warning");
+  assert.equal(faults[1].code, "INTEGRATION_API_AUTH_ADMIN_PARTNERS");
 });
 
 test("buildBreakpoints includes only failed checks with owner and repro", () => {

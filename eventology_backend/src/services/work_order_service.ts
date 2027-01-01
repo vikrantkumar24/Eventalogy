@@ -40,6 +40,17 @@ export const WORK_ORDER_SHARES_COLLECTION = "work_order_shares";
 export const DEFAULT_ONBOARDED_WINDOW_HOURS = 24;
 export const DEFAULT_EXTERNAL_WINDOW_HOURS = 36;
 
+/** Client payment is allowed only after the vendor accepts (or a change is approved). */
+export const WORK_ORDER_PAYMENT_READY_STATUSES: WorkOrderStatus[] = [
+  "accepted",
+  "change_approved",
+];
+
+export const WORK_ORDER_AI_TIMEOUT_MS = 12000;
+export const MAX_WORK_ORDER_AI_TITLE_CHARS = 140;
+export const MAX_WORK_ORDER_AI_SCOPE_NOTES_CHARS = 600;
+export const MAX_WORK_ORDER_AI_SCHEDULE_NOTES_CHARS = 400;
+
 export type WorkOrderType = "vendor" | "venue";
 export type WorkOrderStatus =
   | "draft"
@@ -110,6 +121,12 @@ export interface WorkOrderRecord {
   status: WorkOrderStatus;
   version: number;
   scopeItems: WorkOrderScopeItem[];
+  /** Concise professional scope summary (deterministic base, optionally AI-enriched). */
+  scopeNotes?: string;
+  /** Concise schedule notes (deterministic base, optionally AI-enriched). */
+  scheduleNotes?: string;
+  /** True when an LLM supplied title/notes for this draft (never quantities/rates/prices). */
+  aiEnriched?: boolean;
   schedule: Record<string, any>;
   venueDetails?: Record<string, any> | null;
   vendorRequirements?: Record<string, any> | null;
@@ -455,6 +472,272 @@ export function buildWorkOrderMessage(
   }
 }
 
+// ── Optional AI copy enrichment (never changes quantities/rates/prices) ─────
+
+export interface WorkOrderAiEnrichment {
+  title?: string;
+  scopeNotes?: string;
+  scheduleNotes?: string;
+}
+
+function hasWorkOrderAiKey(): boolean {
+  return Boolean(
+    (process.env.OPENROUTER_API_KEY || "").trim() || (process.env.GEMINI_API_KEY || "").trim()
+  );
+}
+
+function collapseNote(value: unknown, maxChars: number): string {
+  if (typeof value !== "string") return "";
+  const cleaned = value
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(0, maxChars);
+}
+
+export function buildDeterministicScopeNotes(
+  type: WorkOrderType,
+  scopeItems: WorkOrderScopeItem[]
+): string {
+  const items = (scopeItems || []).slice(0, 12).map((item) => {
+    const spec = item.specification ? ` (${item.specification})` : "";
+    return `${item.quantity} ${item.unit} ${item.itemName}${spec}`;
+  });
+  const intro = type === "vendor" ? "Vendor scope" : "Venue scope";
+  const body = items.length ? items.join("; ") : "scope to be confirmed with the partner";
+  const tail =
+    type === "vendor"
+      ? " Rates to be quoted by the vendor; quantities are fixed from the saved plan."
+      : " Venue facilities and timings to be confirmed by the venue.";
+  return collapseNote(`${intro}: ${body}.${tail}`, MAX_WORK_ORDER_AI_SCOPE_NOTES_CHARS);
+}
+
+export function buildDeterministicScheduleNotes(schedule: Record<string, any>): string {
+  const s = asRecord(schedule);
+  const bits: string[] = [];
+  const eventDate = cleanString(s.eventDate, 100);
+  if (eventDate) bits.push(`Event date: ${eventDate}.`);
+  const timings: string[] = [];
+  const timingFields: Array<[string, string]> = [
+    ["loadIn", "load-in"],
+    ["setup", "setup"],
+    ["show", "show"],
+    ["strike", "strike"],
+  ];
+  for (const [key, label] of timingFields) {
+    const value = cleanString(s[key], 100);
+    if (value) timings.push(`${label} ${value}`);
+  }
+  if (timings.length > 0) bits.push(`Schedule: ${timings.join(", ")}.`);
+  if (bits.length === 0) {
+    bits.push("Event date and timings to be confirmed with the partner.");
+  } else {
+    bits.push("Exact timings to be confirmed with the partner.");
+  }
+  return collapseNote(bits.join(" "), MAX_WORK_ORDER_AI_SCHEDULE_NOTES_CHARS);
+}
+
+function parseLooseJson(text: string): any | null {
+  const cleaned = String(text || "")
+    .replace(/^```(?:json)?/i, "")
+    .replace(/```$/i, "")
+    .trim();
+  const candidates = [cleaned];
+  const firstObj = cleaned.indexOf("{");
+  const lastObj = cleaned.lastIndexOf("}");
+  if (firstObj >= 0 && lastObj > firstObj) candidates.push(cleaned.slice(firstObj, lastObj + 1));
+  const firstArr = cleaned.indexOf("[");
+  const lastArr = cleaned.lastIndexOf("]");
+  if (firstArr >= 0 && lastArr > firstArr) candidates.push(cleaned.slice(firstArr, lastArr + 1));
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
+/**
+ * Validate and normalize LLM copy output. Only title/scopeNotes/scheduleNotes
+ * are accepted; quantities, rates, prices or any other keys are ignored.
+ */
+export function parseWorkOrderAiEnrichment(
+  text: string,
+  candidateCount: number
+): Map<number, WorkOrderAiEnrichment> {
+  const out = new Map<number, WorkOrderAiEnrichment>();
+  if (!Number.isFinite(candidateCount) || candidateCount <= 0) return out;
+  const parsed = parseLooseJson(text);
+  if (!parsed) return out;
+
+  let entries: any[] = [];
+  if (Array.isArray(parsed)) entries = parsed;
+  else if (Array.isArray(parsed.workOrders)) entries = parsed.workOrders;
+  else if (Array.isArray(parsed.items)) entries = parsed.items;
+  else if (Array.isArray(parsed.results)) entries = parsed.results;
+  else if (parsed.title || parsed.scopeNotes || parsed.scheduleNotes) entries = [parsed];
+
+  for (let i = 0; i < entries.length; i++) {
+    const raw = entries[i];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const indexRaw = raw.index !== undefined ? Number(raw.index) : i;
+    if (!Number.isInteger(indexRaw) || indexRaw < 0 || indexRaw >= candidateCount) continue;
+    const title = collapseNote(
+      raw.title ?? raw.workOrderTitle,
+      MAX_WORK_ORDER_AI_TITLE_CHARS
+    );
+    const scopeNotes = collapseNote(
+      raw.scopeNotes ?? raw.scope_notes ?? raw.scope,
+      MAX_WORK_ORDER_AI_SCOPE_NOTES_CHARS
+    );
+    const scheduleNotes = collapseNote(
+      raw.scheduleNotes ?? raw.schedule_notes ?? raw.schedule,
+      MAX_WORK_ORDER_AI_SCHEDULE_NOTES_CHARS
+    );
+    if (!title && !scopeNotes && !scheduleNotes) continue;
+    const existing = out.get(indexRaw) || {};
+    out.set(indexRaw, {
+      ...existing,
+      ...(title ? { title } : {}),
+      ...(scopeNotes ? { scopeNotes } : {}),
+      ...(scheduleNotes ? { scheduleNotes } : {}),
+    });
+  }
+  return out;
+}
+
+interface WorkOrderAiCandidateInput {
+  type: WorkOrderType;
+  candidateName: string;
+  scopeItems: WorkOrderScopeItem[];
+}
+
+async function generateWorkOrderAiEnrichment(input: {
+  design: Record<string, any> | null;
+  event: Record<string, any> | null;
+  eventTitle: string;
+  schedule: Record<string, any>;
+  candidates: WorkOrderAiCandidateInput[];
+}): Promise<Map<number, WorkOrderAiEnrichment>> {
+  if (!hasWorkOrderAiKey() || input.candidates.length === 0) return new Map();
+  try {
+    // Lazy require keeps non-AI runs free of LLM provider imports.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getLLMProvider } = require("../llm/provider");
+    const llm = getLLMProvider({ role: "chat", temperature: 0.2, maxTokens: 900 });
+    const design = asRecord(input.design);
+    const event = asRecord(input.event);
+    const objects = Array.isArray(design.objects) ? design.objects : [];
+    const objectGroups = new Map<string, number>();
+    for (const raw of objects) {
+      const obj = asRecord(raw);
+      const label = cleanString(obj.label || obj.type, 120);
+      if (label) objectGroups.set(label, (objectGroups.get(label) || 0) + 1);
+    }
+    const bom = Array.isArray(design.bom) ? design.bom : [];
+    const room = asRecord(design.room);
+    const payload = {
+      eventTitle: input.eventTitle,
+      design: input.design
+        ? {
+            title: cleanString(design.eventTitle || design.title, 200) || null,
+            eventType: cleanString(design.eventType, 120) || null,
+            guestCount: Number.isFinite(Number(design.guestCount))
+              ? Number(design.guestCount)
+              : null,
+            style: asRecord(design.style),
+            room: {
+              lengthM: Number(room.lengthM) || null,
+              widthM: Number(room.widthM) || null,
+              ceilingHeightM: Number(room.ceilingHeightM) || null,
+              openSky: room.openSky === true,
+            },
+            objects: Array.from(objectGroups.entries())
+              .slice(0, 30)
+              .map(([label, count]) => ({ label, count })),
+            bom: bom.slice(0, 30).map((raw: any) => {
+              const line = asRecord(raw);
+              return {
+                label: cleanString(line.label || line.itemType, 160),
+                quantity: Number(line.quantity) || 0,
+                unit: cleanString(line.unit, 40) || "unit",
+              };
+            }),
+          }
+        : null,
+      event: input.event
+        ? {
+            title: cleanString(event.title || event.name, 200) || null,
+            eventDate: cleanString(event.eventDate || event.date, 100) || null,
+            city: cleanString(event.city, 120) || null,
+            guestCount: Number.isFinite(Number(event.guestCount))
+              ? Number(event.guestCount)
+              : null,
+          }
+        : null,
+      schedule: input.schedule,
+      candidates: input.candidates.map((candidate, index) => ({
+        index,
+        type: candidate.type,
+        name: candidate.candidateName || null,
+        scopeItems: candidate.scopeItems.slice(0, 30).map((item) => ({
+          itemName: item.itemName,
+          specification: item.specification || null,
+          unit: item.unit,
+          quantity: item.quantity,
+        })),
+      })),
+    };
+    const systemPrompt = [
+      "You write concise, professional work-order copy for event vendors and venues in India.",
+      "Return strict JSON only, no markdown fences or extra prose, in this exact shape:",
+      '{"workOrders":[{"index":0,"title":"...","scopeNotes":"...","scheduleNotes":"..."}]}',
+      "Include one entry per candidate index using its candidate type, name and scope items.",
+      "NEVER invent, change or mention quantities, rates, prices, taxes, discounts or contacts; do not quote prices.",
+      "Limits: title <= 120 characters, scopeNotes <= 500 characters, scheduleNotes <= 300 characters. Plain professional English.",
+    ].join("\n");
+    const invokePromise = llm.invoke([
+      { role: "system", content: systemPrompt },
+      { role: "user", content: JSON.stringify(payload) },
+    ]);
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutHandle = setTimeout(
+        () => reject(new Error("Work-order AI enrichment timed out")),
+        WORK_ORDER_AI_TIMEOUT_MS
+      );
+    });
+    let response: any;
+    try {
+      response = await Promise.race([invokePromise, timeoutPromise]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
+    let text = "";
+    if (typeof response?.content === "string") text = response.content;
+    else if (Array.isArray(response?.content)) {
+      text = response.content
+        .map((part: any) =>
+          typeof part === "string" ? part : typeof part?.text === "string" ? part.text : ""
+        )
+        .join("\n");
+    }
+    if (typeof response?.text === "string" && response.text.length > text.length) {
+      text = response.text;
+    }
+    return parseWorkOrderAiEnrichment(text, input.candidates.length);
+  } catch (err: any) {
+    console.warn(
+      "[WorkOrderService] AI enrichment unavailable; using deterministic builder:",
+      err?.message || err
+    );
+    return new Map();
+  }
+}
+
 // ── Service ──────────────────────────────────────────────────────────────────
 
 export class WorkOrderService {
@@ -727,8 +1010,7 @@ export class WorkOrderService {
       strike: cleanString(scheduleInput.strike, 100) || null,
     };
 
-    const created: WorkOrderRecord[] = [];
-    for (const rawCandidate of candidates) {
+    const prepared = candidates.map((rawCandidate) => {
       const c = asRecord(rawCandidate);
       const typeRaw = cleanString(c.type, 20).toLowerCase();
       if (typeRaw !== "vendor" && typeRaw !== "venue") {
@@ -747,9 +1029,7 @@ export class WorkOrderService {
         email: cleanString(contactInput.email, 200) || undefined,
         city: cleanString(contactInput.city, 120) || undefined,
       };
-
-      const scopeItems =
-        type === "vendor" ? vendorScopeItems : venueScopeItems;
+      const scopeItems = type === "vendor" ? vendorScopeItems : venueScopeItems;
       const model = isValidPaymentModel(input.paymentModel) ? input.paymentModel : "30_50_20";
       const windowHours =
         typeof input.responseWindowHours === "number" && input.responseWindowHours > 0
@@ -757,42 +1037,92 @@ export class WorkOrderService {
           : partnerId
           ? DEFAULT_ONBOARDED_WINDOW_HOURS
           : DEFAULT_EXTERNAL_WINDOW_HOURS;
+      const explicitTitle = cleanString(c.title, 200);
+      const defaultTitle = `${type === "vendor" ? "Vendor" : "Venue"} work order — ${
+        candidateName || eventTitle
+      }`;
+      return {
+        c,
+        type,
+        external,
+        entityId,
+        partnerId,
+        candidateName,
+        externalContact,
+        scopeItems,
+        model,
+        windowHours,
+        explicitTitle,
+        defaultTitle,
+      };
+    });
 
+    // Optional LLM enrichment of title/scopeNotes/scheduleNotes. It runs once
+    // for the batch and never touches scope quantities, rates or totals.
+    const aiEnrichment = await generateWorkOrderAiEnrichment({
+      design,
+      event,
+      eventTitle,
+      schedule,
+      candidates: prepared.map((p) => ({
+        type: p.type,
+        candidateName: p.candidateName,
+        scopeItems: p.scopeItems,
+      })),
+    });
+
+    const created: WorkOrderRecord[] = [];
+    for (let index = 0; index < prepared.length; index++) {
+      const p = prepared[index];
+      const enrichment = aiEnrichment.get(index);
       const ref = db.collection(WORK_ORDERS_COLLECTION).doc();
       const now = nowIso();
-      const title =
-        cleanString(c.title, 200) ||
-        `${type === "vendor" ? "Vendor" : "Venue"} work order — ${
-          candidateName || eventTitle
-        }`;
+      const enrichedTitle = cleanString(
+        enrichment?.title,
+        MAX_WORK_ORDER_AI_TITLE_CHARS
+      );
+      const title = p.explicitTitle || enrichedTitle || p.defaultTitle;
+      const scopeNotes =
+        cleanString(enrichment?.scopeNotes, MAX_WORK_ORDER_AI_SCOPE_NOTES_CHARS) ||
+        buildDeterministicScopeNotes(p.type, p.scopeItems);
+      const scheduleNotes =
+        cleanString(enrichment?.scheduleNotes, MAX_WORK_ORDER_AI_SCHEDULE_NOTES_CHARS) ||
+        buildDeterministicScheduleNotes(schedule);
+      const aiEnriched = Boolean(
+        enrichment &&
+          (enrichment.title || enrichment.scopeNotes || enrichment.scheduleNotes)
+      );
 
       const base: WorkOrderRecord = {
         workOrderId: String(ref.id),
         ownerId,
         eventId,
         designId,
-        type,
-        partnerId,
-        entityId: entityId || null,
-        ...(external || !partnerId
+        type: p.type,
+        partnerId: p.partnerId,
+        entityId: p.entityId || null,
+        ...(p.external || !p.partnerId
           ? {
               externalContact: stripUndefined({
-                ...externalContact,
-                name: externalContact.name || candidateName || undefined,
+                ...p.externalContact,
+                name: p.externalContact.name || p.candidateName || undefined,
               }),
             }
           : { externalContact: null }),
         title,
         status: "draft",
         version: 1,
-        scopeItems: scopeItems.map((item) => ({ ...item })),
+        scopeItems: p.scopeItems.map((item) => ({ ...item })),
+        scopeNotes,
+        scheduleNotes,
+        aiEnriched,
         schedule,
-        ...(type === "venue"
+        ...(p.type === "venue"
           ? {
               venueDetails: stripUndefined({
-                venueName: candidateName || entityId || null,
-                venueId: entityId || null,
-                city: externalContact.city || cleanString(event?.city || event?.location, 120) || null,
+                venueName: p.candidateName || p.entityId || null,
+                venueId: p.entityId || null,
+                city: p.externalContact.city || cleanString(event?.city || event?.location, 120) || null,
                 guestCount:
                   toFiniteNumber(design?.guestCount) ?? toFiniteNumber(event?.guestCount) ?? null,
                 eventDate,
@@ -811,9 +1141,9 @@ export class WorkOrderService {
           : {
               venueDetails: null,
               vendorRequirements: stripUndefined({
-                city: externalContact.city || cleanString(event?.city, 120) || null,
+                city: p.externalContact.city || cleanString(event?.city, 120) || null,
                 eventDate,
-                itemSummary: scopeItems
+                itemSummary: p.scopeItems
                   .slice(0, 20)
                   .map((i) => `${i.quantity} ${i.unit} ${i.itemName}`),
                 schedule,
@@ -823,8 +1153,8 @@ export class WorkOrderService {
         taxes: 0,
         quotedTotal: 0,
         acceptedQuoteTotal: 0,
-        paymentSchedule: buildPaymentSchedule(model, 0),
-        responseWindowHours: windowHours,
+        paymentSchedule: buildPaymentSchedule(p.model, 0),
+        responseWindowHours: p.windowHours,
         responseDueAt: null,
         pendingChangeId: null,
         latestShareToken: null,
@@ -852,6 +1182,35 @@ export class WorkOrderService {
       throw platformError("You do not have access to this work order.", 403, "WORK_ORDER_FORBIDDEN");
     }
     wo = await this.applyExpiryIfNeeded(wo);
+    return wo;
+  }
+
+  /**
+   * Payment timing gate: the authenticated owner may pay for a work order only
+   * after the vendor accepts it (status `accepted`) or an approved change
+   * updates it (`change_approved`). Any other status -> 409 WORK_ORDER_NOT_ACCEPTED.
+   */
+  static async getWorkOrderForPayment(
+    user: { uid: string; role?: string },
+    id: string
+  ): Promise<WorkOrderRecord> {
+    let wo = await this.readWorkOrder(id);
+    if (!wo) throw platformError("Work order not found.", 404, "WORK_ORDER_NOT_FOUND");
+    if (!wo.ownerId || wo.ownerId !== user?.uid) {
+      throw platformError(
+        "Only the work order owner can create a payment order for this work order.",
+        403,
+        "WORK_ORDER_FORBIDDEN"
+      );
+    }
+    wo = await this.applyExpiryIfNeeded(wo);
+    if (!WORK_ORDER_PAYMENT_READY_STATUSES.includes(wo.status)) {
+      throw platformError(
+        `Payment can only be made after the vendor accepts the work order (current status: ${wo.status}).`,
+        409,
+        "WORK_ORDER_NOT_ACCEPTED"
+      );
+    }
     return wo;
   }
 

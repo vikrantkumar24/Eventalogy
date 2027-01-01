@@ -14,6 +14,7 @@ import {
 } from "../services/payment_models";
 import { lookupPackageForCheckout, PackageSummary, toPublicPackage } from "../services/package_catalog";
 import { getPlanningFee } from "../services/planning_fee_service";
+import { createWorkOrderPaymentOrder } from "../services/work_order_payment_service";
 import {
   getTranchesForModel,
   normalizeStoredPaymentModel,
@@ -181,17 +182,38 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
     const userRole = (req as any).user?.role;
     const isAdmin = userRole === "admin";
     const body = req.body || {};
-    const { bookingId, eventId, paymentModel, milestoneTranche } = body as {
+    const { bookingId, eventId, paymentModel, milestoneTranche, workOrderId } = body as {
       bookingId?: string;
       eventId?: string;
       packageId?: string;
       paymentModel?: string;
       milestoneTranche?: string;
+      workOrderId?: string;
     };
     const requestedPackageId =
       typeof body.packageId === "string" && body.packageId.trim() !== ""
         ? body.packageId.trim()
         : undefined;
+    const requestedWorkOrderId =
+      typeof workOrderId === "string" && workOrderId.trim() !== ""
+        ? workOrderId.trim()
+        : undefined;
+
+    // Work-order payment timing gate: optional workOrderId keeps existing
+    // booking/event/package checkout behavior unchanged when omitted.
+    if (requestedWorkOrderId) {
+      if (bookingId || requestedPackageId) {
+        return res.status(400).json({
+          error: "Provide either workOrderId or bookingId/packageId, not both.",
+        });
+      }
+      const result = await createWorkOrderPaymentOrder(
+        (req as any).user,
+        requestedWorkOrderId,
+        { paymentModel, milestoneTranche, eventId }
+      );
+      return res.status(200).json(result);
+    }
 
     if (!bookingId && !eventId) {
       return res.status(400).json({ error: "Either bookingId or eventId is required." });
@@ -442,6 +464,19 @@ paymentRoutes.post("/create-order", verifyFirebaseToken, async (req, res) => {
       planningFeeBilledSeparately: true,
     });
   } catch (error: any) {
+    if (
+      typeof error?.status === "number" &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error?.code
+    ) {
+      res.status(error.status).json({
+        success: false,
+        error: error.message || "Payment order request failed.",
+        code: error.code,
+      });
+      return;
+    }
     console.error("[PaymentRoutes] Create Order Error:", error?.message || error);
     res.status(500).json({ error: error?.message || "Failed to create payment order." });
   }

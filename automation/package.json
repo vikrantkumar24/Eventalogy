@@ -13,6 +13,8 @@
     "benchmark": "node run-architect-benchmark.mjs",
     "all": "node run-automation.mjs",
     "auto-fix": "node run-automation.mjs --auto-fix",
+    "daily-summary": "node run-automation.mjs --daily-summary",
+    "feedback": "node feedback-loop.mjs",
     "test": "node --test"
   },
   "dependencies": {
