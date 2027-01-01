@@ -360,7 +360,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                 </p>
                 <div className="pt-1">
                   <Link
-                    href="/refund-policy"
+                    href="/terms#refund-policy"
                     className="text-xs font-bold text-brand-goldDark underline underline-offset-2 hover:text-textPrimary"
                   >
                     Read full Refund Policy →
@@ -449,7 +449,7 @@ export default function BrowseDetailPage({ params }: { params: Promise<{ id: str
                 <p className="mt-1">
                   Accepted quotes, payment milestones, and completion checks stay linked to one
                   booking record.{" "}
-                  <Link href="/escrow" className="font-semibold text-brand-goldDark underline underline-offset-2">
+                  <Link href="/pricing#payments" className="font-semibold text-brand-goldDark underline underline-offset-2">
                     Learn how payments work
                   </Link>
                   .

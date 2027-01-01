@@ -7,9 +7,18 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/studio/", "/api/", "/shortlist"],
+        disallow: [
+          "/studio/",
+          "/studio-app/login",
+          "/studio-app/workspace",
+          "/studio-app/preview/",
+          "/studio-app/preview-slug/",
+          "/api/",
+          "/shortlist",
+        ],
       },
     ],
     sitemap: `${base}/sitemap.xml`,
+    host: base,
   };
 }

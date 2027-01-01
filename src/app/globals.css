@@ -120,8 +120,36 @@ body {
   -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
 }
 
+@keyframes ev-marquee-left {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes ev-marquee-right {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-ev-marquee-left {
+  animation: ev-marquee-left 36s linear infinite;
+}
+
+.animate-ev-marquee-right {
+  animation: ev-marquee-right 42s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee,
+  .animate-ev-marquee-left,
+  .animate-ev-marquee-right,
   .animate-float {
     animation: none !important;
   }

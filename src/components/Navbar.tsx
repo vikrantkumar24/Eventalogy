@@ -10,57 +10,110 @@ const STUDIO_APP_URL = (process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.ev
 interface NavItem {
   label: string;
   href: string;
-  desc: string;
+  desc?: string;
 }
 
-const DIRECT_LINKS = [
-  { label: "Partners", href: "/browse" },
-  { label: "Packages", href: "/pricing" },
-  { label: "3D Studio", href: STUDIO_APP_URL },
-];
+function NavItemLink({
+  href,
+  className,
+  onClick,
+  children,
+}: {
+  href: string;
+  className?: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  if (/^https?:\/\//i.test(href)) {
+    return (
+      <a href={href} className={className} onClick={onClick}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className} onClick={onClick}>
+      {children}
+    </Link>
+  );
+}
 
-const HOW_IT_WORKS_ITEMS: NavItem[] = [
-  { label: "Protected Payments", href: "/escrow", desc: "Pay your way: 80-20, 30-50-20, 50-50 or 100%" },
-  { label: "Cost guide", href: "/cost-estimator", desc: "How event budgets break down clearly" },
-  { label: "FAQs", href: "/faqs", desc: "Quick answers on planning, quotes & refunds" },
-  { label: "About Eventalogy", href: "/about", desc: "Our story and events across India" },
-  { label: "Support", href: "/support", desc: "WhatsApp helpdesk and contact" },
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  {
+    title: "Product",
+    items: [
+      { label: "Our Services", href: "/services", desc: "Plan weddings, corporate events & shows" },
+      { label: "Venues & Vendors", href: "/browse", desc: "Compare venues and production partners" },
+      { label: "Shortlist", href: "/shortlist", desc: "Venues, vendors and packages saved in this browser" },
+      { label: "Cost Estimate", href: "/pricing#cost-guide", desc: "How event budgets are built" },
+      { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
+      {
+        label: "Eventalogy Studio",
+        href: STUDIO_APP_URL,
+        desc: "Sign in, plan in 2D, view in 3D and share read-only previews",
+      },
+      { label: "Pricing", href: "/pricing", desc: "Packages listed by venues and partners" },
+    ],
+  },
+  {
+    title: "Resources",
+    items: [
+      { label: "Planning notes", href: "/resources#blog", desc: "Practical notes for planning events" },
+      { label: "How teams plan", href: "/resources#case-studies", desc: "Ways teams use Eventalogy" },
+      { label: "Checklists", href: "/resources#templates", desc: "What to include in a brief or schedule" },
+      { label: "How payments work", href: "/pricing#payments", desc: "Milestone payments and settlements" },
+      { label: "MCP server & connectors", href: "/releases", desc: "MCP releases, connector keys and setup" },
+      { label: "Web Studio & Partner app", href: "/app", desc: "Browser Studio for clients & admins; Android app for vendors & venues" },
+    ],
+  },
+  {
+    title: "Company",
+    items: [
+      { label: "About Us", href: "/about#story", desc: "What Eventalogy does and how it works" },
+      { label: "Our Team", href: "/about#team", desc: "How Eventalogy is built" },
+      { label: "Careers", href: "/about#careers", desc: "Work with Eventalogy" },
+      { label: "Partner With Us", href: "/partner", desc: "Onboard your venue or vendor team" },
+      { label: "Reviews", href: "/about#reviews", desc: "Customer reviews and feedback" },
+    ],
+  },
+  {
+    title: "Support",
+    items: [
+      { label: "Helpdesk", href: "/support#helpdesk", desc: "WhatsApp support and help" },
+      { label: "FAQs", href: "/support#faqs", desc: "Answers on planning, quotes and payments" },
+      { label: "Privacy Policy", href: "/privacy", desc: "How we handle your data" },
+      { label: "Terms of Service", href: "/terms", desc: "Rules & refund policy for Eventalogy" },
+    ],
+  },
 ];
 
 export default function Navbar() {
   const pathname = usePathname();
   const isOnAppPage = pathname === "/app";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const navRef = useRef<HTMLDivElement | null>(null);
-  const hoverOpenedRef = useRef(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [mobileAccordion, setMobileAccordion] = useState<string | null>("Product");
+  const navRef = useRef<HTMLElement | null>(null);
+  const hoverOpenedRef = useRef<string | null>(null);
 
   useEffect(() => {
     setMobileMenuOpen(false);
-    setMenuOpen(false);
-    hoverOpenedRef.current = false;
+    setOpenDropdown(null);
+    hoverOpenedRef.current = null;
   }, [pathname]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setMenuOpen(false);
-        hoverOpenedRef.current = false;
+        setOpenDropdown(null);
+        hoverOpenedRef.current = null;
         setMobileMenuOpen(false);
       }
     };
     const onPointerDown = (event: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-        hoverOpenedRef.current = false;
+        setOpenDropdown(null);
+        hoverOpenedRef.current = null;
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -74,111 +127,106 @@ export default function Navbar() {
   if (pathname?.startsWith("/masoom-sharma")) return null;
 
   return (
-    <header
-      className={`sticky top-0 z-50 w-full border-b bg-[#FAF8F5] transition-shadow ${
-        scrolled ? "border-ink/15 shadow-sm" : "border-ink/10"
-      }`}
-    >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        {/* Brand Logo (also goes Home) */}
-        <Link href="/" className="group flex shrink-0 items-center" aria-label="Eventalogy home">
+    <header className="sticky top-0 z-50 w-full border-b border-ink/10 bg-[#FAF8F5]/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="group flex items-center" aria-label="Eventalogy home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/eventalogy-logo.png"
             alt="Eventalogy — India ka apna event platform"
-            className="h-9 w-auto object-contain transition-transform group-hover:scale-[1.02] sm:h-10"
+            className="h-10 w-auto object-contain transition-transform group-hover:scale-[1.02] sm:h-11"
           />
         </Link>
 
-        {/* Clean Desktop Navigation: 3 direct links + 1 compact dropdown */}
-        <nav className="hidden items-center gap-1 text-[14px] font-medium text-textSecondary lg:flex">
-          {DIRECT_LINKS.map((item) => {
-            const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`rounded-full px-4 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
-                  active ? "bg-white font-semibold text-textPrimary shadow-sm" : ""
+        {/* Desktop 5-Pillar Sitemap Nav */}
+        <nav ref={navRef} className="hidden items-center gap-0.5 text-[13.5px] font-medium text-textSecondary lg:flex">
+          <Link
+            href="/"
+            className={`rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
+              pathname === "/" ? "bg-white text-textPrimary shadow-sm" : ""
+            }`}
+          >
+            Home
+          </Link>
+
+          {NAV_GROUPS.map((group) => (
+            <div
+              key={group.title}
+              className="relative"
+              onMouseEnter={() => {
+                hoverOpenedRef.current = group.title;
+                setOpenDropdown(group.title);
+              }}
+              onMouseLeave={() => {
+                if (hoverOpenedRef.current === group.title) {
+                  hoverOpenedRef.current = null;
+                  setOpenDropdown(null);
+                }
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={openDropdown === group.title}
+                aria-haspopup="true"
+                onClick={() => {
+                  // Clicking after hover pins the menu open instead of closing it.
+                  if (hoverOpenedRef.current === group.title && openDropdown === group.title) {
+                    hoverOpenedRef.current = null;
+                    return;
+                  }
+                  hoverOpenedRef.current = null;
+                  setOpenDropdown((prev) => (prev === group.title ? null : group.title));
+                }}
+                className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
+                  openDropdown === group.title ? "bg-white text-textPrimary" : ""
                 }`}
               >
-                {item.label}
-              </Link>
-            );
-          })}
+                <span>{group.title}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-textMuted" />
+              </button>
 
-          <div
-            ref={navRef}
-            className="relative"
-            onMouseEnter={() => {
-              hoverOpenedRef.current = true;
-              setMenuOpen(true);
-            }}
-            onMouseLeave={() => {
-              if (hoverOpenedRef.current) {
-                hoverOpenedRef.current = false;
-                setMenuOpen(false);
-              }
-            }}
-          >
-            <button
-              type="button"
-              aria-expanded={menuOpen}
-              aria-haspopup="true"
-              onClick={() => {
-                if (hoverOpenedRef.current && menuOpen) {
-                  hoverOpenedRef.current = false;
-                  return;
-                }
-                hoverOpenedRef.current = false;
-                setMenuOpen((prev) => !prev);
-              }}
-              className={`inline-flex items-center gap-1 rounded-full px-4 py-2 transition-colors hover:bg-white hover:text-textPrimary ${
-                menuOpen ? "bg-white text-textPrimary" : ""
-              }`}
-            >
-              <span>How it works</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-textMuted transition-transform ${
-                  menuOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {menuOpen && (
-              <div className="absolute left-0 top-full z-50 w-72 pt-2">
-                <div className="rounded-2xl border border-borderLight bg-white p-2 shadow-card">
-                  {HOW_IT_WORKS_ITEMS.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMenuOpen(false)}
-                      className="block rounded-xl px-3.5 py-2.5 transition-colors hover:bg-background"
-                    >
-                      <p className="text-xs font-bold text-textPrimary">{item.label}</p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-textSecondary">
-                        {item.desc}
-                      </p>
-                    </Link>
-                  ))}
+              {openDropdown === group.title && (
+                <div className="absolute left-0 top-full z-50 w-72 pt-2">
+                  <div className="rounded-2xl border border-borderLight bg-white p-2 shadow-card">
+                    {group.items.map((item) => (
+                      <NavItemLink
+                        key={item.href + item.label}
+                        href={item.href}
+                        onClick={() => setOpenDropdown(null)}
+                        className="block rounded-xl px-3.5 py-2.5 transition-colors hover:bg-background"
+                      >
+                        <p className="text-xs font-bold text-textPrimary">{item.label}</p>
+                        {item.desc && (
+                          <p className="mt-0.5 text-[11px] leading-snug text-textSecondary">
+                            {item.desc}
+                          </p>
+                        )}
+                      </NavItemLink>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          ))}
+          <Link
+            href="/releases"
+            className="rounded-full px-3.5 py-2 transition-colors hover:bg-white hover:text-textPrimary"
+          >
+            MCP &amp; Releases
+          </Link>
         </nav>
 
-        {/* Right Side: Only 2 clean actions */}
-        <div className="hidden items-center gap-4 lg:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <Link
-            href="/partner"
-            className="text-[13px] font-semibold text-textSecondary transition-colors hover:text-[#996515]"
+            href="/browse"
+            className="rounded-full border border-ink/15 bg-white/70 px-4 py-2 text-xs font-semibold text-textPrimary transition-colors hover:border-ink/30 hover:bg-white"
           >
-            Join as a Partner
+            Browse
           </Link>
           {isOnAppPage ? (
             <a
               href={STUDIO_APP_URL}
-              className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-glow transition"
+              className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Launch Studio</span>
@@ -187,7 +235,7 @@ export default function Navbar() {
           ) : (
             <Link
               href="/#quick-brief"
-              className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-glow transition"
+              className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Plan your event</span>
@@ -196,69 +244,82 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile Hamburger */}
         <button
-          type="button"
-          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={mobileMenuOpen}
-          onClick={() => setMobileMenuOpen((prev) => !prev)}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white text-textPrimary lg:hidden"
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          className="rounded-xl border border-ink/10 bg-white/70 p-2 text-textPrimary transition-colors hover:bg-white lg:hidden"
+          aria-label="Toggle navigation menu"
         >
           {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
-      {/* Clean Mobile Drawer */}
+      {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-ink/10 bg-[#FAF8F5] px-4 pb-6 pt-4 shadow-xl lg:hidden">
-          <div className="space-y-1">
-            {DIRECT_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-between rounded-xl px-3.5 py-3 text-base font-bold text-textPrimary transition-colors hover:bg-white"
-              >
-                <span>{item.label}</span>
-                <ArrowRight className="h-4 w-4 text-textMuted" />
-              </Link>
-            ))}
-          </div>
+        <div className="max-h-[80vh] space-y-2 overflow-y-auto border-t border-ink/10 bg-white px-4 py-4 lg:hidden">
+          <Link
+            href="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block rounded-xl px-3 py-2 text-sm font-bold text-textPrimary hover:bg-background"
+          >
+            Home
+          </Link>
 
-          <div className="mt-4 border-t border-ink/10 pt-4">
-            <p className="px-3.5 text-[11px] font-bold uppercase tracking-[0.16em] text-textMuted">
-              How it works
-            </p>
-            <div className="mt-1.5 space-y-0.5">
-              {HOW_IT_WORKS_ITEMS.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-xl px-3.5 py-2.5 text-sm font-medium text-textSecondary transition-colors hover:bg-white hover:text-textPrimary"
+          {NAV_GROUPS.map((group) => {
+            const isOpen = mobileAccordion === group.title;
+            return (
+              <div key={group.title} className="border-t border-borderLight pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileAccordion(isOpen ? null : group.title)}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-bold text-textPrimary"
                 >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </div>
+                  <span>{group.title}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-textMuted transition-transform ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="space-y-1 pb-2 pl-3">
+                    {group.items.map((item) => (
+                      <NavItemLink
+                        key={item.href + item.label}
+                        href={item.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="block rounded-lg px-3 py-1.5 text-xs font-medium text-textSecondary hover:bg-background hover:text-textPrimary"
+                      >
+                        {item.label}
+                      </NavItemLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
-          <div className="mt-5 flex flex-col gap-2.5">
+          <Link
+            href="/releases"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block rounded-xl px-3 py-2 text-sm font-bold text-textPrimary hover:bg-background"
+          >
+            MCP server &amp; connectors
+          </Link>
+
+          <div className="flex gap-2 border-t border-borderLight pt-3">
+            <Link
+              href="/browse"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex-1 rounded-full border border-ink/15 bg-white py-2.5 text-center text-xs font-bold text-textPrimary"
+            >
+              Browse
+            </Link>
             <Link
               href="/#quick-brief"
               onClick={() => setMobileMenuOpen(false)}
-              className="gradient-cta inline-flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-bold text-white shadow-glow"
+              className="gradient-cta flex-1 rounded-full py-2.5 text-center text-xs font-bold text-white"
             >
-              <Sparkles className="h-4 w-4" />
-              <span>Plan your event</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/partner"
-              onClick={() => setMobileMenuOpen(false)}
-              className="inline-flex w-full items-center justify-center rounded-full border border-ink/15 bg-white py-2.5 text-sm font-semibold text-textPrimary"
-            >
-              Join as a Partner
+              Plan your event
             </Link>
           </div>
         </div>

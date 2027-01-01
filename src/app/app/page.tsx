@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ToolWalkthroughStrip from "@/components/ToolWalkthroughStrip";
 import {
   Laptop,
   Smartphone,
@@ -123,6 +124,8 @@ export default function WebAppGatewayPage() {
           </div>
         </section>
 
+        <ToolWalkthroughStrip dark />
+
         {/* ── 3. Who It's Built For (3 Role Workspaces) ─────────────────────── */}
         <section className="py-16 md:py-20 px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-10">
@@ -165,7 +168,7 @@ export default function WebAppGatewayPage() {
                     </li>
                     <li className="flex items-start gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>Track payments across 80-20, 30-50-20, 50-50 or 100% plans</span>
+                      <span>Track payments across 4 flexible payment plans</span>
                     </li>
                   </ul>
                 </div>
@@ -254,7 +257,7 @@ export default function WebAppGatewayPage() {
 
                 <div className="pt-6 mt-6 border-t border-slate-100">
                   <Link
-                    href="/escrow"
+                    href="/pricing#payments"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#18181B] hover:text-[#B8860B] transition-colors"
                   >
                     <span>Read how payments work</span>

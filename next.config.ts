@@ -14,6 +14,22 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "res.cloudinary.com" },
     ],
   },
+  async redirects() {
+    return [
+      { source: "/team", destination: "/about#team", permanent: true },
+      { source: "/careers", destination: "/about#careers", permanent: true },
+      { source: "/testimonials", destination: "/about#reviews", permanent: true },
+      { source: "/technology", destination: "/about#technology", permanent: true },
+      { source: "/resources/blog", destination: "/resources#blog", permanent: true },
+      { source: "/resources/case-studies", destination: "/resources#case-studies", permanent: true },
+      { source: "/resources/templates", destination: "/resources#templates", permanent: true },
+      { source: "/faqs", destination: "/support#faqs", permanent: true },
+      { source: "/contact", destination: "/support#contact", permanent: true },
+      { source: "/refund-policy", destination: "/terms#refund-policy", permanent: true },
+      { source: "/cost-estimator", destination: "/pricing#cost-guide", permanent: true },
+      { source: "/escrow", destination: "/pricing#payments", permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/studio", destination: "/studio/index.html" },

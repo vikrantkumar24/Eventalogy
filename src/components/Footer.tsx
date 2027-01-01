@@ -10,7 +10,7 @@ const FOOTER_LINKS = [
     links: [
       { label: "Our Services", href: "/services" },
       { label: "Partners", href: "/browse" },
-      { label: "Cost Estimate", href: "/cost-estimator" },
+      { label: "Cost Estimate", href: "/pricing#cost-guide" },
       { label: "Create Your Event", href: "/app" },
       { label: "Pricing", href: "/pricing" },
     ],
@@ -18,28 +18,28 @@ const FOOTER_LINKS = [
   {
     title: "Resources",
     links: [
-      { label: "Blog & Newsroom", href: "/resources/blog" },
-      { label: "Case Studies", href: "/resources/case-studies" },
-      { label: "Event Templates", href: "/resources/templates" },
-      { label: "How payments work", href: "/escrow" },
-      { label: "Refund Policy", href: "/refund-policy" },
+      { label: "Blog & Newsroom", href: "/resources#blog" },
+      { label: "Case Studies", href: "/resources#case-studies" },
+      { label: "Event Templates", href: "/resources#templates" },
+      { label: "How payments work", href: "/pricing#payments" },
+      { label: "Refund Policy", href: "/terms#refund-policy" },
     ],
   },
   {
     title: "Company",
     links: [
-      { label: "About Us", href: "/about" },
-      { label: "Our Team", href: "/team" },
-      { label: "Careers", href: "/careers" },
+      { label: "About Us", href: "/about#story" },
+      { label: "Our Team", href: "/about#team" },
+      { label: "Careers", href: "/about#careers" },
       { label: "Partner With Us", href: "/partner" },
-      { label: "Testimonials", href: "/testimonials" },
+      { label: "Testimonials", href: "/about#reviews" },
     ],
   },
   {
     title: "Support",
     links: [
-      { label: "Helpdesk", href: "/support" },
-      { label: "FAQs", href: "/faqs" },
+      { label: "Helpdesk", href: "/support#helpdesk" },
+      { label: "FAQs", href: "/support#faqs" },
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
     ],
@@ -51,7 +51,7 @@ export default function Footer() {
   if (pathname?.startsWith("/masoom-sharma")) return null;
 
   return (
-    <footer className="relative z-10 overflow-hidden bg-ink px-4 pb-24 pt-16 text-slate-300 sm:px-6 md:pb-12 lg:px-8">
+    <footer className="relative z-10 overflow-hidden bg-ink px-4 pb-28 pt-16 text-slate-300 sm:px-6 md:pb-12 lg:px-8">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent" />
       <div
         className="pointer-events-none absolute inset-0"
@@ -75,7 +75,7 @@ export default function Footer() {
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-slate-300">
               Plan your event with venue &amp; vendor partners and a clear budget — with 4 flexible
-              payment plans (80-20, 30-50-20, 50-50, 100%)
+              payment plans
               and support on event day.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -156,7 +156,7 @@ export default function Footer() {
             <Link href="/partner" className="font-semibold text-[#F5D77A] transition-colors hover:text-white">
               Join as a Partner
             </Link>
-            <Link href="/refund-policy" className="text-slate-300 transition-colors hover:text-white">
+            <Link href="/terms#refund-policy" className="text-slate-300 transition-colors hover:text-white">
               Refund Policy
             </Link>
             <Link href="/privacy#grievance" className="text-slate-300 transition-colors hover:text-white">
@@ -175,7 +175,7 @@ export default function Footer() {
             <Link href="/privacy" className="text-slate-300 transition-colors hover:text-white">
               Privacy
             </Link>
-            <Link href="/escrow" className="text-slate-300 transition-colors hover:text-white">
+            <Link href="/pricing#payments" className="text-slate-300 transition-colors hover:text-white">
               Protected Payments
             </Link>
             <Link href="/releases" className="text-slate-400 transition-colors hover:text-white">

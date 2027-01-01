@@ -41,7 +41,7 @@ const TIMELINE_PHASES = [
     startPct: 42,
     widthPct: 26,
     handles: "Exit widths, stage rigging, power backup, decor mockups & tech rider.",
-    approval: "Release the production step (on 30-50-20 plans) once setup looks right.",
+    approval: "Release the production milestone once setup looks right.",
   },
   {
     id: "dday",
@@ -93,7 +93,7 @@ export function PlanningRoadmap({ onOpenOutreach }: { onOpenOutreach: () => void
   const currentPhase = TIMELINE_PHASES[phaseIdx];
 
   return (
-    <section className="border-t border-ink/10 bg-surface py-24 lg:py-32">
+    <section className="border-t border-ink/10 bg-surface py-11 sm:py-16 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl space-y-4">
@@ -205,8 +205,8 @@ export function TrustFaq() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
-    <section className="border-t border-ink/10 bg-surface py-24 lg:py-32">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
+    <section className="border-t border-ink/10 bg-surface py-11 sm:py-16 lg:py-24">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-7 px-4 sm:gap-10 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
         <div className="lg:col-span-4">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
             Common questions
@@ -218,7 +218,7 @@ export function TrustFaq() {
             Straight details on the 4 payment models, partner listings, spam protection and event-day support.
           </p>
           <Link
-            href="/faqs"
+            href="/support#faqs"
             className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-accent-dark hover:text-textPrimary"
           >
             View all FAQs <ArrowRight className="h-4 w-4" />

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, PieChart, ShieldCheck, TrendingUp } from "lucide-react";
+import { ArrowRight, ShieldCheck, TrendingUp } from "lucide-react";
 
 interface BudgetProfile {
   id: string;
@@ -146,22 +146,18 @@ export default function EventVisuals() {
   const [profileId, setProfileId] = useState("wedding");
   const [totalBudget, setTotalBudget] = useState(1800000);
   const [hoverSlice, setHoverSlice] = useState<string | null>(null);
+  const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
   const [planId, setPlanId] = useState("30-50-20");
   const [escrowFocus, setEscrowFocus] = useState(0);
 
   const profile = BUDGET_PROFILES.find((p) => p.id === profileId) || BUDGET_PROFILES[0];
-  const activeSlice = profile.slices.find((s) => s.key === hoverSlice) || null;
+  const activeKey = hoverSlice ?? selectedSlice;
+  const activeSlice = profile.slices.find((s) => s.key === activeKey) || null;
   const activePlan = PAYMENT_PLANS.find((p) => p.id === planId) || PAYMENT_PLANS[0];
-
-  // SVG Donut ring geometry (r=74 -> circumference ~464.95)
-  const r = 74;
-  const circ = 2 * Math.PI * r;
-  let runningOffset = 0;
-
   const focusedNode = activePlan.nodes[Math.min(escrowFocus, activePlan.nodes.length - 1)];
 
   return (
-    <section className="border-b border-ink/10 bg-surface py-24 lg:py-32">
+    <section className="border-b border-ink/10 bg-surface py-11 sm:py-16 lg:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-4">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
@@ -175,28 +171,36 @@ export default function EventVisuals() {
           </p>
         </div>
 
-        <div className="mt-14 grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* ─── LEFT: OPEN-CANVAS BUDGET DONUT CHART (NO OUTER BOX) ─── */}
-          <div className="lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-goldLight text-accent-dark">
-                  <PieChart className="h-4 w-4" />
-                </span>
-                <div>
-                  <h3 className="font-display text-base font-bold text-textPrimary">
-                    Sample Budget Split
-                  </h3>
-                  <p className="text-[11px] text-textMuted">Illustrative estimate · {profile.note}</p>
-                </div>
+        <div className="mt-8 grid grid-cols-1 items-start gap-7 sm:mt-10 sm:gap-10 lg:grid-cols-12 lg:gap-16">
+          {/* ─── LEFT: NOWADAYS-STYLE OPEN-CANVAS BUDGET ALLOCATION BAR ─── */}
+          <div className="space-y-6 lg:col-span-7">
+            {/* Header + Giant Hero Readout */}
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink/10 pb-5">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent-dark">
+                  Sample budget split
+                </p>
+                <h3 className="mt-1 font-display text-xl font-extrabold tracking-tight text-textPrimary sm:text-2xl">
+                  {activeSlice ? activeSlice.label : profile.label} estimate
+                </h3>
+                <p className="mt-0.5 text-xs text-textMuted">
+                  {activeSlice ? `${activeSlice.detail} · ${activeSlice.pct}% of total` : profile.note}
+                </p>
               </div>
-              <span className="rounded-full border border-borderLight bg-white px-3 py-1 font-mono text-xs font-bold text-textPrimary">
-                {formatShortInr(totalBudget)}
-              </span>
+              <div className="text-left sm:text-right">
+                <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-textMuted">
+                  {activeSlice ? `${activeSlice.pct}% allocation` : "Total sample budget"}
+                </span>
+                <span className="font-display text-4xl font-extrabold tracking-[-0.04em] text-textPrimary tabular-nums sm:text-5xl">
+                  {activeSlice
+                    ? formatShortInr(Math.round((totalBudget * activeSlice.pct) / 100))
+                    : formatShortInr(totalBudget)}
+                </span>
+              </div>
             </div>
 
             {/* Event Type Switcher */}
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               {BUDGET_PROFILES.map((p) => {
                 const active = p.id === profileId;
                 return (
@@ -207,11 +211,12 @@ export default function EventVisuals() {
                       setProfileId(p.id);
                       setTotalBudget(p.defaultBudget);
                       setHoverSlice(null);
+                      setSelectedSlice(null);
                     }}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
                       active
                         ? "bg-ink text-white shadow-sm"
-                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/30"
+                        : "border border-ink/12 bg-background text-textSecondary hover:border-ink/30 hover:text-textPrimary"
                     }`}
                   >
                     {p.label}
@@ -220,103 +225,113 @@ export default function EventVisuals() {
               })}
             </div>
 
-            {/* Interactive Donut + Synchronized Legend Bars */}
-            <div className="mt-6 grid grid-cols-1 items-center gap-6 sm:grid-cols-12">
-              <div className="relative flex justify-center sm:col-span-5">
-                <svg viewBox="0 0 200 200" className="h-60 w-60 -rotate-90">
-                  <circle cx="100" cy="100" r={r} fill="none" stroke="#E8E2D5" strokeWidth="26" />
-                  {profile.slices.map((s) => {
-                    const segLen = (s.pct / 100) * circ;
-                    const offset = -runningOffset;
-                    runningOffset += segLen;
-                    const isActive = hoverSlice === s.key;
-                    return (
-                      <motion.circle
-                        key={`${profile.id}-${s.key}`}
-                        cx="100"
-                        cy="100"
-                        r={r}
-                        fill="none"
-                        stroke={s.color}
-                        strokeWidth={isActive ? 34 : 26}
-                        strokeDasharray={`${segLen} ${circ}`}
-                        initial={{ strokeDashoffset: circ }}
-                        animate={{ strokeDashoffset: offset }}
-                        transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                        className="cursor-pointer transition-[stroke-width] duration-200"
-                        onMouseEnter={() => setHoverSlice(s.key)}
-                        onMouseLeave={() => setHoverSlice(null)}
-                      />
-                    );
-                  })}
-                </svg>
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-textMuted">
-                    {activeSlice ? `${activeSlice.pct}% share` : "Sample total"}
-                  </span>
-                  <span className="mt-0.5 font-display text-2xl font-extrabold text-textPrimary tabular-nums">
-                    {activeSlice
-                      ? formatShortInr(Math.round((totalBudget * activeSlice.pct) / 100))
-                      : formatShortInr(totalBudget)}
-                  </span>
-                  <span className="mt-0.5 line-clamp-1 max-w-[110px] text-[10px] font-medium text-textSecondary">
-                    {activeSlice ? activeSlice.label : profile.label}
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-3 sm:col-span-7">
+            {/* Single Bold Segmented Horizontal Bar (nowadays.ai style) */}
+            <div className="space-y-2">
+              <div
+                className="flex h-14 w-full gap-1.5 rounded-2xl py-1 sm:h-16"
+                role="img"
+                aria-label={`${profile.label} sample budget split bar`}
+              >
                 {profile.slices.map((s) => {
-                  const amount = Math.round((totalBudget * s.pct) / 100);
-                  const isActive = hoverSlice === s.key;
+                  const isActive = activeKey === s.key;
+                  const dimmed = activeKey !== null && !isActive;
                   return (
-                    <div
-                      key={s.key}
+                    <motion.button
+                      key={`${profile.id}-${s.key}-seg`}
+                      type="button"
+                      layout
+                      initial={{ width: "0%" }}
+                      animate={{
+                        width: `${s.pct}%`,
+                        opacity: dimmed ? 0.32 : 1,
+                      }}
+                      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
                       onMouseEnter={() => setHoverSlice(s.key)}
                       onMouseLeave={() => setHoverSlice(null)}
-                      className={`cursor-pointer rounded-xl border p-2.5 transition ${
-                        isActive
-                          ? "border-accent bg-white shadow-sm"
-                          : "border-transparent bg-white/60 hover:bg-white"
-                      }`}
+                      onClick={() => setSelectedSlice((prev) => (prev === s.key ? null : s.key))}
+                      aria-label={`${s.label}: ${s.pct}%`}
+                      className={`relative flex h-full min-w-[38px] cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold tabular-nums transition-transform sm:text-sm ${
+                        s.color === "#D4AF37" ? "text-ink" : "text-white"
+                      } ${isActive ? "ring-2 ring-ink/35 ring-offset-2 ring-offset-surface" : ""}`}
+                      style={{ backgroundColor: s.color }}
                     >
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="flex items-center gap-2 text-textPrimary">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: s.color }}
-                          />
-                          {s.label}
-                        </span>
-                        <span className="font-mono text-textPrimary tabular-nums">
-                          ₹{amount.toLocaleString("en-IN")}{" "}
-                          <span className="text-textMuted">({s.pct}%)</span>
-                        </span>
-                      </div>
-                      <div className="mt-2 h-4 overflow-hidden rounded-lg bg-[#EDE7DB]">
-                        <motion.div
-                          key={`${profile.id}-${s.key}-bar`}
-                          initial={{ width: "0%" }}
-                          animate={{ width: `${s.pct}%` }}
-                          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                          className="h-full rounded-lg shadow-sm"
-                          style={{ backgroundColor: s.color }}
-                        />
-                      </div>
-                      <p className="mt-1 text-[10px] text-textMuted">{s.detail}</p>
-                    </div>
+                      {s.pct}%
+                    </motion.button>
                   );
                 })}
               </div>
+              <p className="text-[11px] text-textMuted">
+                Tap or hover any bar segment to inspect its rupee share.
+              </p>
             </div>
 
-            {/* Interactive Budget Slider */}
-            <div className="mt-6 rounded-2xl border border-borderLight bg-white px-4 py-3.5">
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span className="text-textSecondary">Adjust sample budget</span>
-                <span className="font-mono text-accent-dark tabular-nums">
-                  ₹{totalBudget.toLocaleString("en-IN")}
-                </span>
+            {/* Open Hairline Breakdown Rows (zero boxes) */}
+            <div className="divide-y divide-ink/10 border-y border-ink/10">
+              {profile.slices.map((s) => {
+                const amount = Math.round((totalBudget * s.pct) / 100);
+                const isActive = activeKey === s.key;
+                const dimmed = activeKey !== null && !isActive;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onMouseEnter={() => setHoverSlice(s.key)}
+                    onMouseLeave={() => setHoverSlice(null)}
+                    onClick={() => setSelectedSlice((prev) => (prev === s.key ? null : s.key))}
+                    className={`flex w-full items-center justify-between gap-4 rounded-xl px-2.5 py-3.5 text-left transition ${
+                      dimmed ? "opacity-45" : "opacity-100"
+                    } ${isActive ? "bg-background ring-1 ring-ink/10" : "hover:bg-background/60"}`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="h-3.5 w-3.5 shrink-0 rounded-md"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-bold text-textPrimary sm:text-[15px]">
+                          {s.label}
+                        </p>
+                        <p className="truncate text-xs text-textMuted">{s.detail}</p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-baseline gap-2.5">
+                      <span className="font-mono text-sm font-extrabold text-textPrimary tabular-nums sm:text-base">
+                        ₹{amount.toLocaleString("en-IN")}
+                      </span>
+                      <span className="w-9 text-right font-mono text-xs font-bold text-textMuted tabular-nums">
+                        {s.pct}%
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Minimalist Budget Slider + Quick Presets */}
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-textSecondary">Adjust sample budget</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: "₹5L", value: 500000 },
+                    { label: "₹12L", value: 1200000 },
+                    { label: "₹18L", value: 1800000 },
+                    { label: "₹35L", value: 3500000 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setTotalBudget(preset.value)}
+                      className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+                        totalBudget === preset.value
+                          ? "bg-brand-goldLight text-accent-dark"
+                          : "border border-ink/10 bg-background text-textMuted hover:border-ink/25 hover:text-textPrimary"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               <input
                 type="range"
@@ -326,9 +341,9 @@ export default function EventVisuals() {
                 value={totalBudget}
                 onChange={(e) => setTotalBudget(Number(e.target.value))}
                 aria-label="Adjust sample budget in rupees"
-                className="mt-2.5 h-3 w-full cursor-pointer appearance-none rounded-full bg-[#EDE7DB] accent-[#996515]"
+                className="h-2.5 w-full cursor-pointer appearance-none rounded-full bg-[#EDE7DB] accent-[#996515]"
               />
-              <div className="mt-1 flex justify-between text-[10px] font-medium text-textMuted">
+              <div className="flex justify-between text-[10px] font-semibold text-textMuted">
                 <span>₹3L</span>
                 <span>₹25L</span>
                 <span>₹50L</span>
@@ -501,10 +516,10 @@ export default function EventVisuals() {
                 <ShieldCheck className="h-4 w-4" /> Funds released on sign-off
               </span>
               <Link
-                href="/cost-estimator"
+                href="/pricing#cost-guide"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-accent hover:text-white"
               >
-                Full estimator <ArrowRight className="h-3.5 w-3.5" />
+                See cost guide <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>

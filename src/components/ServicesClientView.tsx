@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import AmbientVideoCard from "@/components/AmbientVideoCard";
 import {
   ArrowLeft,
   ArrowRight,
@@ -564,6 +565,41 @@ export default function ServicesClientView() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* Ambient Real-Footage Strip */}
+      <section className="border-b border-ink/10 bg-background px-4 pb-14 pt-2 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent-dark">
+                See the setups live
+              </p>
+              <h2 className="mt-0.5 font-display text-xl font-extrabold tracking-tight text-textPrimary sm:text-2xl">
+                Real staging &amp; decor in motion
+              </h2>
+            </div>
+            <p className="text-xs text-textMuted">Muted looping snippets · click to pause</p>
+          </div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <AmbientVideoCard
+              src="/videos/wedding-stage-pyro.mp4"
+              poster="/videos/wedding-stage-pyro-poster.jpg"
+              badge="Live production"
+              title="Stage, LED & cold-pyro setups"
+              subtitle="Overhead truss lighting, backdrop screens and stage effects running live."
+              aspectClass="aspect-video"
+            />
+            <AmbientVideoCard
+              src="/videos/wedding-decor-stage.mp4"
+              poster="/videos/wedding-decor-stage-poster.jpg"
+              badge="Decor & styling"
+              title="Custom floral & mandap staging"
+              subtitle="Clean draping, seating and floral decor built to match your venue layout."
+              aspectClass="aspect-video"
+            />
           </div>
         </div>
       </section>
