@@ -16,6 +16,8 @@ const API_BASE = (
  * - payments: planning-fee / tier lookup
  * - admin: admin console endpoints (partner review, leads, work-order send,
  *   notification outbox). Bearer token forwarded; backend enforces admin role.
+ * - partner: partner onboarding, documents (including admin document download)
+ *   and inventory. Bearer token forwarded; backend checks ownership or admin role.
  * - public: public partner suggestions (GET only, no auth)
  */
 const AUTH_ROOTS = new Set([
@@ -25,6 +27,7 @@ const AUTH_ROOTS = new Set([
   "partner-leads",
   "payments",
   "admin",
+  "partner",
 ]);
 const PUBLIC_ROOTS = new Set(["public"]);
 
