@@ -165,6 +165,12 @@ export default function PricingPage() {
             Protected Payments
           </a>
           <Link
+            href="/checkout"
+            className="rounded-full border border-ink/15 bg-white/85 px-4 py-2 text-xs font-bold text-textPrimary transition-colors hover:border-accent hover:bg-white"
+          >
+            Checkout &amp; planning fee
+          </Link>
+          <Link
             href="/#quick-brief"
             className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-glow transition"
           >
@@ -234,6 +240,17 @@ export default function PricingPage() {
               Every booking has a clear payment record. Pick whichever payment plan fits your event
               at checkout — every step is verified on our server and saved on your booking.
             </p>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-textSecondary">
+              A flat one-time Eventalogy planning fee is shown as a separate line at checkout based
+              on your event value. Vendors receive 100% of their accepted quote.
+            </p>
+            <Link
+              href="/checkout"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white transition hover:bg-ink-soft"
+            >
+              <span>Review a package at checkout</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
 
             <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {PAYMENT_MODELS.map((model) => (

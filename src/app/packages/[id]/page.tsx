@@ -173,6 +173,13 @@ export default function PackageDetailPage({ params }: { params: Promise<{ id: st
               name={pkg.name}
               className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-accent"
             />
+            <Link
+              href={`/checkout?packageId=${encodeURIComponent(id)}`}
+              className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-accent"
+            >
+              <span>Checkout &amp; pay planning fee</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
         </div>
       </div>
