@@ -54,12 +54,27 @@ const VENDOR_CATEGORY_CHIPS = [
   { label: "Transport", id: "cat_transport" },
 ] as const;
 
+const BUDGET_OPTIONS = [
+  { id: "all", label: "Any Budget", min: 0, max: Infinity },
+  { id: "under50k", label: "Under ₹50k", min: 1, max: 49999 },
+  { id: "50k-2l", label: "₹50k – ₹2L", min: 50000, max: 199999 },
+  { id: "2l-5l", label: "₹2L – ₹5L", min: 200000, max: 499999 },
+  { id: "5l+", label: "₹5L+", min: 500000, max: Infinity },
+] as const;
+
+const RATING_OPTIONS = [
+  { value: 0, label: "Any Rating" },
+  { value: 4.5, label: "4.5★ & up" },
+  { value: 4, label: "4★ & up" },
+  { value: 3, label: "3★ & up" },
+] as const;
+
 function matchesVenueSpaceType(spaceType: string, selected: string): boolean {
   if (selected === "All") return true;
   const s = spaceType.toLowerCase();
-  if (selected === "Heritage Palace") return s.includes("palace") || s.includes("heritage");
-  if (selected === "Convention Hall") return s.includes("convention") || s.includes("banquet") || s.includes("hall");
-  if (selected === "Resort") return s.includes("resort");
+  if (selected === "Heritage Palace") return s.includes("palace") || s.includes("heritage") || s.includes("fort");
+  if (selected === "Convention Hall") return s.includes("convention") || s.includes("banquet") || s.includes("hall") || s.includes("auditorium");
+  if (selected === "Resort") return s.includes("resort") || s.includes("hotel");
   if (selected === "Outdoor Lawn") return s.includes("lawn") || s.includes("garden") || s.includes("outdoor");
   return s === selected.toLowerCase();
 }
@@ -117,7 +132,9 @@ function BrowseContent() {
   const [selectedSpaceType, setSelectedSpaceType] = useState<string>("All");
   const [minCapacity, setMinCapacity] = useState<number>(0);
   const [selectedVendorCategoryId, setSelectedVendorCategoryId] = useState<string>(initialCatId);
-  const [sortBy, setSortBy] = useState<"recommended" | "capacity" | "name" | "rating">("recommended");
+  const [budgetFilter, setBudgetFilter] = useState<string>("all");
+  const [minRating, setMinRating] = useState<number>(0);
+  const [sortBy, setSortBy] = useState<"recommended" | "capacity" | "price_low" | "name" | "rating">("recommended");
   const [planModal, setPlanModal] = useState<{ open: boolean; name: string; type: "venue" | "vendor"; city: string }>({
     open: false,
     name: "",
@@ -154,6 +171,16 @@ function BrowseContent() {
         ? `&categoryId=${encodeURIComponent(selectedVendorCategoryId)}`
         : "";
 
+    const needWideFetch =
+      selectedSpaceType !== "All" ||
+      minCapacity > 0 ||
+      budgetFilter !== "all" ||
+      minRating > 0 ||
+      sortBy === "price_low" ||
+      sortBy === "rating" ||
+      sortBy === "capacity";
+    const reqLimit = needWideFetch ? 48 : 12;
+
     const load = async () => {
       if (page === 1) {
         setLoading(true);
@@ -164,7 +191,7 @@ function BrowseContent() {
 
       try {
         const res = await fetch(
-          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}${catParam}`
+          `/api/catalog?tab=${apiTab}&page=${page}&limit=${reqLimit}&radiusKm=${radiusKm}${qParam}${catParam}`
         );
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
@@ -233,17 +260,21 @@ function BrowseContent() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [partnerFilter, page, searchQuery, radiusKm, selectedVendorCategoryId, reloadKey]);
+  }, [partnerFilter, page, searchQuery, radiusKm, selectedVendorCategoryId, budgetFilter, minRating, selectedSpaceType, minCapacity, sortBy, reloadKey]);
 
   const handleFilterChange = (next: PartnerFilter) => {
     setPartnerFilter(next);
     setSelectedSpaceType("All");
     setMinCapacity(0);
     setSelectedVendorCategoryId("");
+    setBudgetFilter("all");
+    setMinRating(0);
     setPage(1);
     setSortBy("recommended");
     router.replace(next === "all" ? "/browse" : `/browse?tab=${next}`, { scroll: false });
   };
+
+  const budgetRange = BUDGET_OPTIONS.find((b) => b.id === budgetFilter) || BUDGET_OPTIONS[0];
 
   const filteredPartners = partners.filter((p) => {
     if (partnerFilter === "venues" && p.partnerType !== "venue") return false;
@@ -252,11 +283,24 @@ function BrowseContent() {
       if (!matchesVenueSpaceType(p.spaceType, selectedSpaceType)) return false;
       if (p.capacityPax < minCapacity) return false;
     }
+    if (budgetFilter !== "all") {
+      const val = typeof p.priceFromValue === "number" ? p.priceFromValue : null;
+      if (val === null || val < budgetRange.min || val > budgetRange.max) return false;
+    }
+    if (minRating > 0) {
+      const r = Number(p.rating);
+      if (!Number.isFinite(r) || r < minRating) return false;
+    }
     return true;
   });
 
   const sortedPartners = [...filteredPartners].sort((a, b) => {
     if (sortBy === "name") return a.name.localeCompare(b.name);
+    if (sortBy === "price_low") {
+      const pa = typeof a.priceFromValue === "number" ? a.priceFromValue : Number.MAX_SAFE_INTEGER;
+      const pb = typeof b.priceFromValue === "number" ? b.priceFromValue : Number.MAX_SAFE_INTEGER;
+      return pa - pb;
+    }
     if (sortBy === "capacity") {
       const ca = a.partnerType === "venue" ? a.capacityPax : -1;
       const cb = b.partnerType === "venue" ? b.capacityPax : -1;
@@ -269,7 +313,11 @@ function BrowseContent() {
   });
 
   const hasSubFilter =
-    selectedSpaceType !== "All" || minCapacity > 0 || Boolean(selectedVendorCategoryId);
+    selectedSpaceType !== "All" ||
+    minCapacity > 0 ||
+    Boolean(selectedVendorCategoryId) ||
+    budgetFilter !== "all" ||
+    minRating > 0;
   const selectedCategoryLabel =
     VENDOR_CATEGORY_CHIPS.find((c) => c.id === selectedVendorCategoryId)?.label || "";
 
@@ -321,47 +369,47 @@ function BrowseContent() {
             </div>
 
             {/* Unified Partners Switcher */}
-            <div className="inline-flex max-w-full shrink-0 flex-nowrap items-center overflow-x-auto self-start rounded-full border border-ink/10 bg-white p-1 shadow-soft [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex w-full flex-wrap items-center gap-1 rounded-2xl border border-ink/10 bg-white p-1 shadow-soft sm:inline-flex sm:w-auto sm:flex-nowrap sm:gap-0 sm:rounded-full sm:self-start">
               <button
                 type="button"
                 onClick={() => handleFilterChange("all")}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                className={`flex flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[11px] font-bold transition-all sm:flex-none sm:gap-1.5 sm:px-3.5 sm:text-xs ${
                   partnerFilter === "all"
                     ? "bg-ink text-white shadow-sm"
                     : "text-textSecondary hover:text-textPrimary"
                 }`}
               >
-                <Award className="h-3.5 w-3.5" />
+                <Award className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  All Partners{totalCounts.partners > 0 ? ` (${totalCounts.partners.toLocaleString("en-IN")})` : ""}
+                  All<span className="hidden sm:inline"> Partners</span>{totalCounts.partners > 0 ? ` (${totalCounts.partners.toLocaleString("en-IN")})` : ""}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => handleFilterChange("venues")}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                className={`flex flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[11px] font-bold transition-all sm:flex-none sm:gap-1.5 sm:px-3.5 sm:text-xs ${
                   partnerFilter === "venues"
                     ? "bg-ink text-white shadow-sm"
                     : "text-textSecondary hover:text-textPrimary"
                 }`}
               >
-                <Building2 className="h-3.5 w-3.5" />
+                <Building2 className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Venue Partners{totalCounts.venues > 0 ? ` (${totalCounts.venues.toLocaleString("en-IN")})` : ""}
+                  Venue<span className="hidden sm:inline"> Partners</span><span className="sm:hidden">s</span>{totalCounts.venues > 0 ? ` (${totalCounts.venues.toLocaleString("en-IN")})` : ""}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => handleFilterChange("vendors")}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-bold transition-all sm:px-3.5 ${
+                className={`flex flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2.5 py-2 text-[11px] font-bold transition-all sm:flex-none sm:gap-1.5 sm:px-3.5 sm:text-xs ${
                   partnerFilter === "vendors"
                     ? "bg-ink text-white shadow-sm"
                     : "text-textSecondary hover:text-textPrimary"
                 }`}
               >
-                <Users className="h-3.5 w-3.5" />
+                <Users className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Vendor Partners{totalCounts.vendors > 0 ? ` (${totalCounts.vendors.toLocaleString("en-IN")})` : ""}
+                  Vendor<span className="hidden sm:inline"> Partners</span><span className="sm:hidden">s</span>{totalCounts.vendors > 0 ? ` (${totalCounts.vendors.toLocaleString("en-IN")})` : ""}
                 </span>
               </button>
             </div>
@@ -403,6 +451,38 @@ function BrowseContent() {
                   </select>
                 </div>
 
+                <select
+                  value={budgetFilter}
+                  onChange={(e) => {
+                    setBudgetFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by budget"
+                  className="rounded-full border border-borderLight bg-white px-3.5 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
+                >
+                  {BUDGET_OPTIONS.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={minRating}
+                  onChange={(e) => {
+                    setMinRating(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  aria-label="Filter by star rating"
+                  className="rounded-full border border-borderLight bg-white px-3.5 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
+                >
+                  {RATING_OPTIONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+
                 {partnerFilter === "venues" && (
                   <select
                     value={minCapacity}
@@ -419,11 +499,12 @@ function BrowseContent() {
 
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
+                  onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "price_low" | "name" | "rating")}
                   className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
                   aria-label="Sort partners"
                 >
                   <option value="recommended">Sort: Nearest &amp; Recommended</option>
+                  <option value="price_low">Price: low to high</option>
                   <option value="capacity">Capacity: high to low</option>
                   <option value="rating">Rating: high to low</option>
                   <option value="name">Name: A to Z</option>
@@ -492,6 +573,33 @@ function BrowseContent() {
                   Need venues in {geoInfo.city}? Share your brief →
                 </Link>
               )}
+            </div>
+          )}
+
+          {(budgetFilter !== "all" || minRating > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderLight bg-white px-4 py-2.5 text-xs text-textSecondary">
+              <span>
+                Filtering strictly against partners with{" "}
+                <strong>
+                  {budgetFilter !== "all" && minRating > 0
+                    ? "published prices & star ratings"
+                    : budgetFilter !== "all"
+                      ? "published prices"
+                      : "published star ratings"}
+                </strong>
+                {" "}— listings marked &ldquo;Price on request&rdquo; or unrated aren&apos;t included.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBudgetFilter("all");
+                  setMinRating(0);
+                  setPage(1);
+                }}
+                className="font-bold text-accent-dark underline underline-offset-2 hover:text-textPrimary"
+              >
+                Clear
+              </button>
             </div>
           )}
 
@@ -596,6 +704,8 @@ function BrowseContent() {
                   setSelectedSpaceType("All");
                   setMinCapacity(0);
                   setSelectedVendorCategoryId("");
+                  setBudgetFilter("all");
+                  setMinRating(0);
                   setPage(1);
                 }}
                 className="rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white"
@@ -619,6 +729,7 @@ function BrowseContent() {
                         <img
                           src={partner.image}
                           alt={partner.name}
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.onerror = null;
                             e.currentTarget.src = isVenue
@@ -678,6 +789,11 @@ function BrowseContent() {
                             <div>
                               <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Tariff</span>
                               <span className="font-bold text-[#B8860B]">{partner.tariff}</span>
+                              {partner.priceUnitLabel && (
+                                <span className="block text-[10px] font-medium text-textMuted">
+                                  {partner.priceUnitLabel}
+                                </span>
+                              )}
                             </div>
                             {partner.power && (
                               <div className="flex items-center gap-1 text-slate-600 pt-1">
@@ -697,9 +813,16 @@ function BrowseContent() {
                             <p className="text-xs text-slate-600 leading-relaxed rounded-2xl bg-[#FAF8F5] p-3">
                               {partner.manifest}
                             </p>
-                            <div className="flex items-center justify-between text-xs pt-1">
-                              <span className="font-bold text-[#18181B]">{partner.pricing}</span>
-                              <span className="inline-flex items-center gap-1 font-semibold text-textSecondary">
+                            <div className="flex items-center justify-between gap-2 text-xs pt-1">
+                              <div>
+                                <span className="font-bold text-[#18181B] block">{partner.pricing}</span>
+                                {partner.priceUnitLabel && (
+                                  <span className="text-[10px] font-medium text-textMuted">
+                                    {partner.priceUnitLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-textSecondary">
                                 <ShieldCheck className="h-3.5 w-3.5" />
                                 4 payment models
                               </span>
