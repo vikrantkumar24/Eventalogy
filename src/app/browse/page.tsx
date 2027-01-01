@@ -39,7 +39,20 @@ interface UnifiedVendorPartner extends VendorItem {
 type UnifiedPartner = UnifiedVenuePartner | UnifiedVendorPartner;
 
 const VENUE_TYPES = ["All", "Heritage Palace", "Convention Hall", "Resort", "Outdoor Lawn"] as const;
-const VENDOR_CATEGORIES = ["All", "Audio", "Lighting", "Catering", "Power", "Decor", "Photography", "Mehendi"] as const;
+const VENDOR_CATEGORY_CHIPS = [
+  { label: "All", id: "" },
+  { label: "Decor", id: "cat_decor" },
+  { label: "Photography", id: "cat_photography" },
+  { label: "Planners", id: "cat_planners" },
+  { label: "Artists", id: "cat_entertainment" },
+  { label: "Catering", id: "cat_catering" },
+  { label: "Makeup", id: "cat_makeup_beauty" },
+  { label: "Mehendi", id: "cat_mehendi" },
+  { label: "DJ / AV", id: "cat_av_sound" },
+  { label: "Tent", id: "cat_tent_rentals" },
+  { label: "Security", id: "cat_staffing" },
+  { label: "Transport", id: "cat_transport" },
+] as const;
 
 function matchesVenueSpaceType(spaceType: string, selected: string): boolean {
   if (selected === "All") return true;
@@ -100,9 +113,10 @@ function BrowseContent() {
   const [partnerFilter, setPartnerFilter] = useState<PartnerFilter>(initialFilter);
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [radiusKm, setRadiusKm] = useState<number>(initialRadius);
+  const initialCatId = searchParams.get("categoryId") ?? "";
   const [selectedSpaceType, setSelectedSpaceType] = useState<string>("All");
   const [minCapacity, setMinCapacity] = useState<number>(0);
-  const [selectedVendorCategory, setSelectedVendorCategory] = useState<string>("All");
+  const [selectedVendorCategoryId, setSelectedVendorCategoryId] = useState<string>(initialCatId);
   const [sortBy, setSortBy] = useState<"recommended" | "capacity" | "name" | "rating">("recommended");
   const [planModal, setPlanModal] = useState<{ open: boolean; name: string; type: "venue" | "vendor"; city: string }>({
     open: false,
@@ -135,6 +149,10 @@ function BrowseContent() {
     let cancelled = false;
     const apiTab = partnerFilter === "all" ? "partners" : partnerFilter;
     const qParam = searchQuery.trim() ? `&q=${encodeURIComponent(searchQuery.trim())}` : "";
+    const catParam =
+      partnerFilter === "vendors" && selectedVendorCategoryId
+        ? `&categoryId=${encodeURIComponent(selectedVendorCategoryId)}`
+        : "";
 
     const load = async () => {
       if (page === 1) {
@@ -146,7 +164,7 @@ function BrowseContent() {
 
       try {
         const res = await fetch(
-          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}`
+          `/api/catalog?tab=${apiTab}&page=${page}&limit=12&radiusKm=${radiusKm}${qParam}${catParam}`
         );
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) {
@@ -215,13 +233,13 @@ function BrowseContent() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [partnerFilter, page, searchQuery, radiusKm, reloadKey]);
+  }, [partnerFilter, page, searchQuery, radiusKm, selectedVendorCategoryId, reloadKey]);
 
   const handleFilterChange = (next: PartnerFilter) => {
     setPartnerFilter(next);
     setSelectedSpaceType("All");
     setMinCapacity(0);
-    setSelectedVendorCategory("All");
+    setSelectedVendorCategoryId("");
     setPage(1);
     setSortBy("recommended");
     router.replace(next === "all" ? "/browse" : `/browse?tab=${next}`, { scroll: false });
@@ -233,8 +251,6 @@ function BrowseContent() {
     if (p.partnerType === "venue") {
       if (!matchesVenueSpaceType(p.spaceType, selectedSpaceType)) return false;
       if (p.capacityPax < minCapacity) return false;
-    } else {
-      if (selectedVendorCategory !== "All" && p.categoryKey !== selectedVendorCategory) return false;
     }
     return true;
   });
@@ -253,7 +269,9 @@ function BrowseContent() {
   });
 
   const hasSubFilter =
-    selectedSpaceType !== "All" || minCapacity > 0 || selectedVendorCategory !== "All";
+    selectedSpaceType !== "All" || minCapacity > 0 || Boolean(selectedVendorCategoryId);
+  const selectedCategoryLabel =
+    VENDOR_CATEGORY_CHIPS.find((c) => c.id === selectedVendorCategoryId)?.label || "";
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#18181B] font-outfit">
@@ -349,49 +367,79 @@ function BrowseContent() {
             </div>
           </div>
 
-          {/* Search, Geo Radius & Filters */}
-          <div className="flex flex-col items-stretch justify-between gap-3 rounded-[1.4rem] border border-ink/10 bg-white p-3 shadow-soft lg:flex-row lg:items-center">
-            <div className="relative flex-1">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setGeoInfo({ locked: false, city: null });
-                  setPage(1);
-                }}
-                placeholder="Search city or partner (e.g. Raipur)"
-                className="w-full rounded-xl border border-transparent bg-background py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-borderLight bg-background px-3 py-1.5 text-xs font-bold text-textPrimary">
-                <Compass className="h-3.5 w-3.5 text-[#996515]" />
-                <select
-                  value={radiusKm}
+          {/* Search, Geo Radius & Sort (Row 1) + Category Chips (Row 2) */}
+          <div className="space-y-3 rounded-[1.4rem] border border-ink/10 bg-white p-3 shadow-soft">
+            <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
                   onChange={(e) => {
-                    setRadiusKm(Number(e.target.value));
+                    setSearchQuery(e.target.value);
+                    setGeoInfo({ locked: false, city: null });
                     setPage(1);
                   }}
-                  aria-label="Nearby search radius"
-                  className="bg-transparent text-xs font-bold text-textPrimary focus:outline-none"
-                >
-                  <option value={50}>Within 50 km</option>
-                  <option value={150}>Within 150 km</option>
-                  <option value={300}>Within 300 km</option>
-                </select>
+                  placeholder="Search city or partner (e.g. Raipur)"
+                  className="w-full rounded-xl border border-transparent bg-background py-2.5 pl-10 pr-4 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
+                />
               </div>
 
-              {partnerFilter === "venues" && (
-                <>
-                  {VENUE_TYPES.map((type) => (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-borderLight bg-background px-3 py-2 text-xs font-bold text-textPrimary">
+                  <Compass className="h-3.5 w-3.5 text-[#996515]" />
+                  <select
+                    value={radiusKm}
+                    onChange={(e) => {
+                      setRadiusKm(Number(e.target.value));
+                      setPage(1);
+                    }}
+                    aria-label="Nearby search radius"
+                    className="bg-transparent text-xs font-bold text-textPrimary focus:outline-none"
+                  >
+                    <option value={50}>Within 50 km</option>
+                    <option value={150}>Within 150 km</option>
+                    <option value={300}>Within 300 km</option>
+                  </select>
+                </div>
+
+                {partnerFilter === "venues" && (
+                  <select
+                    value={minCapacity}
+                    onChange={(e) => setMinCapacity(Number(e.target.value))}
+                    className="rounded-full border border-borderLight bg-white px-3.5 py-2 text-xs font-bold text-textPrimary focus:outline-none"
+                    aria-label="Minimum guest capacity"
+                  >
+                    <option value={0}>Any Capacity</option>
+                    <option value={500}>500+ Guests</option>
+                    <option value={1000}>1,000+ Guests</option>
+                    <option value={2000}>2,000+ Guests</option>
+                  </select>
+                )}
+
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
+                  className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
+                  aria-label="Sort partners"
+                >
+                  <option value="recommended">Sort: Nearest &amp; Recommended</option>
+                  <option value="capacity">Capacity: high to low</option>
+                  <option value="rating">Rating: high to low</option>
+                  <option value="name">Name: A to Z</option>
+                </select>
+              </div>
+            </div>
+
+            {(partnerFilter === "venues" || partnerFilter === "vendors") && (
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-borderLight pt-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {partnerFilter === "venues" &&
+                  VENUE_TYPES.map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setSelectedSpaceType(type)}
-                      className={`rounded-full px-3.5 py-2 text-xs font-bold ${
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
                         selectedSpaceType === type
                           ? "gradient-cta text-white shadow-sm"
                           : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
@@ -400,48 +448,27 @@ function BrowseContent() {
                       {type}
                     </button>
                   ))}
-                  <select
-                    value={minCapacity}
-                    onChange={(e) => setMinCapacity(Number(e.target.value))}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none"
-                    aria-label="Minimum guest capacity"
-                  >
-                    <option value={0}>Any Capacity</option>
-                    <option value={500}>500+ Guests</option>
-                    <option value={1000}>1,000+ Guests</option>
-                    <option value={2000}>2,000+ Guests</option>
-                  </select>
-                </>
-              )}
 
-              {partnerFilter === "vendors" &&
-                VENDOR_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setSelectedVendorCategory(cat)}
-                    className={`rounded-full px-3.5 py-2 text-xs font-bold ${
-                      selectedVendorCategory === cat
-                        ? "gradient-cta text-white shadow-sm"
-                        : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "recommended" | "capacity" | "name" | "rating")}
-                className="rounded-full border border-borderLight bg-white px-4 py-2 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
-                aria-label="Sort partners"
-              >
-                <option value="recommended">Sort: Nearest &amp; Recommended</option>
-                <option value="capacity">Capacity: high to low</option>
-                <option value="rating">Rating: high to low</option>
-                <option value="name">Name: A to Z</option>
-              </select>
-            </div>
+                {partnerFilter === "vendors" &&
+                  VENDOR_CATEGORY_CHIPS.map((cat) => (
+                    <button
+                      key={cat.label}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVendorCategoryId(cat.id);
+                        setPage(1);
+                      }}
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                        selectedVendorCategoryId === cat.id
+                          ? "gradient-cta text-white shadow-sm"
+                          : "border border-borderLight bg-white text-textSecondary hover:border-ink/25 hover:text-textPrimary"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
 
           {loading && searchQuery.trim() ? (
@@ -553,6 +580,14 @@ function BrowseContent() {
                   Share brief for {geoInfo.city}
                 </Link>
               )}
+              {!geoInfo.city && selectedCategoryLabel && selectedCategoryLabel !== "All" && (
+                <Link
+                  href={`/?pkg=${encodeURIComponent(selectedCategoryLabel)}#quick-brief`}
+                  className="gradient-cta inline-flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-bold text-white"
+                >
+                  Request {selectedCategoryLabel} quotes
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -560,7 +595,7 @@ function BrowseContent() {
                   setGeoInfo({ locked: false, city: null });
                   setSelectedSpaceType("All");
                   setMinCapacity(0);
-                  setSelectedVendorCategory("All");
+                  setSelectedVendorCategoryId("");
                   setPage(1);
                 }}
                 className="rounded-xl bg-[#18181B] px-4 py-2 text-xs font-bold text-white"

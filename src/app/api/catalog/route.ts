@@ -49,34 +49,52 @@ export async function GET(req: NextRequest) {
   const page = Math.max(1, Number(req.nextUrl.searchParams.get("page")) || 1);
   const limit = Math.min(48, Math.max(6, Number(req.nextUrl.searchParams.get("limit")) || 12));
   const q = (req.nextUrl.searchParams.get("q") || req.nextUrl.searchParams.get("city") || "").trim();
+  const categoryId = (req.nextUrl.searchParams.get("categoryId") || "").trim();
   const radiusKm = Math.min(350, Math.max(20, Number(req.nextUrl.searchParams.get("radiusKm")) || 150));
 
   const queryCity = findCityCoord(q);
 
   try {
     // If unified partners tab is requested, fetch both venues & vendors cleanly
-    // so it works even before the backend PR #17 is deployed to Cloud Run.
-    const wantVenues = rawTab === "partners" || rawTab === "venues" || rawTab === "all";
+    // so it works across older and newer backend revisions.
+    const wantVenues = (rawTab === "partners" || rawTab === "venues" || rawTab === "all") && !categoryId;
     const wantVendors = rawTab === "partners" || rawTab === "vendors" || rawTab === "all";
     const upstreamLimit = q ? 48 : limit;
 
-    const makeUrl = (tab: string) => {
+    const makeUrl = (tab: string, overridePage?: number) => {
       const p = new URLSearchParams();
       p.set("tab", tab);
-      p.set("page", String(q ? 1 : page));
+      p.set("page", String(overridePage ?? (q ? 1 : page)));
       p.set("limit", String(upstreamLimit));
       if (q) p.set("q", q);
+      if (tab === "vendors" && categoryId) p.set("categoryId", categoryId);
       if (req.nextUrl.searchParams.get("city")) p.set("city", req.nextUrl.searchParams.get("city")!);
       p.set("radiusKm", String(radiusKm));
       return `${API_BASE}/api/public/catalog?${p.toString()}`;
     };
 
-    const [vRes, dRes, pkgRes] = await Promise.all([
+    // Unfiltered page 1 diversification fallback: older Cloud Run builds return 100% Mehendi on page 1
+    // because the import batch ended with Mehendi. Sample pages 1, 12, 20, and 60 and interleave.
+    const needVendorDiversityFallback = !q && !categoryId && page === 1 && wantVendors;
+    const needCategorySampleFallback = Boolean(categoryId) && wantVendors && !q;
+
+    const [vRes, dRes, pkgRes, extraVendorPages] = await Promise.all([
       wantVenues ? fetch(makeUrl("venues"), { next: { revalidate: 60 } }) : Promise.resolve(null),
       wantVendors ? fetch(makeUrl("vendors"), { next: { revalidate: 60 } }) : Promise.resolve(null),
       rawTab === "all"
         ? fetch(`${API_BASE}/api/public/catalog?tab=all&limit=12`, { next: { revalidate: 60 } })
         : Promise.resolve(null),
+      needVendorDiversityFallback || needCategorySampleFallback
+        ? Promise.all(
+            [24, 40, 120].map((pg) =>
+              fetch(`${API_BASE}/api/public/catalog?tab=vendors&page=${pg}&limit=12`, {
+                next: { revalidate: 300 },
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            )
+          )
+        : Promise.resolve([]),
     ]);
 
     const vData = vRes ? await vRes.json().catch(() => null) : null;
@@ -92,7 +110,51 @@ export async function GET(req: NextRequest) {
 
     const counts = vData?.counts || dData?.counts || { venues: 0, vendors: 0, packages: 0, locations: 0 };
     const rawVenues: any[] = Array.isArray(vData?.venues) ? [...vData.venues] : [];
-    const rawVendors: any[] = Array.isArray(dData?.vendors) ? [...dData.vendors] : [];
+    const baseVendors: any[] = Array.isArray(dData?.vendors) ? [...dData.vendors] : [];
+    const rawVendors: any[] = (() => {
+      if (needCategorySampleFallback && baseVendors.length === 0) {
+        const seen = new Set<string>();
+        const matched: any[] = [];
+        for (const extra of extraVendorPages) {
+          if (!Array.isArray(extra?.vendors)) continue;
+          for (const item of extra.vendors) {
+            if (
+              item?.id &&
+              !seen.has(item.id) &&
+              Array.isArray(item.categoryIds) &&
+              item.categoryIds.includes(categoryId)
+            ) {
+              seen.add(item.id);
+              matched.push(item);
+            }
+          }
+        }
+        return matched;
+      }
+      if (!needVendorDiversityFallback) return baseVendors;
+      const distinctCats = new Set(baseVendors.map((v) => String(v?.category || "")));
+      // If upstream already returned diversified categories (after Cloud Run deploy), keep it as-is
+      if (distinctCats.size >= 3) return baseVendors;
+      const seen = new Set<string>();
+      const buckets: any[][] = [baseVendors];
+      for (const extra of extraVendorPages) {
+        if (Array.isArray(extra?.vendors) && extra.vendors.length > 0) {
+          buckets.push(extra.vendors);
+        }
+      }
+      const mixed: any[] = [];
+      const maxLen = Math.max(0, ...buckets.map((b) => b.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const bucket of buckets) {
+          const item = bucket[i];
+          if (item && item.id && !seen.has(item.id)) {
+            seen.add(item.id);
+            mixed.push(item);
+          }
+        }
+      }
+      return mixed;
+    })();
 
     // Fallback nearby-city fanout when searching a city before backend PR #17 is deployed
     if (queryCity && rawVenues.length + rawVendors.length < 6) {
@@ -148,13 +210,25 @@ export async function GET(req: NextRequest) {
 
     // Apply strict city-first + nearby geo-lock filtering (never leaks faraway cities)
     const geoVenues = sortGeo(annotateGeo(rawVenues, q, radiusKm, "venue"));
-    const geoVendors = sortGeo(annotateGeo(rawVendors, q, radiusKm, "vendor"));
+    const geoVendorsRaw = annotateGeo(rawVendors, q, radiusKm, "vendor");
+    const geoVendors = !q && !categoryId && page === 1 ? geoVendorsRaw : sortGeo(geoVendorsRaw);
 
     const start = q ? (page - 1) * limit : 0;
-    const mergedPartners = sortGeo([...geoVenues, ...geoVendors]);
+    const mergedPartners =
+      !q && !categoryId && page === 1
+        ? (() => {
+            const mixed: any[] = [];
+            const maxLen = Math.max(geoVenues.length, geoVendors.length);
+            for (let i = 0; i < maxLen; i++) {
+              if (geoVenues[i]) mixed.push(geoVenues[i]);
+              if (geoVendors[i]) mixed.push(geoVendors[i]);
+            }
+            return mixed;
+          })()
+        : sortGeo([...geoVenues, ...geoVendors]);
 
-    const venues = q ? geoVenues.slice(start, start + limit) : geoVenues;
-    const vendors = q ? geoVendors.slice(start, start + limit) : geoVendors;
+    const venues = q ? geoVenues.slice(start, start + limit) : geoVenues.slice(0, limit);
+    const vendors = q ? geoVendors.slice(start, start + limit) : geoVendors.slice(0, limit);
     const partners = q
       ? mergedPartners.slice(start, start + limit)
       : mergedPartners.slice(0, limit * 2);
