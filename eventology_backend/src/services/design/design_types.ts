@@ -84,6 +84,11 @@ export interface DesignPlanRequest {
   venueExits?: DesignExitInput[];
   /** Optional admin equipment library snapshot used to ground dimensions/prices. */
   equipmentLibrary?: EquipmentItem[];
+  /** Optional planner hints (e.g. "dance floor", "bar", "registration", "tent"). */
+  mustHaves?: string[];
+  services?: string[];
+  /** Optional venue kind hint: indoor, lawn, open_ground, hangar, marquee, terrace. */
+  venueKind?: string;
 }
 
 export interface DesignObject {

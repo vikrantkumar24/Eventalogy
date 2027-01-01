@@ -101,6 +101,9 @@ export function createSpacePlanTools(ownerId: string, role?: string) {
             },
             stageRequired: input.stageRequired,
             eventId: input.eventId,
+            ...(Array.isArray(input.mustHaves) ? { mustHaves: input.mustHaves } : {}),
+            ...(Array.isArray(input.services) ? { services: input.services } : {}),
+            ...(typeof input.venueKind === "string" ? { venueKind: input.venueKind } : {}),
           });
           return JSON.stringify({ ok: true, draft: result });
         } catch (err: any) {
@@ -130,6 +133,9 @@ export function createSpacePlanTools(ownerId: string, role?: string) {
           openSky: z.boolean().optional(),
           stageRequired: z.boolean().optional(),
           eventId: z.string().max(120).optional(),
+          mustHaves: z.array(z.string().max(80)).max(24).optional(),
+          services: z.array(z.string().max(80)).max(24).optional(),
+          venueKind: z.string().max(60).optional(),
         }),
       }
     ),

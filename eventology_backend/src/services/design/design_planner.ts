@@ -31,6 +31,7 @@ import {
 } from "./design_types";
 import type { EquipmentItem } from "./equipment_catalog";
 import { rectInsidePolygon } from "./design_room_geometry";
+import { LayoutSpace, type PackRect } from "./design_layout_packing";
 
 export const DESIGN_PLAN_SCHEMA_VERSION = "EVENT-DESIGN-2026-V1" as const;
 export const DESIGN_PLAN_GENERATED_BY = "deterministic-space-planner-v1";
@@ -581,6 +582,1781 @@ function makeAisle(
   };
 }
 
+interface StageSpec {
+  width: number;
+  depth: number;
+  heightM: number;
+}
+
+interface PlannerInput {
+  eventType: CanonicalEventType;
+  layoutMode: NormalizedLayoutMode;
+  guestCount: number;
+  widthM: number;
+  lengthM: number;
+  roomArea: number;
+  openSky: boolean;
+  equipmentLibrary: EquipmentItem[];
+  chairItem?: EquipmentItem;
+  fohItem?: EquipmentItem;
+  stage: StageSpec | null;
+  exits: DesignExit[];
+  hintText: string;
+  hintHas: (re: RegExp) => boolean;
+}
+
+interface LayoutAttempt {
+  objects: DesignObject[];
+  aisles: DesignAisle[];
+  assumptions: string[];
+  warnings: string[];
+  missingCore: string[];
+}
+
+interface ServiceSpec {
+  key: string;
+  type: string;
+  label: string;
+  count: number;
+  width: number;
+  depth: number;
+  heightM: number;
+  layer: DesignObject["layer"];
+  bomItemType: string;
+  bomLabel: string;
+  bomUnit: string;
+  priority: "core" | "optional";
+  equipmentId?: string;
+  billable?: boolean;
+  labels?: string[];
+  metadata?: Record<string, any>;
+  metadataFactory?: (index: number, rect: PackRect) => Record<string, any>;
+}
+
+function placementStep(roomArea: number): number {
+  return roomArea > 1200 ? 0.5 : 0.25;
+}
+
+function gridStep(roomArea: number): number {
+  return roomArea > 800 ? 0.5 : 0.25;
+}
+
+function estimateOccupantLoadForLayout(
+  guestCount: number,
+  roomArea: number,
+  layoutMode: NormalizedLayoutMode
+): number {
+  const factor =
+    layoutMode === "cocktail" || layoutMode === "standing"
+      ? 0.65
+      : layoutMode === "exhibition"
+        ? 2.79
+        : 1.8;
+  return Math.max(guestCount, Math.ceil(roomArea / factor));
+}
+
+function ibcExitCountFor(occupantLoad: number): number {
+  if (occupantLoad > 1000) return 4;
+  if (occupantLoad > 500) return 3;
+  if (occupantLoad >= 50) return 2;
+  return 1;
+}
+
+function ensureRequiredExits(
+  exits: DesignExit[],
+  assumptions: string[],
+  suppliedExitCount: number,
+  requiredCount: number,
+  occupantLoad: number,
+  layoutMode: NormalizedLayoutMode,
+  widthM: number,
+  lengthM: number,
+  avoidRect: PackRect | null
+): DesignExit[] {
+  // If the user supplied fewer than the basic two exits, keep that visible so
+  // validation can flag INSUFFICIENT_EXITS instead of silently hiding the gap.
+  if (suppliedExitCount === 1) return exits;
+  if (exits.length >= requiredCount) return exits;
+  const result = [...exits];
+  const wallOrder: DesignExit["wall"][] = ["west", "east", "south", "north"];
+  const wallCounts = new Map<DesignExit["wall"], number>();
+  for (const wall of wallOrder) wallCounts.set(wall, result.filter((e) => e.wall === wall).length);
+  let need = requiredCount - result.length;
+  let added = 0;
+  const exitWidth = 2.0;
+  const wallLengthFor = (wall: DesignExit["wall"]) =>
+    wall === "north" || wall === "south" ? widthM : lengthM;
+  while (need > 0) {
+    const ordered = [...wallOrder].sort(
+      (a, b) => (wallCounts.get(a) || 0) - (wallCounts.get(b) || 0) || wallOrder.indexOf(a) - wallOrder.indexOf(b)
+    );
+    let chosen: DesignExit | null = null;
+    let chosenWall: DesignExit["wall"] | null = null;
+    for (const wall of ordered) {
+      const wallLength = wallLengthFor(wall);
+      const rawPositions = [
+        wallLength / 2,
+        wallLength * 0.15,
+        wallLength * 0.85,
+        wallLength * 0.25,
+        wallLength * 0.75,
+        wallLength * 0.08 + exitWidth / 2,
+        wallLength * 0.92 - exitWidth / 2,
+      ];
+      for (const rawPos of rawPositions) {
+        const pos = clamp(round(rawPos), exitWidth / 2, Math.max(exitWidth / 2, wallLength - exitWidth / 2));
+        const candidate = makeExit(
+          {
+            id: `exit-assumed-${result.length + 1}`,
+            label: `${wall[0].toUpperCase()}${wall.slice(1)} emergency exit (assumed, 2.0m)`,
+            wall,
+            positionM: pos,
+            widthM: exitWidth,
+          },
+          result.length,
+          widthM,
+          lengthM,
+          "assumed"
+        );
+        if (avoidRect && rectsOverlap(candidate.clearanceZone, avoidRect)) continue;
+        if (result.some((e) => rectsOverlap(e.clearanceZone, candidate.clearanceZone))) continue;
+        chosen = candidate;
+        chosenWall = wall;
+        break;
+      }
+      if (chosen) break;
+    }
+    if (!chosen || !chosenWall) break;
+    result.push(chosen);
+    wallCounts.set(chosenWall, (wallCounts.get(chosenWall) || 0) + 1);
+    need--;
+    added++;
+  }
+  if (added > 0) {
+    assumptions.push(
+      `Estimated occupant load (${occupantLoad}, ${layoutMode} layout) needs at least ${requiredCount} independent exits under IBC-2021 thresholds; ${added} preliminary assumed exit(s) were added at 2.0m width. Verify real doors, positions and clear widths on site.`
+    );
+  }
+  return result;
+}
+
+function resolveStageSpec(input: {
+  eventType: CanonicalEventType;
+  layoutMode: NormalizedLayoutMode;
+  guestCount: number;
+  widthM: number;
+  lengthM: number;
+  roomArea: number;
+  stageRequired: boolean;
+  hintHas: (re: RegExp) => boolean;
+}): StageSpec | null {
+  const { eventType, layoutMode, guestCount, widthM, lengthM, roomArea } = input;
+  const wantsStage = input.hintHas(/\bstage\b|\bpodium\b|\bmandap\b/);
+  const omitStage =
+    layoutMode === "exhibition" && eventType === "campus_event" && !wantsStage;
+  if (!input.stageRequired || omitStage) return null;
+  let width = 6.0;
+  let depth = 3.0;
+  let heightM = 0.6;
+  if (eventType === "wedding") {
+    if (guestCount < 150) {
+      width = 4.8;
+      depth = 2.4;
+      heightM = 0.4;
+    } else if (guestCount < 240) {
+      width = 7.4;
+      depth = 3.7;
+      heightM = 0.6;
+    } else if (guestCount < 300) {
+      width = 8.2;
+      depth = 4.6;
+      heightM = 0.6;
+    } else if (guestCount < 500) {
+      width = 9.8;
+      depth = 4.9;
+      heightM = 0.6;
+    } else {
+      width = 12.0;
+      depth = 5.5;
+      heightM = 0.8;
+    }
+  } else if (eventType === "corporate_conference") {
+    if (layoutMode === "classroom") {
+      width = 4.8;
+      depth = 2.4;
+      heightM = 0.4;
+    } else if (layoutMode === "exhibition") {
+      width = 6.0;
+      depth = 3.4;
+      heightM = 0.6;
+    } else if (layoutMode === "theatre") {
+      width = 7.4;
+      depth = 3.7;
+      heightM = 0.6;
+    } else {
+      width = 6.0;
+      depth = 3.0;
+      heightM = 0.6;
+    }
+  } else if (eventType === "birthday") {
+    width = 3.0;
+    depth = 2.4;
+    heightM = 0.6;
+  } else if (eventType === "concert_festival") {
+    if (layoutMode === "standing") {
+      if (guestCount >= 3000 || roomArea >= 3000) {
+        width = 15.0;
+        depth = 12.0;
+        heightM = 2.0;
+      } else {
+        width = 12.0;
+        depth = 8.0;
+        heightM = 1.8;
+      }
+    } else {
+      width = 8.0;
+      depth = 4.5;
+      heightM = 0.8;
+    }
+  } else if (eventType === "campus_event") {
+    if (layoutMode === "standing") {
+      width = 12.0;
+      depth = 10.0;
+      heightM = 1.6;
+    } else {
+      width = 7.4;
+      depth = 3.7;
+      heightM = 0.6;
+    }
+  }
+  const maxWidth = Math.max(0.5, widthM - 2 * (widthM >= 6 ? SIDE_AISLE_M : 0.3));
+  const maxDepth = Math.max(0.5, lengthM * 0.45);
+  width = Math.min(width, maxWidth);
+  depth = Math.min(depth, maxDepth);
+  return { width: round(width), depth: round(depth), heightM: round(heightM) };
+}
+
+function makeStageObject(widthM: number, stage: StageSpec): DesignObject {
+  return {
+    id: "stage",
+    type: "stage",
+    label: "Main Stage",
+    layer: "stage",
+    shape: "rect",
+    x: round(widthM / 2),
+    y: round(stage.depth / 2),
+    width: round(stage.width),
+    depth: round(stage.depth),
+    heightM: stage.heightM,
+    source: "solver",
+    metadata: {
+      billable: true,
+      bomItemType: "stage_deck",
+      bomLabel: "Stage deck (preliminary)",
+      bomQuantity: 1,
+      bomUnit: "deck",
+      pricingStatus: "solver_estimate_not_priced",
+      standardRiserHeightM: stage.heightM,
+    },
+  };
+}
+
+function makeServiceObject(
+  spec: ServiceSpec,
+  rect: PackRect,
+  id: string,
+  label: string,
+  index: number
+): DesignObject {
+  const base =
+    spec.metadataFactory != null
+      ? spec.metadataFactory(index, rect)
+      : spec.metadata
+        ? { ...spec.metadata }
+        : {};
+  const metadata: Record<string, any> = { ...base };
+  if (spec.billable === false) {
+    metadata.billable = false;
+  } else {
+    metadata.billable = true;
+    metadata.bomItemType = spec.bomItemType;
+    metadata.bomLabel = spec.bomLabel || label;
+    metadata.bomQuantity = 1;
+    metadata.bomUnit = spec.bomUnit || "unit";
+    if (!metadata.pricingStatus) {
+      metadata.pricingStatus = spec.equipmentId
+        ? metadata.unitPricePaise !== null && metadata.unitPricePaise !== undefined
+          ? "catalog_priced"
+          : "missing_catalog_price"
+        : "solver_estimate_not_priced";
+    }
+  }
+  return {
+    id,
+    type: spec.type,
+    label,
+    layer: spec.layer,
+    shape: "rect",
+    x: round(rect.x + rect.width / 2),
+    y: round(rect.y + rect.depth / 2),
+    width: round(rect.width),
+    depth: round(rect.depth),
+    heightM: spec.heightM,
+    ...(spec.equipmentId ? { equipmentId: spec.equipmentId } : {}),
+    source: spec.equipmentId ? "catalog" : "solver",
+    metadata,
+  };
+}
+
+function placeServiceSpecs(
+  specs: ServiceSpec[],
+  space: LayoutSpace,
+  bands: PackRect[],
+  objects: DesignObject[],
+  missingCore: string[],
+  fallbackAny: boolean,
+  step: number
+): void {
+  const instances: Array<{
+    spec: ServiceSpec;
+    index: number;
+    id: string;
+    label: string;
+    area: number;
+    order: number;
+  }> = [];
+  let order = 0;
+  for (const spec of specs) {
+    for (let i = 0; i < spec.count; i++) {
+      const label =
+        spec.labels && spec.labels[i] !== undefined
+          ? spec.labels[i]
+          : spec.count > 1
+            ? `${spec.label} ${i + 1}`
+            : spec.label;
+      const id = spec.count > 1 ? `${spec.key}-${i + 1}` : spec.key;
+      instances.push({
+        spec,
+        index: i,
+        id,
+        label,
+        area: spec.width * spec.depth,
+        order: order++,
+      });
+    }
+  }
+  instances.sort((a, b) => b.area - a.area || a.order - b.order);
+  for (const item of instances) {
+    const spec = item.spec;
+    const w = round(spec.width);
+    const d = round(spec.depth);
+    let rect: PackRect | null = null;
+    for (const band of bands) {
+      rect = space.findFree(w, d, { bounds: band, step });
+      if (rect) break;
+    }
+    if (!rect && fallbackAny && spec.priority === "core") {
+      rect = space.findFree(w, d, { step });
+    }
+    if (!rect) {
+      if (spec.priority === "core") missingCore.push(spec.key);
+      continue;
+    }
+    space.block(rect);
+    objects.push(makeServiceObject(spec, rect, item.id, item.label, item.index));
+  }
+}
+
+function addStageAndStandardAisles(
+  space: LayoutSpace,
+  objects: DesignObject[],
+  aisles: DesignAisle[],
+  input: PlannerInput,
+  aisleW: number
+): { stageRect: PackRect | null; sideStart: number; rearTop: number } {
+  space.blockMany(input.exits.map((e) => e.clearanceZone));
+  let stageRect: PackRect | null = null;
+  if (input.stage) {
+    stageRect = {
+      x: round((input.widthM - input.stage.width) / 2),
+      y: 0,
+      width: round(input.stage.width),
+      depth: round(input.stage.depth),
+    };
+    objects.push(makeStageObject(input.widthM, input.stage));
+    space.block(stageRect);
+  }
+  if (input.stage) {
+    const crossDepth = Math.min(aisleW, Math.max(0, input.lengthM - input.stage.depth));
+    if (crossDepth > 0.05) {
+      const crossRect = {
+        x: 0,
+        y: round(input.stage.depth),
+        width: input.widthM,
+        depth: round(crossDepth),
+      };
+      aisles.push(makeAisle("aisle-cross", "Front cross aisle", "cross_aisle", crossRect));
+      space.block(crossRect);
+    }
+  }
+  const rearDepth = Math.min(aisleW, input.lengthM);
+  const rearTop = round(Math.max(0, input.lengthM - rearDepth));
+  const noStageFront = round(Math.min(3.0, Math.max(1, input.lengthM * 0.25)));
+  const sideStart = round(
+    input.stage
+      ? input.stage.depth + Math.min(aisleW, Math.max(0, input.lengthM - input.stage.depth))
+      : noStageFront
+  );
+  if (input.widthM > 2 * aisleW + 1 && rearTop - sideStart > 0.5) {
+    const sideDepth = round(rearTop - sideStart);
+    const leftRect = { x: 0, y: sideStart, width: round(aisleW), depth: sideDepth };
+    const rightRect = { x: round(input.widthM - aisleW), y: sideStart, width: round(aisleW), depth: sideDepth };
+    aisles.push(makeAisle("aisle-left", "Left side aisle", "side_aisle", leftRect));
+    aisles.push(makeAisle("aisle-right", "Right side aisle", "side_aisle", rightRect));
+    space.block(leftRect);
+    space.block(rightRect);
+  }
+  if (rearDepth > 0.05) {
+    const rearRect = { x: 0, y: rearTop, width: input.widthM, depth: round(rearDepth) };
+    aisles.push(makeAisle("aisle-rear", "Rear circulation aisle", "perimeter_aisle", rearRect));
+    space.block(rearRect);
+  }
+  return { stageRect, sideStart, rearTop };
+}
+
+function buildFohSpec(input: PlannerInput): ServiceSpec | null {
+  const { stage, lengthM, widthM, layoutMode, eventType, guestCount, roomArea, fohItem } = input;
+  if (!stage) return null;
+  const includeFoh =
+    lengthM >= 12 &&
+    widthM >= 8 &&
+    (layoutMode !== "theatre" || (lengthM >= 14 && widthM >= 9));
+  if (!includeFoh) return null;
+  if (layoutMode === "standing") {
+    if (eventType === "concert_festival" && (guestCount >= 800 || roomArea >= 3000)) {
+      if (guestCount >= 3000 || roomArea >= 3000) {
+        return {
+          key: "foh-desk",
+          type: "foh_desk",
+          label: "FOH compound (15×10m)",
+          count: 1,
+          width: 15,
+          depth: 10,
+          heightM: 2.4,
+          layer: "foh",
+          bomItemType: "foh_desk",
+          bomLabel: "FOH compound (15m x 10m, preliminary)",
+          bomUnit: "unit",
+          priority: "core",
+        };
+      }
+      return {
+        key: "foh-desk",
+        type: "foh_desk",
+        label: "FOH compound (10×6m)",
+        count: 1,
+        width: 10,
+        depth: 6,
+        heightM: 2.2,
+        layer: "foh",
+        bomItemType: "foh_desk",
+        bomLabel: "FOH compound (10m x 6m, preliminary)",
+        bomUnit: "unit",
+        priority: "core",
+      };
+    }
+    if (eventType === "campus_event" && guestCount >= 800) {
+      return {
+        key: "foh-desk",
+        type: "foh_desk",
+        label: "FOH compound (8×6m)",
+        count: 1,
+        width: 8,
+        depth: 6,
+        heightM: 2.0,
+        layer: "foh",
+        bomItemType: "foh_desk",
+        bomLabel: "FOH compound (8m x 6m, preliminary)",
+        bomUnit: "unit",
+        priority: "core",
+      };
+    }
+  }
+  if (fohItem) {
+    const priced = fohItem.unitPricePaise !== null && fohItem.unitPricePaise !== undefined;
+    return {
+      key: "foh-desk",
+      type: "foh_desk",
+      label: fohItem.name,
+      count: 1,
+      width: clamp(fohItem.footprintWidthM, 1.0, Math.max(1.0, widthM - 2 * SIDE_AISLE_M)),
+      depth: clamp(fohItem.footprintDepthM, 0.8, 2.5),
+      heightM: fohItem.heightM ?? 1.0,
+      layer: "foh",
+      bomItemType: "foh_desk",
+      bomLabel: fohItem.name,
+      bomUnit: "unit",
+      priority: "core",
+      equipmentId: fohItem.equipmentId,
+      metadata: {
+        unitPricePaise: fohItem.unitPricePaise ?? null,
+        vendorId: fohItem.vendorId ?? null,
+        pricingStatus: priced ? "catalog_priced" : "missing_catalog_price",
+      },
+    };
+  }
+  return {
+    key: "foh-desk",
+    type: "foh_desk",
+    label: "FOH Control Desk",
+    count: 1,
+    width: Math.min(3.0, Math.max(1.0, widthM * 0.4)),
+    depth: 1.5,
+    heightM: 1.0,
+    layer: "foh",
+    bomItemType: "foh_desk",
+    bomLabel: "FOH Control Desk (preliminary)",
+    bomUnit: "unit",
+    priority: "core",
+  };
+}
+
+function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
+  const {
+    eventType,
+    layoutMode,
+    guestCount,
+    widthM,
+    lengthM,
+    roomArea,
+    openSky,
+    hintHas,
+  } = input;
+  const specs: ServiceSpec[] = [];
+  const isCatered = eventType === "wedding" || eventType === "birthday";
+  const isCorporate = eventType === "corporate_conference";
+  const foh = buildFohSpec(input);
+  if (foh) specs.push(foh);
+
+  // LED wall / projection screen
+  let ledWidth = 0;
+  let ledLabel = "";
+  if (isCorporate && layoutMode === "classroom") {
+    ledWidth = 4.8;
+    ledLabel = "Projection screen";
+  } else if (isCorporate && layoutMode === "theatre") {
+    ledWidth = 6.0;
+    ledLabel = "LED wall / screen";
+  } else if ((eventType === "concert_festival" || eventType === "campus_event") && layoutMode === "standing") {
+    if (eventType === "concert_festival" && (guestCount >= 3000 || roomArea >= 3000)) {
+      ledWidth = 6.5;
+      ledLabel = "LED side screens";
+    } else {
+      ledWidth = 8.0;
+      ledLabel = "LED wall";
+    }
+  } else if (hintHas(/led wall|led screen|projection|video wall/)) {
+    ledWidth = 6.0;
+    ledLabel = "LED wall / screen";
+  }
+  if (ledWidth > 0) {
+    specs.push({
+      key: "led-wall",
+      type: "led_wall",
+      label: ledLabel,
+      count: 1,
+      width: ledWidth,
+      depth: 0.4,
+      heightM: layoutMode === "standing" ? 4.0 : 2.2,
+      layer: "stage",
+      bomItemType: "led_wall",
+      bomLabel: `${ledLabel} (preliminary)`,
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+
+  // Registration / check-in
+  const registrationLanes = guestCount >= 300 ? 4 : 3;
+  const wantsRegistration =
+    (isCorporate && layoutMode === "theatre") ||
+    (eventType === "campus_event" && layoutMode !== "exhibition") ||
+    hintHas(/registration|check[- ]?in|help desk/);
+  if (wantsRegistration) {
+    specs.push({
+      key: "registration",
+      type: "registration_desk",
+      label: `Registration / check-in desks (${registrationLanes} lanes)`,
+      count: 1,
+      width: 7.0,
+      depth: 1.0,
+      heightM: 1.1,
+      layer: "equipment",
+      bomItemType: "registration_desk",
+      bomLabel: "Registration / check-in desks (preliminary)",
+      bomUnit: "desk",
+      priority: "core",
+    });
+  }
+
+  // First aid
+  if (
+    layoutMode === "exhibition" ||
+    eventType === "concert_festival" ||
+    eventType === "campus_event" ||
+    guestCount >= 800 ||
+    hintHas(/first aid|medical/)
+  ) {
+    specs.push({
+      key: "first-aid",
+      type: "first_aid",
+      label: "First aid post",
+      count: 1,
+      width: 3.0,
+      depth: 3.0,
+      heightM: 2.5,
+      layer: "equipment",
+      bomItemType: "first_aid",
+      bomLabel: "First aid post (3m x 3m, preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+
+  // Photo booth
+  if (
+    (isCatered && ["banquet", "cabaret", "cocktail"].includes(layoutMode)) ||
+    hintHas(/photo booth|360 booth/)
+  ) {
+    specs.push({
+      key: "photo-booth",
+      type: "photo_booth",
+      label: "Photo booth",
+      count: 1,
+      width: 2.4,
+      depth: 2.4,
+      heightM: 2.2,
+      layer: "equipment",
+      bomItemType: "photo_booth",
+      bomLabel: "Photo booth (2.4m x 2.4m, preliminary)",
+      bomUnit: "unit",
+      priority: "optional",
+    });
+  }
+
+  // Buffet + bar
+  if (isCatered) {
+    const buffetCount = Math.max(1, Math.ceil(guestCount / 160));
+    if (buffetCount > 0) {
+      specs.push({
+        key: "buffet",
+        type: "buffet_counter",
+        label: "Buffet island",
+        count: buffetCount,
+        width: 5.0,
+        depth: 1.0,
+        heightM: 0.95,
+        layer: "catering",
+        bomItemType: "buffet_counter",
+        bomLabel: "Buffet island (double-sided, 5m, preliminary)",
+        bomUnit: "counter",
+        priority: "core",
+      });
+    }
+    const barCount = guestCount >= 3000 ? 4 : guestCount >= 350 ? 3 : guestCount >= 150 ? 2 : 1;
+    specs.push({
+      key: "bar",
+      type: "bar_counter",
+      label: "Bar counter",
+      count: barCount,
+      width: 2.5,
+      depth: 0.8,
+      heightM: 1.1,
+      layer: "catering",
+      bomItemType: "bar_counter",
+      bomLabel: "Bar counter (2.5m, preliminary)",
+      bomUnit: "counter",
+      priority: "core",
+    });
+  } else if (
+    layoutMode === "standing" ||
+    hintHas(/\bbar\b/) ||
+    layoutMode === "exhibition"
+  ) {
+    const barCount = guestCount >= 3000 ? 4 : guestCount >= 350 ? 3 : guestCount >= 150 ? 2 : 1;
+    specs.push({
+      key: "bar",
+      type: "bar_counter",
+      label: "Bar counter",
+      count: barCount,
+      width: 2.5,
+      depth: 0.8,
+      heightM: 1.1,
+      layer: "catering",
+      bomItemType: "bar_counter",
+      bomLabel: "Bar counter (2.5m, preliminary)",
+      bomUnit: "counter",
+      priority: layoutMode === "standing" ? "core" : "optional",
+    });
+  }
+
+  // Toilets / sanitation
+  let toiletCount = 0;
+  let singleToiletLabel = "Toilet trailer (4 cubicles + accessible)";
+  let singleToiletWidth = 2.4;
+  let singleToiletDepth = 1.5;
+  if (openSky && guestCount >= 3000) {
+    toiletCount = Math.max(30, Math.ceil(guestCount / 150));
+  } else if (openSky && guestCount >= 150) {
+    toiletCount = Math.max(1, Math.ceil(guestCount / 250));
+    singleToiletLabel = "Portable toilet bank + accessible unit";
+    singleToiletWidth = 3.0;
+    singleToiletDepth = 2.0;
+  } else if (isCatered && guestCount >= 200) {
+    if (guestCount >= 300) {
+      toiletCount = Math.max(8, Math.ceil(guestCount / 80));
+    } else {
+      toiletCount = 1;
+    }
+  } else if (eventType === "campus_event" && guestCount >= 500) {
+    toiletCount = Math.max(4, Math.ceil(guestCount / 250));
+  } else if (hintHas(/toilet|restroom|washroom|sanitation/)) {
+    toiletCount = 1;
+  }
+  if (toiletCount === 1) {
+    specs.push({
+      key: "toilets",
+      type: "toilet_unit",
+      label: singleToiletLabel,
+      count: 1,
+      width: singleToiletWidth,
+      depth: singleToiletDepth,
+      heightM: 2.4,
+      layer: "equipment",
+      bomItemType: "toilet_unit",
+      bomLabel: `${singleToiletLabel} (preliminary)`,
+      bomUnit: "unit",
+      priority: "core",
+    });
+  } else if (toiletCount > 1) {
+    const accessible = toiletCount >= 30 ? 2 : 1;
+    const standard = Math.max(1, toiletCount - accessible);
+    specs.push({
+      key: "toilet-unit",
+      type: "toilet_unit",
+      label: "Toilet unit",
+      count: standard,
+      width: 1.2,
+      depth: 1.2,
+      heightM: 2.3,
+      layer: "equipment",
+      bomItemType: "toilet_unit",
+      bomLabel: "Standard toilet unit (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "accessible-toilet",
+      type: "toilet_unit",
+      label: "Accessible toilet unit",
+      count: accessible,
+      width: 1.6,
+      depth: 1.6,
+      heightM: 2.3,
+      layer: "equipment",
+      bomItemType: "toilet_unit",
+      bomLabel: "Accessible toilet unit (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+
+  // Generator + power distribution
+  const wantsGenerator =
+    !(isCorporate && layoutMode === "exhibition") &&
+    (layoutMode === "standing" ||
+      (openSky && !isCorporate) ||
+      (isCatered && guestCount >= 200 && layoutMode !== "theatre" && layoutMode !== "classroom") ||
+      hintHas(/generator|genset|power backup/));
+  if (wantsGenerator) {
+    const generatorCount = guestCount >= 300 ? 2 : 1;
+    specs.push({
+      key: "generator",
+      type: "generator",
+      label: "Generator (100 kVA, fenced)",
+      count: generatorCount,
+      width: 1.5,
+      depth: 1.2,
+      heightM: 1.4,
+      layer: "power",
+      bomItemType: "generator",
+      bomLabel: "Generator set (100 kVA, fenced, preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "power-distro",
+      type: "power_distro",
+      label: "Power distribution box",
+      count: 1,
+      width: 0.6,
+      depth: 0.5,
+      heightM: 0.7,
+      layer: "power",
+      bomItemType: "power_distro",
+      bomLabel: "Power distribution box (preliminary)",
+      bomUnit: "unit",
+      priority: "optional",
+    });
+  }
+
+  // Food stalls (open-ground festivals / campus fests)
+  if (openSky && (eventType === "concert_festival" || eventType === "campus_event") && layoutMode === "standing") {
+    const foodStallCount =
+      guestCount >= 3000 ? 10 : guestCount >= 1000 ? 8 : Math.max(1, Math.ceil(guestCount / 250));
+    specs.push({
+      key: "food-stall",
+      type: "food_stall",
+      label: "Food stall",
+      count: foodStallCount,
+      width: 3.0,
+      depth: 3.0,
+      heightM: 2.5,
+      layer: "catering",
+      bomItemType: "food_stall",
+      bomLabel: "Food stall (3m x 3m, preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+
+  // Sponsor booths for campus standing events
+  if (eventType === "campus_event" && layoutMode === "standing") {
+    const sponsorCount = guestCount >= 1000 ? 10 : 5;
+    specs.push({
+      key: "sponsor-booth",
+      type: "exhibition_booth",
+      label: "Sponsor booth",
+      count: sponsorCount,
+      width: 3.0,
+      depth: 3.0,
+      heightM: 2.5,
+      layer: "equipment",
+      bomItemType: "exhibition_booth",
+      bomLabel: "Sponsor booth (3m x 3m, preliminary)",
+      bomUnit: "booth",
+      priority: "core",
+    });
+  }
+
+  // Green room / production office
+  if (eventType === "concert_festival" && layoutMode === "standing" && guestCount >= 1000) {
+    specs.push({
+      key: "green-room",
+      type: "green_room",
+      label: "Artist green room / production office",
+      count: 1,
+      width: 6.0,
+      depth: 4.0,
+      heightM: 2.5,
+      layer: "equipment",
+      bomItemType: "green_room",
+      bomLabel: "Artist green room / production office (preliminary)",
+      bomUnit: "unit",
+      priority: "optional",
+    });
+  }
+
+  // Tents / shade structures
+  if (openSky && eventType === "concert_festival" && layoutMode === "standing" && guestCount >= 1000) {
+    specs.push({
+      key: "production-tent",
+      type: "tent",
+      label: "Production / catering tent",
+      count: 1,
+      width: 6.0,
+      depth: 4.0,
+      heightM: 3.5,
+      layer: "decor",
+      bomItemType: "tent_marquee",
+      bomLabel: "Production / catering tent (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+  if (
+    openSky &&
+    isCatered &&
+    layoutMode === "cocktail" &&
+    (guestCount <= 200 || hintHas(/tent|pagoda|canopy|shade/))
+  ) {
+    specs.push({
+      key: "pagoda",
+      type: "tent",
+      label: "Pagoda / shade canopy",
+      count: 1,
+      width: 2.0,
+      depth: 2.0,
+      heightM: 2.8,
+      layer: "decor",
+      bomItemType: "tent_marquee",
+      bomLabel: "Pagoda / shade canopy (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+  }
+  return specs;
+}
+
+function danceFloorSizeFor(input: PlannerInput): number | null {
+  const wantsDance =
+    (input.eventType === "wedding" || input.eventType === "birthday") &&
+    ["banquet", "cabaret", "cocktail"].includes(input.layoutMode);
+  if (!wantsDance && !input.hintHas(/dance floor|dancefloor/)) return null;
+  const g = input.guestCount;
+  let size: number;
+  if (g <= 120) size = 4;
+  else if (g <= 220) size = 6;
+  else if (g <= 245) size = 7;
+  else if (g <= 320) size = 8;
+  else if (g <= 480) size = 9;
+  else size = 10;
+  const maxFit = Math.floor(Math.min(input.widthM - 2, input.lengthM - 2));
+  if (maxFit >= 1) size = Math.min(size, maxFit);
+  return size >= 1 ? size : null;
+}
+
+function placeDanceFloor(
+  input: PlannerInput,
+  space: LayoutSpace,
+  objects: DesignObject[],
+  size: number,
+  aisleW: number,
+  step: number
+): boolean {
+  const frontTop = input.stage ? input.stage.depth + Math.min(aisleW, Math.max(0, input.lengthM - input.stage.depth)) : 0;
+  const preferred: PackRect = {
+    x: round((input.widthM - size) / 2),
+    y: round(frontTop),
+    width: size,
+    depth: size,
+  };
+  let rect: PackRect | null = null;
+  if (space.isFree(preferred)) rect = preferred;
+  if (!rect) rect = space.findFree(size, size, { step });
+  if (!rect) return false;
+  space.block(rect);
+  objects.push({
+    id: "dance-floor",
+    type: "dance_floor",
+    label: "Dance floor",
+    layer: "seating",
+    shape: "rect",
+    x: round(rect.x + rect.width / 2),
+    y: round(rect.y + rect.depth / 2),
+    width: round(rect.width),
+    depth: round(rect.depth),
+    heightM: 0.08,
+    source: "solver",
+    metadata: {
+      billable: true,
+      bomItemType: "dance_floor",
+      bomLabel: "Dance floor (preliminary)",
+      bomQuantity: 1,
+      bomUnit: "floor",
+      pricingStatus: "solver_estimate_not_priced",
+    },
+  });
+  return true;
+}
+
+function findCocktailStandingRect(space: LayoutSpace, needSeats: number): PackRect | null {
+  if (needSeats <= 0) return null;
+  const area = needSeats * 0.5;
+  const widths = [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0];
+  const candidates: Array<{ w: number; d: number }> = [];
+  for (const w of widths) {
+    const d = Math.ceil((area / w) * 1000) / 1000;
+    if (d <= 0) continue;
+    const seats = Math.floor((round(w * d)) / 0.5);
+    if (seats >= needSeats) {
+      candidates.push({ w: round(w), d: round(d) });
+      candidates.push({ w: round(d), d: round(w) });
+    }
+  }
+  candidates.sort((a, b) => a.w * a.d - b.w * b.d || Math.max(a.w, a.d) - Math.max(b.w, b.d));
+  for (const c of candidates) {
+    const rect = space.findFree(c.w, c.d, { step: 0.25 });
+    if (rect) return rect;
+  }
+  return null;
+}
+
+function buildTableLayoutAttempt(
+  input: PlannerInput,
+  aisleW: number,
+  specs: ServiceSpec[]
+): LayoutAttempt {
+  const objects: DesignObject[] = [];
+  const aisles: DesignAisle[] = [];
+  const assumptions: string[] = [];
+  const warnings: string[] = [];
+  const missingCore: string[] = [];
+  const space = new LayoutSpace(input.widthM, input.lengthM);
+  addStageAndStandardAisles(space, objects, aisles, input, aisleW);
+  const step = placementStep(input.roomArea);
+
+  const danceSize = danceFloorSizeFor(input);
+  if (danceSize) {
+    const ok = placeDanceFloor(input, space, objects, danceSize, aisleW, step);
+    if (!ok) missingCore.push("dance_floor");
+  }
+
+  const topBand: PackRect = input.stage
+    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
+    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(3.0, Math.max(1, input.lengthM * 0.25))) };
+  placeServiceSpecs(specs, space, [topBand], objects, missingCore, true, step);
+
+  const layoutMode = input.layoutMode;
+  const category =
+    layoutMode === "cocktail"
+      ? "cocktail_table"
+      : layoutMode === "cabaret"
+        ? "cabaret_table"
+        : "round_table";
+  const defaultDiameter = layoutMode === "banquet" ? 1.8 : layoutMode === "cabaret" ? 1.5 : 0.8;
+  const tableItem = findEquipment(input.equipmentLibrary, category);
+  const tableDiameter = tableItem ? clamp(tableItem.footprintWidthM, 0.6, 2.4) : defaultDiameter;
+  const gapDefault = layoutMode === "banquet" ? 1.2 : layoutMode === "cabaret" ? 1.4 : 1.0;
+  const labelBase = layoutMode === "banquet" ? "Round table" : layoutMode === "cabaret" ? "Cabaret table" : "Cocktail highboy";
+  if (!tableItem) {
+    if (layoutMode === "cocktail") {
+      assumptions.push(
+        `${labelBase}s assumed as ${defaultDiameter}m diameter with ${gapDefault}m spacing gap and 4 standing guests per table (no verified ${category} in equipment library).`
+      );
+    } else {
+      const seatText = layoutMode === "banquet" ? "8 seats per table (up to 10 for tight rooms)" : "6 seats per table";
+      assumptions.push(
+        `${labelBase}s assumed as ${defaultDiameter}m diameter with ${gapDefault}m spacing gap and ${seatText} (no verified ${category} in equipment library).`
+      );
+    }
+  }
+
+  let placedCells: PackRect[] = [];
+  let seatsPerTable = 4;
+  if (layoutMode === "cocktail") {
+    seatsPerTable = 4;
+    const required = Math.max(1, Math.ceil(input.guestCount / seatsPerTable));
+    const gaps = [1.0, 0.9, 0.8, 0.7];
+    let chosen: PackRect[] = [];
+    for (const gap of gaps) {
+      const cells = space.gridFreeCells(tableDiameter, tableDiameter, {
+        gapX: gap,
+        gapY: gap,
+        step: gridStep(input.roomArea),
+        clearance: 0.3,
+      });
+      if (cells.length > chosen.length) chosen = cells;
+      if (cells.length >= required) {
+        chosen = cells;
+        break;
+      }
+    }
+    placedCells = chosen.slice(0, Math.min(required, chosen.length));
+  } else {
+    const seatOptions = layoutMode === "banquet" ? [8, 10] : [6];
+    const gaps = layoutMode === "banquet" ? [1.2, 1.1, 1.0, 0.9] : [1.4, 1.3, 1.2, 1.1];
+    let chosenSeats = seatOptions[0];
+    let chosenCells: PackRect[] = [];
+    let chosenMeets = false;
+    for (const seats of seatOptions) {
+      const required = Math.max(1, Math.ceil(input.guestCount / seats));
+      let bestForSeats: PackRect[] = [];
+      let meets = false;
+      for (const gap of gaps) {
+        const cells = space.gridFreeCells(tableDiameter, tableDiameter, {
+          gapX: gap,
+          gapY: gap,
+          step: gridStep(input.roomArea),
+          clearance: 0.3,
+        });
+        if (cells.length > bestForSeats.length) bestForSeats = cells;
+        if (cells.length >= required) {
+          bestForSeats = cells;
+          meets = true;
+          break;
+        }
+      }
+      const placeCount = Math.min(required, bestForSeats.length);
+      const pick = bestForSeats.slice(0, placeCount);
+      const capacity = placeCount * seats;
+      if (!chosenCells.length) {
+        chosenSeats = seats;
+        chosenCells = pick;
+        chosenMeets = meets && placeCount >= required;
+      } else {
+        const chosenCapacity = chosenCells.length * chosenSeats;
+        if ((meets && !chosenMeets) || (meets === chosenMeets && capacity > chosenCapacity)) {
+          chosenSeats = seats;
+          chosenCells = pick;
+          chosenMeets = meets && placeCount >= required;
+        }
+      }
+      if (meets) break;
+    }
+    seatsPerTable = chosenSeats;
+    placedCells = chosenCells;
+  }
+
+  const chairPriced = input.chairItem?.unitPricePaise !== null && input.chairItem?.unitPricePaise !== undefined;
+  const seatBom =
+    layoutMode === "cocktail"
+      ? null
+      : {
+          itemType: "chair",
+          label:
+            input.chairItem?.name ??
+            `${layoutMode === "cabaret" ? "Cabaret" : "Banquet"} chair (preliminary, linked to tables)`,
+          quantityPerObject: seatsPerTable,
+          unit: "seat",
+          equipmentId: input.chairItem?.equipmentId,
+          unitPricePaise: input.chairItem?.unitPricePaise ?? null,
+          vendorId: input.chairItem?.vendorId ?? null,
+          pricingStatus: input.chairItem
+            ? chairPriced
+              ? "catalog_priced"
+              : "missing_catalog_price"
+            : "solver_estimate_not_priced",
+        };
+  const tablePriced = tableItem?.unitPricePaise !== null && tableItem?.unitPricePaise !== undefined;
+  placedCells.forEach((cell, idx) => {
+    const seq = idx + 1;
+    objects.push({
+      id: `table-${String(seq).padStart(2, "0")}`,
+      type: category,
+      label: `${labelBase} ${seq} (${seatsPerTable} ${layoutMode === "cocktail" ? "standing" : "seats"})`,
+      layer: "seating",
+      shape: "circle",
+      x: round(cell.x + tableDiameter / 2),
+      y: round(cell.y + tableDiameter / 2),
+      width: round(tableDiameter),
+      depth: round(tableDiameter),
+      heightM: tableItem?.heightM ?? (layoutMode === "cocktail" ? 1.05 : 0.75),
+      ...(tableItem?.equipmentId ? { equipmentId: tableItem.equipmentId } : {}),
+      source: tableItem ? "catalog" : "solver",
+      metadata: {
+        seats: seatsPerTable,
+        billable: true,
+        bomItemType: category,
+        bomLabel: tableItem?.name ?? `${labelBase} (preliminary)`,
+        bomQuantity: 1,
+        bomUnit: "table",
+        unitPricePaise: tableItem?.unitPricePaise ?? null,
+        vendorId: tableItem?.vendorId ?? null,
+        pricingStatus: tableItem
+          ? tablePriced
+            ? "catalog_priced"
+            : "missing_catalog_price"
+          : "solver_estimate_not_priced",
+        ...(seatBom ? { seatBom } : {}),
+      },
+    });
+    space.block(cell);
+  });
+
+  if (layoutMode === "cocktail") {
+    let activeRects = placedCells.slice();
+    const minTables = Math.min(input.guestCount >= 200 ? 12 : 4, activeRects.length);
+    let standingAdded = false;
+    while (activeRects.length * 4 < input.guestCount) {
+      const need = input.guestCount - activeRects.length * 4;
+      const rect = findCocktailStandingRect(space, need);
+      if (rect) {
+        space.block(rect);
+        const seats = Math.max(need, Math.floor((rect.width * rect.depth) / 0.5));
+        objects.push({
+          id: "standing-area",
+          type: "standing_area",
+          label: "Cocktail standing & lounge area",
+          layer: "circulation",
+          shape: "rect",
+          x: round(rect.x + rect.width / 2),
+          y: round(rect.y + rect.depth / 2),
+          width: round(rect.width),
+          depth: round(rect.depth),
+          heightM: 0.05,
+          source: "solver",
+          metadata: {
+            seats,
+            standingDensityM2PerVisitor: 0.5,
+            billable: false,
+          },
+        });
+        assumptions.push(
+          `Cocktail layout mixes highboy tables with a standing/lounge area estimated at 0.5 m2 per standing guest (${seats} standing guests); verify occupancy against local fire norms.`
+        );
+        standingAdded = true;
+        break;
+      }
+      if (activeRects.length <= minTables) break;
+      const lastRect = activeRects.pop()!;
+      space.unblock(lastRect);
+      for (let i = objects.length - 1; i >= 0; i--) {
+        if (objects[i].type === category) {
+          objects.splice(i, 1);
+          break;
+        }
+      }
+    }
+    if (!standingAdded && activeRects.length * 4 < input.guestCount) {
+      assumptions.push(
+        "Cocktail standing overflow could not be placed as a separate zone in this room; review capacity manually."
+      );
+    }
+  }
+  return { objects, aisles, assumptions, warnings, missingCore };
+}
+
+function buildTheatreLayoutAttempt(
+  input: PlannerInput,
+  aisleW: number,
+  specs: ServiceSpec[]
+): LayoutAttempt {
+  const objects: DesignObject[] = [];
+  const aisles: DesignAisle[] = [];
+  const assumptions: string[] = [];
+  const warnings: string[] = [];
+  const missingCore: string[] = [];
+  const space = new LayoutSpace(input.widthM, input.lengthM);
+  const { sideStart, rearTop } = addStageAndStandardAisles(space, objects, aisles, input, aisleW);
+  const step = placementStep(input.roomArea);
+  const topBand: PackRect = input.stage
+    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
+    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(3.0, Math.max(1, input.lengthM * 0.25))) };
+  placeServiceSpecs(specs, space, [topBand], objects, missingCore, false, step);
+
+  const zoneX = round(aisleW);
+  const zoneW = round(input.widthM - 2 * aisleW);
+  const zoneY = round(sideStart);
+  const zoneD = round(Math.max(0, rearTop - sideStart));
+  if (zoneW > 1 && zoneD > 0.5) {
+    const chairPitch = input.chairItem ? clamp(input.chairItem.footprintWidthM + 0.05, 0.5, 0.75) : 0.55;
+    const chairDepth = input.chairItem ? clamp(input.chairItem.footprintDepthM, 0.4, 0.7) : 0.5;
+    const rowPitch = chairDepth + 0.4;
+    if (!input.chairItem) {
+      assumptions.push("Theatre chairs assumed as 0.55m seat pitch and 0.9m row pitch (no verified chair in equipment library).");
+    }
+    const useCenterAisle = zoneW >= 12;
+    const centreWidth = useCenterAisle ? aisleW : 0;
+    const blockWidth = useCenterAisle ? (zoneW - centreWidth) / 2 : zoneW;
+    const seatsPerBlock = Math.floor(blockWidth / chairPitch);
+    if (seatsPerBlock > 0) {
+      const seatsPerRow = seatsPerBlock * (useCenterAisle ? 2 : 1);
+      const maxRows = Math.max(0, Math.floor((zoneD - chairDepth) / rowPitch) + 1);
+      const rowsNeeded = Math.min(maxRows, Math.max(0, Math.ceil(input.guestCount / seatsPerRow)));
+      const seatsWidth = seatsPerBlock * chairPitch;
+      const usedWidth = seatsPerRow * chairPitch + centreWidth;
+      const startX = zoneX + Math.max(0, (zoneW - usedWidth) / 2);
+      const chairPriced = input.chairItem?.unitPricePaise !== null && input.chairItem?.unitPricePaise !== undefined;
+      let seq = 0;
+      for (let r = 0; r < rowsNeeded; r++) {
+        const y = round(zoneY + chairDepth / 2 + r * rowPitch);
+        const rowLetter = rowLabel(r);
+        const blocks = useCenterAisle
+          ? [
+              { side: "left" as const, x: round(startX + seatsWidth / 2) },
+              {
+                side: "right" as const,
+                x: round(startX + seatsWidth + centreWidth + seatsWidth / 2),
+              },
+            ]
+          : [{ side: undefined, x: round(startX + seatsWidth / 2) }];
+        for (const block of blocks) {
+          seq++;
+          objects.push({
+            id: `row-${String(seq).padStart(3, "0")}`,
+            type: "chair_row",
+            label: `Row ${rowLetter}${block.side ? ` ${block.side === "left" ? "L" : "R"}` : ""} (${seatsPerBlock} seats)`,
+            layer: "seating",
+            shape: "rect",
+            x: block.x,
+            y,
+            width: round(seatsWidth),
+            depth: round(chairDepth),
+            heightM: input.chairItem?.heightM ?? 0.9,
+            ...(input.chairItem?.equipmentId ? { equipmentId: input.chairItem.equipmentId } : {}),
+            source: input.chairItem ? "catalog" : "solver",
+            metadata: {
+              seats: seatsPerBlock,
+              rowLabel: rowLetter,
+              billable: true,
+              bomItemType: "chair",
+              bomLabel: input.chairItem?.name ?? "Chair (preliminary)",
+              bomQuantity: seatsPerBlock,
+              bomUnit: "seat",
+              unitPricePaise: input.chairItem?.unitPricePaise ?? null,
+              vendorId: input.chairItem?.vendorId ?? null,
+              pricingStatus: input.chairItem
+                ? chairPriced
+                  ? "catalog_priced"
+                  : "missing_catalog_price"
+                : "solver_estimate_not_priced",
+            },
+          });
+        }
+      }
+      if (useCenterAisle) {
+        const centreRect = {
+          x: round(startX + seatsWidth),
+          y: round(zoneY),
+          width: round(centreWidth),
+          depth: round(zoneD),
+        };
+        aisles.push(makeAisle("aisle-centre", "Centre aisle", "center_aisle", centreRect));
+      }
+    }
+  }
+  return { objects, aisles, assumptions, warnings, missingCore };
+}
+
+function buildClassroomLayoutAttempt(
+  input: PlannerInput,
+  aisleW: number,
+  specs: ServiceSpec[]
+): LayoutAttempt {
+  const objects: DesignObject[] = [];
+  const aisles: DesignAisle[] = [];
+  const assumptions: string[] = [];
+  const warnings: string[] = [];
+  const missingCore: string[] = [];
+  const space = new LayoutSpace(input.widthM, input.lengthM);
+  const { sideStart, rearTop } = addStageAndStandardAisles(space, objects, aisles, input, aisleW);
+  const step = placementStep(input.roomArea);
+  const topBand: PackRect = input.stage
+    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
+    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(3.0, Math.max(1, input.lengthM * 0.25))) };
+  placeServiceSpecs(specs, space, [topBand], objects, missingCore, false, step);
+
+  const zoneX = round(aisleW);
+  const zoneW = round(input.widthM - 2 * aisleW);
+  const zoneY = round(sideStart);
+  const zoneD = round(Math.max(0, rearTop - sideStart));
+  if (zoneW > 1 && zoneD > 0.5) {
+    const tableItem = findEquipment(input.equipmentLibrary, "classroom_table");
+    const tableWidth = tableItem ? clamp(tableItem.footprintWidthM, 1.0, 2.4) : 1.8;
+    const tableDepth = tableItem ? clamp(tableItem.footprintDepthM, 0.35, 0.8) : 0.5;
+    const zone: PackRect = { x: zoneX, y: zoneY, width: zoneW, depth: zoneD };
+    const cells = space.gridFreeCells(tableWidth, tableDepth, {
+      bounds: zone,
+      gapX: 0.25,
+      gapY: 1.0,
+      step: gridStep(input.roomArea),
+      clearance: 0.3,
+    });
+    const required2 = Math.max(1, Math.ceil(input.guestCount / 2));
+    const seatsPerTable = cells.length >= required2 ? 2 : 4;
+    const required = Math.max(1, Math.ceil(input.guestCount / seatsPerTable));
+    const placeCount = Math.min(required, cells.length);
+    if (!tableItem) {
+      assumptions.push(
+        `Classroom tables assumed as ${tableWidth}m x ${tableDepth}m with ${seatsPerTable} seat(s) each and 1.0m row circulation gap (no verified classroom_table in equipment library).`
+      );
+    }
+    const chairPriced = input.chairItem?.unitPricePaise !== null && input.chairItem?.unitPricePaise !== undefined;
+    const priced = tableItem?.unitPricePaise !== null && tableItem?.unitPricePaise !== undefined;
+    const seatBom = {
+      itemType: "chair",
+      label: input.chairItem?.name ?? "Classroom chair (preliminary, linked to tables)",
+      quantityPerObject: seatsPerTable,
+      unit: "seat",
+      equipmentId: input.chairItem?.equipmentId,
+      unitPricePaise: input.chairItem?.unitPricePaise ?? null,
+      vendorId: input.chairItem?.vendorId ?? null,
+      pricingStatus: input.chairItem
+        ? chairPriced
+          ? "catalog_priced"
+          : "missing_catalog_price"
+        : "solver_estimate_not_priced",
+    };
+    for (let idx = 0; idx < placeCount; idx++) {
+      const cell = cells[idx];
+      const seq = idx + 1;
+      objects.push({
+        id: `table-${String(seq).padStart(2, "0")}`,
+        type: "classroom_table",
+        label: `Classroom table ${seq} (${seatsPerTable} seats)`,
+        layer: "seating",
+        shape: "rect",
+        x: round(cell.x + tableWidth / 2),
+        y: round(cell.y + tableDepth / 2),
+        width: round(tableWidth),
+        depth: round(tableDepth),
+        heightM: tableItem?.heightM ?? 0.75,
+        ...(tableItem?.equipmentId ? { equipmentId: tableItem.equipmentId } : {}),
+        source: tableItem ? "catalog" : "solver",
+        metadata: {
+          seats: seatsPerTable,
+          billable: true,
+          bomItemType: "classroom_table",
+          bomLabel: tableItem?.name ?? "Classroom table (preliminary)",
+          bomQuantity: 1,
+          bomUnit: "table",
+          unitPricePaise: tableItem?.unitPricePaise ?? null,
+          vendorId: tableItem?.vendorId ?? null,
+          pricingStatus: tableItem
+            ? priced
+              ? "catalog_priced"
+              : "missing_catalog_price"
+            : "solver_estimate_not_priced",
+          seatBom,
+        },
+      });
+    }
+  }
+  return { objects, aisles, assumptions, warnings, missingCore };
+}
+
+function buildStandingLayoutAttempt(
+  input: PlannerInput,
+  aisleW: number,
+  specs: ServiceSpec[]
+): LayoutAttempt {
+  const objects: DesignObject[] = [];
+  const aisles: DesignAisle[] = [];
+  const assumptions: string[] = [];
+  const warnings: string[] = [];
+  const missingCore: string[] = [];
+  const space = new LayoutSpace(input.widthM, input.lengthM);
+  const { sideStart, rearTop } = addStageAndStandardAisles(space, objects, aisles, input, aisleW);
+  const step = placementStep(input.roomArea);
+  const left = round(aisleW);
+  const width = round(input.widthM - 2 * aisleW);
+  const top = round(sideStart);
+  const depth = round(Math.max(0, rearTop - sideStart));
+  let standingRect: PackRect | null = null;
+  if (width > 1 && depth > 1) {
+    const candidate: PackRect = { x: left, y: top, width, depth };
+    if (space.isFree(candidate)) standingRect = candidate;
+    else standingRect = space.findFree(width, depth, { step });
+  }
+  if (standingRect) {
+    const density = 0.5;
+    const area = round(standingRect.width * standingRect.depth);
+    const seats = Math.floor(area / density);
+    space.block(standingRect);
+    objects.push({
+      id: "standing-area",
+      type: "standing_area",
+      label: "Standing floor (general admission)",
+      layer: "circulation",
+      shape: "rect",
+      x: round(standingRect.x + standingRect.width / 2),
+      y: round(standingRect.y + standingRect.depth / 2),
+      width: round(standingRect.width),
+      depth: round(standingRect.depth),
+      heightM: 0.05,
+      source: "solver",
+      metadata: {
+        seats,
+        standingDensityM2PerVisitor: density,
+        billable: false,
+      },
+    });
+    assumptions.push(
+      `Standing floor capacity is estimated at ${density} m2 per person (${seats} visitors) on a ${round(standingRect.width)}m x ${round(standingRect.depth)}m floor; verify occupancy, exits and local fire norms.`
+    );
+  } else {
+    missingCore.push("standing_area");
+  }
+  const topBand: PackRect = input.stage
+    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
+    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(4.0, Math.max(1, input.lengthM * 0.25))) };
+  placeServiceSpecs(specs, space, [topBand], objects, missingCore, true, step);
+  return { objects, aisles, assumptions, warnings, missingCore };
+}
+
+function buildExhibitionLayoutAttempt(input: PlannerInput): LayoutAttempt {
+  const objects: DesignObject[] = [];
+  const aisles: DesignAisle[] = [];
+  const assumptions: string[] = [];
+  const warnings: string[] = [];
+  const missingCore: string[] = [];
+  const space = new LayoutSpace(input.widthM, input.lengthM);
+  space.blockMany(input.exits.map((e) => e.clearanceZone));
+  const step = placementStep(input.roomArea);
+  const W = input.widthM;
+  const L = input.lengthM;
+  const isCampus = input.eventType === "campus_event";
+
+  if (input.stage) {
+    const stageRect = {
+      x: round((W - input.stage.width) / 2),
+      y: 0,
+      width: round(input.stage.width),
+      depth: round(input.stage.depth),
+    };
+    objects.push(makeStageObject(W, input.stage));
+    space.block(stageRect);
+  }
+
+  // Café / F&B zone for large corporate exhibitions
+  if (!isCampus && input.eventType === "corporate_conference" && input.guestCount >= 500) {
+    const cw = 10;
+    const cd = 9;
+    const preferred: PackRect = { x: 0.5, y: round(Math.max(0, L - 1.0 - cd)), width: cw, depth: cd };
+    let rect: PackRect | null = null;
+    if (preferred.x + cw <= W - 0.5 && preferred.y + cd <= L - 0.5 && space.isFree(preferred)) {
+      rect = preferred;
+    }
+    if (!rect) rect = space.findFree(cw, cd, { step: 0.5 });
+    if (rect) {
+      space.block(rect);
+      objects.push({
+        id: "cafe-food-counter",
+        type: "buffet_counter",
+        label: "Café / F&B — food counter (10×9m)",
+        layer: "catering",
+        shape: "rect",
+        x: round(rect.x + rect.width / 2),
+        y: round(rect.y + rect.depth / 2),
+        width: round(rect.width),
+        depth: round(rect.depth),
+        heightM: 2.8,
+        source: "solver",
+        metadata: {
+          billable: true,
+          bomItemType: "buffet_counter",
+          bomLabel: "Café / F&B food counter (10m x 9m, preliminary)",
+          bomQuantity: 1,
+          bomUnit: "counter",
+          pricingStatus: "solver_estimate_not_priced",
+        },
+      });
+    } else {
+      missingCore.push("buffet");
+    }
+  }
+
+  // Booth rows in double-loaded bands with 2m aisles
+  const crossDepth = 2.0;
+  const startY = input.stage ? round(input.stage.depth + crossDepth) : 0;
+  if (input.stage) {
+    const maxCross = Math.min(crossDepth, Math.max(0, L - input.stage.depth));
+    if (maxCross > 0.05) {
+      const crossRect: PackRect = { x: 0, y: round(input.stage.depth), width: W, depth: round(maxCross) };
+      aisles.push(makeAisle("aisle-cross", "Exhibition main cross aisle", "cross_aisle", crossRect));
+      space.block(crossRect);
+    }
+  }
+  const bottomReserve = isCampus && !input.stage ? Math.min(3.0, L) : 0;
+  const maxY = round(Math.max(0, L - bottomReserve));
+  const boothSize = 3.0;
+  const xMargin = W >= 18 ? 1.5 : 0.5;
+  const cols = Math.max(0, Math.floor((W - 2 * xMargin) / boothSize + 1e-6));
+  const startX = cols > 0 ? round((W - cols * boothSize) / 2) : 0;
+  const aisleW = 2.0;
+  const rowOrigins: number[] = [];
+  let y = startY;
+  while (cols > 0 && y + 2 * boothSize <= maxY + 1e-6) {
+    rowOrigins.push(round(y), round(y + boothSize));
+    y += 2 * boothSize;
+    if (y + aisleW + boothSize <= maxY + 1e-6) {
+      const aisleRect: PackRect = { x: 0, y: round(y), width: W, depth: aisleW };
+      if (space.isFree(aisleRect)) {
+        aisles.push(
+          makeAisle(
+            `aisle-exhibition-${aisles.length + 1}`,
+            "Exhibition standard aisle",
+            "side_aisle",
+            aisleRect
+          )
+        );
+        space.block(aisleRect);
+      }
+      y += aisleW;
+    }
+  }
+  if (cols > 0 && y + 0.5 + boothSize <= maxY + 1e-6) {
+    rowOrigins.push(round(y + 0.5));
+  } else if (cols > 0 && y + boothSize <= maxY + 1e-6) {
+    rowOrigins.push(round(y));
+  }
+
+  // Service items in top band (with stage) or bottom band (JOBFAIR without stage)
+  const band: PackRect = input.stage
+    ? { x: 0, y: 0, width: W, depth: round(input.stage.depth) }
+    : {
+        x: 0,
+        y: round(Math.max(0, L - bottomReserve)),
+        width: W,
+        depth: round(Math.max(1, bottomReserve)),
+      };
+  const exSpecs: ServiceSpec[] = [];
+  if (input.stage) {
+    const foh = buildFohSpec(input);
+    if (foh) exSpecs.push(foh);
+  }
+  exSpecs.push({
+    key: "registration",
+    type: "registration_desk",
+    label: "Registration / check-in desks (4 lanes)",
+    count: 1,
+    width: 7.2,
+    depth: 1.0,
+    heightM: 1.1,
+    layer: "equipment",
+    bomItemType: "registration_desk",
+    bomLabel: "Registration / check-in desks (4 lanes, preliminary)",
+    bomUnit: "desk",
+    priority: "core",
+  });
+  exSpecs.push({
+    key: "first-aid",
+    type: "first_aid",
+    label: "First aid post",
+    count: 1,
+    width: 3.0,
+    depth: 3.0,
+    heightM: 2.5,
+    layer: "equipment",
+    bomItemType: "first_aid",
+    bomLabel: "First aid post (3m x 3m, preliminary)",
+    bomUnit: "unit",
+    priority: "core",
+  });
+  if (!isCampus) {
+    exSpecs.push({
+      key: "toilets",
+      type: "toilet_unit",
+      label: "Sanitation block (toilets)",
+      count: 1,
+      width: 2.4,
+      depth: 2.0,
+      heightM: 2.4,
+      layer: "equipment",
+      bomItemType: "toilet_unit",
+      bomLabel: "Sanitation block (preliminary)",
+      bomUnit: "block",
+      priority: "core",
+    });
+  }
+  placeServiceSpecs(exSpecs, space, [band], objects, missingCore, false, step);
+
+  // Standing / circulation capacity object
+  const standingSeats = Math.max(1, Math.floor(input.roomArea / 0.75));
+  let standingRect: PackRect | null = null;
+  for (const [sw, sd] of [
+    [3, 3],
+    [2, 2],
+    [1, 1],
+  ]) {
+    standingRect = space.findFree(sw, sd, { bounds: band, step });
+    if (!standingRect) standingRect = space.findFree(sw, sd, { step });
+    if (standingRect) break;
+  }
+  if (standingRect) {
+    space.block(standingRect);
+    objects.push({
+      id: "standing-area",
+      type: "standing_area",
+      label: "Standing & circulation area",
+      layer: "circulation",
+      shape: "rect",
+      x: round(standingRect.x + standingRect.width / 2),
+      y: round(standingRect.y + standingRect.depth / 2),
+      width: round(standingRect.width),
+      depth: round(standingRect.depth),
+      heightM: 0.05,
+      source: "solver",
+      metadata: {
+        seats: standingSeats,
+        standingDensityM2PerVisitor: 0.75,
+        billable: false,
+      },
+    });
+    assumptions.push(
+      `Standing visitor capacity in the circulation area is estimated at 0.75 m2 per visitor (${standingSeats} visitors) across the ${round(input.roomArea)} m2 hall; verify occupancy against local fire norms.`
+    );
+  } else {
+    missingCore.push("standing_area");
+  }
+
+  assumptions.push(
+    "Exhibition booths are preliminary placeholders sized for about 55–60% of the net hall area (3m x 3m booths with 2m standard aisles) and capped by room fit. Confirm exhibitor count, booth sizes and aisle widths with the venue."
+  );
+
+  // Booth slots
+  const slots: PackRect[] = [];
+  for (const rowY of rowOrigins) {
+    for (let c = 0; c < cols; c++) {
+      const rect: PackRect = {
+        x: round(startX + c * boothSize),
+        y: round(rowY),
+        width: boothSize,
+        depth: boothSize,
+      };
+      if (space.isFree(rect)) slots.push(rect);
+    }
+  }
+  const targetBooths = Math.max(1, Math.round((input.roomArea * 0.58) / 9));
+  const toPlace = Math.min(targetBooths, slots.length);
+  if (toPlace === 0) missingCore.push("exhibition_booth");
+  for (let i = 0; i < toPlace; i++) {
+    const rect = slots[i];
+    space.block(rect);
+    objects.push({
+      id: `booth-${String(i + 1).padStart(2, "0")}`,
+      type: "exhibition_booth",
+      label: `Exhibition booth ${i + 1}`,
+      layer: "equipment",
+      shape: "rect",
+      x: round(rect.x + rect.width / 2),
+      y: round(rect.y + rect.depth / 2),
+      width: round(rect.width),
+      depth: round(rect.depth),
+      heightM: 2.5,
+      source: "solver",
+      metadata: {
+        seats: 0,
+        billable: true,
+        bomItemType: "exhibition_booth",
+        bomLabel: "Exhibition booth (3m x 3m, preliminary)",
+        bomQuantity: 1,
+        bomUnit: "booth",
+        pricingStatus: "solver_estimate_not_priced",
+      },
+    });
+  }
+  return { objects, aisles, assumptions, warnings, missingCore };
+}
+
+function chooseBestAttempt(attempts: LayoutAttempt[], guestCount: number): LayoutAttempt {
+  let best = attempts[0];
+  let bestIndex = 0;
+  for (let i = 1; i < attempts.length; i++) {
+    const cand = attempts[i];
+    const candCap = calculateSeatedCapacity(cand.objects);
+    const bestCap = calculateSeatedCapacity(best.objects);
+    const candMeets = candCap >= guestCount;
+    const bestMeets = bestCap >= guestCount;
+    let better = false;
+    if (candMeets !== bestMeets) {
+      better = candMeets;
+    } else if (cand.missingCore.length !== best.missingCore.length) {
+      better = cand.missingCore.length < best.missingCore.length;
+    } else if (!candMeets && candCap !== bestCap) {
+      better = candCap > bestCap;
+    } else if (candMeets && bestMeets && i < bestIndex) {
+      better = true;
+    }
+    if (better) {
+      best = cand;
+      bestIndex = i;
+    }
+  }
+  return best;
+}
+
 export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   if (!request || typeof request !== "object") throw new DesignInputError("Design request body is required.");
   const eventType = normalizeEventType(request.eventType);
@@ -604,6 +2380,23 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   if (lengthM < 3 || widthM < 3) {
     throw new DesignInputError("Room must be at least 3m x 3m for any event layout.");
   }
+  if (layoutMode === "banquet" || layoutMode === "cabaret" || layoutMode === "classroom" || layoutMode === "cocktail") {
+    const maxSeatsPerObject = layoutMode === "banquet" ? 10 : layoutMode === "cabaret" ? 6 : 4;
+    if (Math.ceil(guestCount / maxSeatsPerObject) > 2000) {
+      throw new DesignInputError(
+        "This layout needs more than 2000 placed objects. Split the venue/guest count or reduce the room size for an editable interactive plan.",
+        "LAYOUT_TOO_LARGE",
+        413
+      );
+    }
+  }
+  if (layoutMode === "exhibition" && Math.round((lengthM * widthM * 0.58) / 9) > 2000) {
+    throw new DesignInputError(
+      "This layout needs more than 2000 placed objects. Split the venue/guest count or reduce the room size for an editable interactive plan.",
+      "LAYOUT_TOO_LARGE",
+      413
+    );
+  }
 
   const assumptions: string[] = [];
   const warnings: string[] = [];
@@ -611,8 +2404,6 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   const openSky = request.room.openSky === true;
   let ceilingHeightM: number | null;
   if (openSky) {
-    // Open ground / open sky: no roof or ceiling limit. Height still must be
-    // verified for ground support, wind loading and rigging by a professional.
     ceilingHeightM = null;
     assumptions.push(
       "Open ground / open-sky venue: no ceiling limit is applied. Heights are not roof-constrained; ground support, anchoring, wind loading and weather safety must be verified by a qualified professional."
@@ -626,546 +2417,117 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
     ceilingHeightM = positive(request.room.ceilingHeightM, "room.ceilingHeightM");
   }
 
+  const roomArea = round(lengthM * widthM);
   const library = request.equipmentLibrary ?? [];
   const chairItem = findEquipment(library, "chair");
   const fohItem = findEquipment(library, "foh_desk");
+  const hintStrings = [
+    ...(Array.isArray(request.mustHaves) ? request.mustHaves : []),
+    ...(Array.isArray(request.services) ? request.services : []),
+    ...(request.venueKind ? [request.venueKind] : []),
+  ]
+    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+    .map((s) => s.trim());
+  const hintText = hintStrings.join(" ").toLowerCase();
+  const hintHas = (re: RegExp) => re.test(hintText);
 
-  const stageRequired = request.stageRequired !== false;
-  const stageWidth = stageRequired
-    ? round(clamp(Math.min(12, widthM * 0.48), 2.4, Math.max(2.4, widthM - 3.0)))
-    : 0;
-  const stageDepth = stageRequired
-    ? round(clamp(Math.min(4.5, lengthM * 0.14), 2.0, Math.max(2.0, lengthM * 0.3)))
-    : 0;
-  if (stageRequired && stageWidth > widthM - 2 * SIDE_AISLE_M) {
-    warnings.push(
-      `Room is narrow (${widthM}m): stage width was reduced to fit, leaving less than standard side clearance.`
-    );
-  }
+  const stage = resolveStageSpec({
+    eventType,
+    layoutMode,
+    guestCount,
+    widthM,
+    lengthM,
+    roomArea,
+    stageRequired: request.stageRequired !== false,
+    hintHas,
+  });
 
-  const objects: DesignObject[] = [];
-  const aisles: DesignAisle[] = [];
-
-  // --- Stage ---
-  const sideAisle = widthM >= 6 ? SIDE_AISLE_M : 0;
-  // Keep objects clear of the wall-side exit clearance band on narrow rooms too.
-  const lateralBuffer = widthM >= 6 ? sideAisle + 0.3 : Math.min(1.1, Math.max(0, widthM / 2 - 0.25));
-  let stageFitDepth = 0;
-  if (stageRequired) {
-    const maxStageWidth = Math.max(0.5, widthM - 2 * Math.max(sideAisle, widthM >= 6 ? SIDE_AISLE_M : 1.1));
-    const stageWidthClamped = clamp(Math.min(12, widthM * 0.48), 0.5, Math.max(0.5, maxStageWidth));
-    const fitWidth = Math.max(0.5, Math.min(stageWidthClamped, widthM - 2 * sideAisle));
-    const fitDepth = Math.max(0.5, Math.min(stageDepth, lengthM * 0.35));
-    stageFitDepth = fitDepth;
-    objects.push({
-      id: "stage",
-      type: "stage",
-      label: "Main Stage",
-      layer: "stage",
-      shape: "rect",
-      x: round(widthM / 2),
-      y: round(fitDepth / 2),
-      width: round(fitWidth),
-      depth: round(fitDepth),
-      heightM: 0.6,
-      source: "solver",
-      metadata: {
-        billable: true,
-        bomItemType: "stage_deck",
-        bomLabel: "Stage deck (preliminary)",
-        bomQuantity: 1,
-        bomUnit: "deck",
-        pricingStatus: "solver_estimate_not_priced",
-        standardRiserHeightM: 0.6,
-      },
-    });
-    aisles.push(
-      makeAisle("aisle-cross", "Front cross aisle", "cross_aisle", {
-        x: 0,
-        y: fitDepth,
-        width: widthM,
-        depth: Math.min(CROSS_AISLE_M, Math.max(0, lengthM - fitDepth)),
-      })
-    );
-  }
-
-  // --- Aisles: side & rear ---
-  if (sideAisle > 0) {
-    const aisleTop = stageRequired ? Math.min(lengthM, stageFitDepth + CROSS_AISLE_M) : 0;
-    aisles.push(
-      makeAisle("aisle-left", "Left side aisle", "side_aisle", {
-        x: 0,
-        y: aisleTop,
-        width: sideAisle,
-        depth: Math.max(0, lengthM - aisleTop - REAR_AISLE_M),
-      })
-    );
-    aisles.push(
-      makeAisle("aisle-right", "Right side aisle", "side_aisle", {
-        x: widthM - sideAisle,
-        y: aisleTop,
-        width: sideAisle,
-        depth: Math.max(0, lengthM - aisleTop - REAR_AISLE_M),
-      })
-    );
-  }
-  aisles.push(
-    makeAisle("aisle-rear", "Rear circulation aisle", "perimeter_aisle", {
-      x: 0,
-      y: Math.max(0, lengthM - REAR_AISLE_M),
-      width: widthM,
-      depth: Math.min(REAR_AISLE_M, lengthM),
-    })
+  const suppliedExitCount =
+    (Array.isArray(request.room.exits) ? request.room.exits.length : 0) +
+    (Array.isArray(request.venueExits) ? request.venueExits.length : 0);
+  const exitBase = buildExits(request, widthM, lengthM);
+  const exitAssumptions = [...exitBase.assumptions];
+  const estimatedOl = estimateOccupantLoadForLayout(guestCount, roomArea, layoutMode);
+  const requiredExitCount = ibcExitCountFor(estimatedOl);
+  const stageAvoidRect: PackRect | null = stage
+    ? {
+        x: round((widthM - stage.width) / 2),
+        y: 0,
+        width: round(stage.width),
+        depth: round(stage.depth),
+      }
+    : null;
+  const exits = ensureRequiredExits(
+    exitBase.exits,
+    exitAssumptions,
+    suppliedExitCount,
+    requiredExitCount,
+    estimatedOl,
+    layoutMode,
+    widthM,
+    lengthM,
+    stageAvoidRect
   );
 
-  // --- FOH desk (rear centre) ---
-  const includeFoh =
-    stageRequired &&
-    lengthM >= 12 &&
-    widthM >= 8 &&
-    (layoutMode !== "theatre" || (lengthM >= 14 && widthM >= 9));
-  let fohDepth = 1.5;
-  let fohWidth = Math.min(3.0, widthM * 0.4);
-  let fohY = lengthM - REAR_AISLE_M - fohDepth / 2;
-  if (includeFoh) {
-    if (fohItem) {
-      fohWidth = clamp(fohItem.footprintWidthM, 1.0, widthM - 2 * sideAisle);
-      fohDepth = clamp(fohItem.footprintDepthM, 0.8, 2.5);
-    } else {
-      assumptions.push("FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).");
-    }
-    const fohTop = round(lengthM - REAR_AISLE_M - fohDepth);
-    fohY = round(fohTop + fohDepth / 2);
-    const priced = fohItem?.unitPricePaise !== null && fohItem?.unitPricePaise !== undefined;
-    objects.push({
-      id: "foh-desk",
-      type: "foh_desk",
-      label: fohItem?.name ?? "FOH Control Desk",
-      layer: "foh",
-      shape: "rect",
-      x: round(widthM / 2),
-      y: fohY,
-      width: round(fohWidth),
-      depth: round(fohDepth),
-      heightM: fohItem?.heightM ?? 1.0,
-      equipmentId: fohItem?.equipmentId,
-      source: fohItem ? "catalog" : "solver",
-      metadata: {
-        billable: true,
-        bomItemType: "foh_desk",
-        bomLabel: fohItem?.name ?? "FOH Control Desk (preliminary)",
-        bomQuantity: 1,
-        bomUnit: "unit",
-        unitPricePaise: fohItem?.unitPricePaise ?? null,
-        vendorId: fohItem?.vendorId ?? null,
-        pricingStatus: fohItem
-          ? priced
-            ? "catalog_priced"
-            : "missing_catalog_price"
-          : "solver_estimate_not_priced",
-      },
-    });
-  }
-
-  // --- Seating zone ---
-  const seatStartY = stageRequired ? stageFitDepth + CROSS_AISLE_M : Math.min(1.2, lengthM * 0.25);
-  const rearReserved = includeFoh ? REAR_AISLE_M + fohDepth + 0.9 : REAR_AISLE_M + 0.9;
-  const seatZone: DesignRect = {
-    x: lateralBuffer,
-    y: round(seatStartY),
-    width: round(Math.max(0, widthM - 2 * lateralBuffer)),
-    depth: round(Math.max(0, lengthM - seatStartY - rearReserved)),
+  const input: PlannerInput = {
+    eventType,
+    layoutMode,
+    guestCount,
+    widthM,
+    lengthM,
+    roomArea,
+    openSky,
+    equipmentLibrary: library,
+    chairItem,
+    fohItem,
+    stage,
+    exits,
+    hintText,
+    hintHas,
   };
 
-  let seatedCapacity = 0;
-  if (seatZone.width > 1 && seatZone.depth > 1) {
-    if (layoutMode === "banquet" || layoutMode === "cabaret" || layoutMode === "cocktail") {
-      const roundMode = layoutMode;
-      const tableCategory =
-        roundMode === "cocktail" ? "cocktail_table" : roundMode === "cabaret" ? "cabaret_table" : "round_table";
-      const tableItem = findEquipment(library, tableCategory);
-      const defaultDiameter = roundMode === "banquet" ? 1.8 : roundMode === "cabaret" ? 1.5 : 0.8;
-      const tableDiameter = tableItem ? clamp(tableItem.footprintWidthM, 0.6, 2.4) : defaultDiameter;
-      const seatsPerTable = roundMode === "banquet" ? 8 : roundMode === "cabaret" ? 6 : 4;
-      const gapDefault = roundMode === "banquet" ? CELL_GAP_M : roundMode === "cabaret" ? 1.4 : 1.0;
-      const roundLabel = roundMode === "banquet" ? "Round table" : roundMode === "cabaret" ? "Cabaret table" : "Cocktail highboy";
-      if (!tableItem) {
-        assumptions.push(
-          `${roundLabel}s assumed as ${defaultDiameter}m diameter with ${gapDefault}m spacing gap and ${seatsPerTable} ${roundMode === "cocktail" ? "standing guests" : "seats"} per table (no verified ${tableCategory} in equipment library).`
-        );
-      }
-      const gap = tableItem?.clearanceM
-        ? clamp(tableItem.clearanceM, gapDefault, 2.0)
-        : gapDefault;
-      const cell = tableDiameter + gap;
-      const cols = Math.floor((seatZone.width + gap) / cell);
-      const rows = Math.floor((seatZone.depth + gap) / cell);
-      const maxTables = Math.max(0, cols * rows);
-      const requiredTables = Math.ceil(guestCount / seatsPerTable);
-      const placeCount = Math.min(requiredTables, maxTables);
-      const chairPriced =
-        chairItem?.unitPricePaise !== null && chairItem?.unitPricePaise !== undefined;
-      const seatBom =
-        roundMode === "cocktail"
-          ? null
-          : {
-              itemType: "chair",
-              label: chairItem?.name ?? `${roundMode === "cabaret" ? "Cabaret" : "Banquet"} chair (preliminary, linked to tables)`,
-              quantityPerObject: seatsPerTable,
-              unit: "seat",
-              equipmentId: chairItem?.equipmentId,
-              unitPricePaise: chairItem?.unitPricePaise ?? null,
-              vendorId: chairItem?.vendorId ?? null,
-              pricingStatus: chairItem
-                ? chairPriced
-                  ? "catalog_priced"
-                  : "missing_catalog_price"
-                : "solver_estimate_not_priced",
-            };
-      const usedRows = placeCount > 0 ? Math.ceil(placeCount / cols) : 0;
-      const gridHeight = usedRows > 0 ? usedRows * tableDiameter + (usedRows - 1) * gap : 0;
-      const gridStartY = seatZone.y + Math.max(0, (seatZone.depth - gridHeight) / 2);
-      let remaining = placeCount;
-      let objSeq = 1;
-      for (let r = 0; r < usedRows; r++) {
-        const inRow = Math.min(cols, remaining);
-        if (inRow <= 0) break;
-        const rowWidth = inRow * tableDiameter + (inRow - 1) * gap;
-        const startX = seatZone.x + (seatZone.width - rowWidth) / 2 + tableDiameter / 2;
-        for (let c = 0; c < inRow; c++) {
-          const x = startX + c * cell;
-          const y = gridStartY + tableDiameter / 2 + r * cell;
-          const priced = tableItem?.unitPricePaise !== null && tableItem?.unitPricePaise !== undefined;
-          objects.push({
-            id: `table-${String(objSeq).padStart(2, "0")}`,
-            type: tableCategory,
-            label: `${roundLabel} ${objSeq} (${seatsPerTable} ${roundMode === "cocktail" ? "standing" : "seats"})`,
-            layer: "seating",
-            shape: "circle",
-            x: round(x),
-            y: round(y),
-            width: round(tableDiameter),
-            depth: round(tableDiameter),
-            heightM: tableItem?.heightM ?? (roundMode === "cocktail" ? 1.05 : 0.75),
-            equipmentId: tableItem?.equipmentId,
-            source: tableItem ? "catalog" : "solver",
-            metadata: {
-              seats: seatsPerTable,
-              billable: true,
-              bomItemType: tableCategory,
-              bomLabel: tableItem?.name ?? `${roundLabel} (preliminary)`,
-              bomQuantity: 1,
-              bomUnit: "table",
-              unitPricePaise: tableItem?.unitPricePaise ?? null,
-              vendorId: tableItem?.vendorId ?? null,
-              pricingStatus: tableItem
-                ? priced
-                  ? "catalog_priced"
-                  : "missing_catalog_price"
-                : "solver_estimate_not_priced",
-              ...(seatBom ? { seatBom } : {}),
-            },
-          });
-          objSeq++;
-        }
-        remaining -= inRow;
-      }
-      seatedCapacity = placeCount * seatsPerTable;
-    } else if (layoutMode === "classroom") {
-      // Classroom rows: rectangular tables with 2 seats each, linked chair seats in BOM.
-      const tableItem = findEquipment(library, "classroom_table");
-      const tableWidth = tableItem ? clamp(tableItem.footprintWidthM, 1.0, 2.4) : 1.8;
-      const tableDepth = tableItem ? clamp(tableItem.footprintDepthM, 0.35, 0.8) : 0.5;
-      const gapX = 0.25;
-      const gapY = 1.0;
-      const seatsPerTable = 2;
-      if (!tableItem) {
-        assumptions.push(
-          `Classroom tables assumed as 1.8m x 0.5m with 2 seats each and 1.0m row circulation gap (no verified classroom_table in equipment library).`
-        );
-      }
-      const cols = Math.floor((seatZone.width + gapX) / (tableWidth + gapX));
-      const rows = Math.floor((seatZone.depth + gapY) / (tableDepth + gapY));
-      const maxTables = Math.max(0, cols * rows);
-      const requiredTables = Math.ceil(guestCount / seatsPerTable);
-      const placeCount = Math.min(requiredTables, maxTables);
-      const chairPriced =
-        chairItem?.unitPricePaise !== null && chairItem?.unitPricePaise !== undefined;
-      const seatBom = {
-        itemType: "chair",
-        label: chairItem?.name ?? "Classroom chair (preliminary, linked to tables)",
-        quantityPerObject: seatsPerTable,
-        unit: "seat",
-        equipmentId: chairItem?.equipmentId,
-        unitPricePaise: chairItem?.unitPricePaise ?? null,
-        vendorId: chairItem?.vendorId ?? null,
-        pricingStatus: chairItem
-          ? chairPriced
-            ? "catalog_priced"
-            : "missing_catalog_price"
-          : "solver_estimate_not_priced",
-      };
-      const usedRows = placeCount > 0 ? Math.ceil(placeCount / cols) : 0;
-      const gridHeight = usedRows > 0 ? usedRows * tableDepth + (usedRows - 1) * gapY : 0;
-      const gridStartY = seatZone.y + Math.max(0, (seatZone.depth - gridHeight) / 2);
-      let remaining = placeCount;
-      let objSeq = 1;
-      for (let r = 0; r < usedRows; r++) {
-        const inRow = Math.min(cols, remaining);
-        if (inRow <= 0) break;
-        const rowWidth = inRow * tableWidth + (inRow - 1) * gapX;
-        const startX = seatZone.x + (seatZone.width - rowWidth) / 2 + tableWidth / 2;
-        for (let c = 0; c < inRow; c++) {
-          const x = startX + c * (tableWidth + gapX);
-          const y = gridStartY + tableDepth / 2 + r * (tableDepth + gapY);
-          const priced = tableItem?.unitPricePaise !== null && tableItem?.unitPricePaise !== undefined;
-          objects.push({
-            id: `table-${String(objSeq).padStart(2, "0")}`,
-            type: "classroom_table",
-            label: `Classroom table ${objSeq} (2 seats)`,
-            layer: "seating",
-            shape: "rect",
-            x: round(x),
-            y: round(y),
-            width: round(tableWidth),
-            depth: round(tableDepth),
-            heightM: tableItem?.heightM ?? 0.75,
-            equipmentId: tableItem?.equipmentId,
-            source: tableItem ? "catalog" : "solver",
-            metadata: {
-              seats: seatsPerTable,
-              billable: true,
-              bomItemType: "classroom_table",
-              bomLabel: tableItem?.name ?? "Classroom table (preliminary)",
-              bomQuantity: 1,
-              bomUnit: "table",
-              unitPricePaise: tableItem?.unitPricePaise ?? null,
-              vendorId: tableItem?.vendorId ?? null,
-              pricingStatus: tableItem
-                ? priced
-                  ? "catalog_priced"
-                  : "missing_catalog_price"
-                : "solver_estimate_not_priced",
-              seatBom,
-            },
-          });
-          objSeq++;
-        }
-        remaining -= inRow;
-      }
-      seatedCapacity = placeCount * seatsPerTable;
-    } else if (layoutMode === "standing") {
-      // Standing / general admission floor: open floor zone with preliminary density estimate.
-      const standingDensityM2PerVisitor = 0.5;
-      const standingCapacity = Math.floor((seatZone.width * seatZone.depth) / standingDensityM2PerVisitor);
-      objects.push({
-        id: "standing-area",
-        type: "standing_area",
-        label: "Standing floor (general admission)",
-        layer: "circulation",
-        shape: "rect",
-        x: round(seatZone.x + seatZone.width / 2),
-        y: round(seatZone.y + seatZone.depth / 2),
-        width: round(seatZone.width),
-        depth: round(seatZone.depth),
-        heightM: 0.05,
-        source: "solver",
-        metadata: {
-          seats: Math.max(0, standingCapacity),
-          standingDensityM2PerVisitor,
-          billable: false,
-        },
-      });
-      seatedCapacity = Math.max(0, standingCapacity);
-      assumptions.push(
-        `Standing floor capacity is estimated at ${standingDensityM2PerVisitor} m2 per person (${seatedCapacity} visitors) on a ${round(seatZone.width)}m x ${round(seatZone.depth)}m floor; verify occupancy, exits and local fire norms.`
-      );
-    } else if (layoutMode === "exhibition") {
-      // Exhibition: grid of booths in the upper seating zone + a clear standing/circulation area below.
-      const boothItem = findEquipment(library, "exhibition_booth");
-      const boothWidth = boothItem ? clamp(boothItem.footprintWidthM, 1.5, 6) : 3.0;
-      const boothDepth = boothItem ? clamp(boothItem.footprintDepthM, 1.5, 6) : 3.0;
-      const gap = 1.5;
-      const zoneTotalDepth = seatZone.depth;
-      const boothZoneDepth = Math.max(0, Math.min(zoneTotalDepth * 0.55, zoneTotalDepth - 1.0));
-      const maxCols = Math.floor((seatZone.width + gap) / (boothWidth + gap));
-      const maxRows = Math.floor((boothZoneDepth + gap) / (boothDepth + gap));
-      const capacityFit = maxCols * Math.floor((seatZone.depth + gap) / (boothDepth + gap));
-      const requestedBooths = Math.max(1, Math.round(guestCount / 20));
-      const boothsToPlace = Math.min(requestedBooths, Math.max(0, capacityFit));
-      assumptions.push(
-        "Exhibition booths are preliminary placeholders (1 booth per 20 expected visitors, capped by room fit). Confirm exhibitor count, booth sizes and aisle widths with the venue."
-      );
-      if (!boothItem) {
-        assumptions.push(
-          "Exhibition booths assumed as 3.0m x 3.0m with 1.5m aisle gap (no verified exhibition_booth in equipment library)."
-        );
-      }
-      let placed = 0;
-      let boothSeq = 1;
-      const cols = Math.max(1, maxCols);
-      const rowsUsed = boothsToPlace > 0 ? Math.ceil(boothsToPlace / cols) : 0;
-      for (let r = 0; r < rowsUsed && r < maxRows; r++) {
-        const inRow = Math.min(cols, boothsToPlace - placed);
-        if (inRow <= 0) break;
-        const rowWidth = inRow * boothWidth + (inRow - 1) * gap;
-        const startX = seatZone.x + (seatZone.width - rowWidth) / 2 + boothWidth / 2;
-        for (let c = 0; c < inRow; c++) {
-          const priced = boothItem?.unitPricePaise !== null && boothItem?.unitPricePaise !== undefined;
-          objects.push({
-            id: `booth-${String(boothSeq).padStart(2, "0")}`,
-            type: "exhibition_booth",
-            label: `Exhibition booth ${boothSeq}`,
-            layer: "equipment",
-            shape: "rect",
-            x: round(startX + c * (boothWidth + gap)),
-            y: round(seatZone.y + boothDepth / 2 + r * (boothDepth + gap)),
-            width: round(boothWidth),
-            depth: round(boothDepth),
-            heightM: boothItem?.heightM ?? 2.5,
-            equipmentId: boothItem?.equipmentId,
-            source: boothItem ? "catalog" : "solver",
-            metadata: {
-              seats: 0,
-              billable: true,
-              bomItemType: "exhibition_booth",
-              bomLabel: boothItem?.name ?? "Exhibition booth (preliminary)",
-              bomQuantity: 1,
-              bomUnit: "booth",
-              unitPricePaise: boothItem?.unitPricePaise ?? null,
-              vendorId: boothItem?.vendorId ?? null,
-              pricingStatus: boothItem
-                ? priced
-                  ? "catalog_priced"
-                  : "missing_catalog_price"
-                : "solver_estimate_not_priced",
-            },
-          });
-          placed++;
-          boothSeq++;
-        }
-      }
-      const standingY = seatZone.y + rowsUsed * boothDepth + Math.max(0, rowsUsed - 1) * gap + 1.2;
-      const standingDepth = seatZone.y + seatZone.depth - standingY;
-      if (standingDepth > 0.5) {
-        // Preliminary standing density: 0.5 m2 per visitor. Marked as assumption and review-required.
-        const standingSeats = Math.floor((seatZone.width * standingDepth) / 0.5);
-        objects.push({
-          id: "standing-area",
-          type: "standing_area",
-          label: "Standing & circulation area",
-          layer: "circulation",
-          shape: "rect",
-          x: round(seatZone.x + seatZone.width / 2),
-          y: round(standingY + standingDepth / 2),
-          width: round(seatZone.width),
-          depth: round(standingDepth),
-          heightM: 0.05,
-          source: "solver",
-          metadata: {
-            seats: standingSeats,
-            standingDensityM2PerVisitor: 0.5,
-            billable: false,
-          },
-        });
-        seatedCapacity = standingSeats;
-        assumptions.push(
-          `Standing visitor capacity in the circulation area is estimated at 0.5 m2 per person (${standingSeats} visitors); verify occupancy against local fire norms.`
-        );
-      } else {
-        assumptions.push("No standing/circulation area fit after booth placement in this room.");
-      }
-    } else {
-      // Theatre rows
-      const seatPitch = chairItem ? clamp(chairItem.footprintWidthM + 0.05, 0.5, 0.75) : 0.55;
-      const chairDepth = chairItem ? clamp(chairItem.footprintDepthM, 0.4, 0.7) : 0.5;
-      const rowPitch = chairDepth + 0.4;
-      if (!chairItem) {
-        assumptions.push("Theatre chairs assumed as 0.55m seat pitch and 0.9m row pitch (no verified chair in equipment library).");
-      }
-      const useCenterAisle = seatZone.width >= 12;
-      const centreAisleWidth = useCenterAisle ? CROSS_AISLE_M : 0;
-      const blockWidth = useCenterAisle
-        ? (seatZone.width - centreAisleWidth) / 2
-        : seatZone.width;
-      const seatsPerBlock = Math.floor(blockWidth / seatPitch);
-      if (seatsPerBlock > 0) {
-        const seatsPerRow = seatsPerBlock * (useCenterAisle ? 2 : 1);
-        const maxRows = Math.floor((seatZone.depth - chairDepth) / rowPitch) + 1;
-        const rowsNeeded = Math.min(maxRows, Math.ceil(guestCount / seatsPerRow));
-        let seq = 0;
-        for (let r = 0; r < rowsNeeded; r++) {
-          const y = seatZone.y + chairDepth / 2 + r * rowPitch;
-          const rowLetter = rowLabel(r);
-          const blocks = useCenterAisle
-            ? [
-                {
-                  side: "left" as const,
-                  x: seatZone.x + (seatsPerBlock * seatPitch) / 2,
-                },
-                {
-                  side: "right" as const,
-                  x: seatZone.x + blockWidth + centreAisleWidth + (seatsPerBlock * seatPitch) / 2,
-                },
-              ]
-            : [{ side: undefined, x: seatZone.x + (seatsPerBlock * seatPitch) / 2 }];
-          for (const block of blocks) {
-            seq++;
-            const priced = chairItem?.unitPricePaise !== null && chairItem?.unitPricePaise !== undefined;
-            const rowWidth = seatsPerBlock * seatPitch;
-            objects.push({
-              id: `row-${String(seq).padStart(3, "0")}`,
-              type: "chair_row",
-              label: `Row ${rowLetter}${block.side ? ` ${block.side === "left" ? "L" : "R"}` : ""} (${seatsPerBlock} seats)`,
-              layer: "seating",
-              shape: "rect",
-              x: round(block.x),
-              y: round(y),
-              width: round(rowWidth),
-              depth: round(chairDepth),
-              heightM: chairItem?.heightM ?? 0.9,
-              equipmentId: chairItem?.equipmentId,
-              source: chairItem ? "catalog" : "solver",
-              metadata: {
-                seats: seatsPerBlock,
-                rowLabel: rowLetter,
-                billable: true,
-                bomItemType: "chair",
-                bomLabel: chairItem?.name ?? "Chair (preliminary)",
-                bomQuantity: seatsPerBlock,
-                bomUnit: "seat",
-                unitPricePaise: chairItem?.unitPricePaise ?? null,
-                vendorId: chairItem?.vendorId ?? null,
-                pricingStatus: chairItem
-                  ? priced
-                    ? "catalog_priced"
-                    : "missing_catalog_price"
-                  : "solver_estimate_not_priced",
-              },
-            });
-            seatedCapacity += seatsPerBlock;
-          }
-        }
-        if (useCenterAisle) {
-          aisles.push(
-            makeAisle("aisle-centre", "Centre aisle", "center_aisle", {
-              x: round(seatZone.x + blockWidth),
-              y: seatZone.y,
-              width: centreAisleWidth,
-              depth: seatZone.depth,
-            })
-          );
-        }
-      }
-    }
+  let attempt: LayoutAttempt;
+  if (layoutMode === "exhibition") {
+    attempt = buildExhibitionLayoutAttempt(input);
+  } else if (layoutMode === "standing") {
+    const specs = buildGuestServiceSpecs(input);
+    attempt = chooseBestAttempt(
+      [buildStandingLayoutAttempt(input, 1.5, specs), buildStandingLayoutAttempt(input, 1.2, specs)],
+      guestCount
+    );
+  } else if (layoutMode === "theatre") {
+    const specs = buildGuestServiceSpecs(input);
+    attempt = chooseBestAttempt(
+      [buildTheatreLayoutAttempt(input, 1.5, specs), buildTheatreLayoutAttempt(input, 1.2, specs)],
+      guestCount
+    );
+  } else if (layoutMode === "classroom") {
+    const specs = buildGuestServiceSpecs(input);
+    attempt = chooseBestAttempt(
+      [buildClassroomLayoutAttempt(input, 1.5, specs), buildClassroomLayoutAttempt(input, 1.2, specs)],
+      guestCount
+    );
   } else {
-    warnings.push("Room has no usable seating zone after stage and aisle reservations.");
+    const specs = buildGuestServiceSpecs(input);
+    attempt = chooseBestAttempt(
+      [
+        buildTableLayoutAttempt(input, 1.5, specs),
+        buildTableLayoutAttempt(input, 1.2, specs),
+      ],
+      guestCount
+    );
   }
 
-  if (seatedCapacity < guestCount) {
-    const capacityLabel = layoutMode === "standing" ? "standing guests" : "seated guests";
+  const objects: DesignObject[] = attempt.objects;
+  const aisles: DesignAisle[] = attempt.aisles;
+  assumptions.push(...exitAssumptions, ...attempt.assumptions);
+  warnings.push(...attempt.warnings);
+  if (!fohItem && objects.some((o) => o.type === "foh_desk" && o.width <= 3.05 && o.depth <= 1.55)) {
+    assumptions.push("FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).");
+  }
+  if (attempt.missingCore.length > 0) {
     warnings.push(
-      `Room fits ${seatedCapacity} ${capacityLabel} in ${layoutMode} mode, below the requested ${guestCount}.`
+      `Planner could not fit: ${Array.from(new Set(attempt.missingCore)).join(", ")} in this room; add manually or enlarge the room.`
     );
   }
 
@@ -1177,13 +2539,20 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
     );
   }
 
-  // --- Exits ---
-  const exitResult = buildExits(request, widthM, lengthM);
-  assumptions.push(...exitResult.assumptions);
+  const seatedCapacity = calculateSeatedCapacity(objects);
+  if (seatedCapacity < guestCount) {
+    const capacityLabel =
+      layoutMode === "standing"
+        ? "standing guests"
+        : layoutMode === "cocktail" || layoutMode === "exhibition"
+          ? "seated / standing guests"
+          : "seated guests";
+    warnings.push(
+      `Room fits ${seatedCapacity} ${capacityLabel} in ${layoutMode} mode, below the requested ${guestCount}.`
+    );
+  }
 
-  // --- BOM (derived from placed objects + linked equipment) ---
   const bom = recalculateBom(objects);
-
   const now = new Date().toISOString();
   const draft: DesignPlan = {
     schemaVersion: DESIGN_PLAN_SCHEMA_VERSION,
@@ -1199,7 +2568,7 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
       widthM,
       ceilingHeightM,
       openSky,
-      areaM2: round(lengthM * widthM),
+      areaM2: roomArea,
       source: request.room.source ?? (request.venueId ? `venue:${request.venueId}` : "client_supplied"),
     },
     venueId: request.venueId,
@@ -1207,7 +2576,7 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
     units: "m",
     origin: "top_left",
     objects,
-    exits: exitResult.exits,
+    exits,
     aisles,
     validation: { passed: true, issues: [], errorCount: 0, warningCount: 0 },
     bom,
