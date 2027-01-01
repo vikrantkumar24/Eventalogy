@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CustomComponent, DesignObject, ThemeId } from "./types";
+import type { CatalogComponent, CustomComponent, DesignObject, ThemeId } from "./types";
 import {
   addBox,
   addCyl,
@@ -30,6 +30,7 @@ export interface BuilderEnv {
   theme: ThemeId;
   eventType: string;
   customComponents?: Map<string, CustomComponent>;
+  catalogComponents?: Map<string, CatalogComponent>;
 }
 
 export function makeBuilderEnv(
@@ -3624,6 +3625,509 @@ function buildSiteAsset(type: string, o: DesignObject, env: BuilderEnv): THREE.G
 }
 
 /* ------------------------------------------------------------------ */
+/* Backend 3D catalog components (parametric builders)                 */
+/* ------------------------------------------------------------------ */
+
+function catalogNum(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function catalogClamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function buildCatalogComponent(o: DesignObject, env: BuilderEnv): THREE.Group {
+  const group = new THREE.Group();
+  const meta = o.metadata || {};
+  const componentId = String(meta.catalogComponentId || "");
+  const component = componentId ? env.catalogComponents?.get(componentId) : undefined;
+  const geometry = component?.geometry || meta.geometry;
+  const kindRaw = String(
+    geometry?.kind ||
+      meta.catalogKind ||
+      String(o.type || "").replace(/^catalog_/, "") ||
+      "box"
+  ).toLowerCase();
+  const params: Record<string, any> =
+    geometry?.params && typeof geometry.params === "object" ? geometry.params : {};
+  const matInfo: Record<string, any> = (component?.material || meta.material || {}) as Record<string, any>;
+  const W = Math.max(0.05, Number(o.width) || component?.widthM || 1);
+  const D = Math.max(0.05, Number(o.depth) || component?.depthM || 1);
+  const H = Math.max(0.05, Number(o.heightM) || component?.heightM || 1);
+  const opacity = catalogClamp(catalogNum(matInfo.opacity, 1), 0.05, 1);
+  const metalness = catalogClamp(catalogNum(matInfo.metalness, 0), 0, 1);
+  const roughness = catalogClamp(catalogNum(matInfo.roughness, 0.7), 0.02, 1);
+  let baseColor = new THREE.Color(0xc9c2b6);
+  try {
+    baseColor = new THREE.Color(typeof matInfo.color === "string" && matInfo.color.trim() ? matInfo.color : "#c9c2b6");
+  } catch {
+    baseColor = new THREE.Color(0xc9c2b6);
+  }
+  const transparent = opacity < 0.99;
+  const primary = new THREE.MeshStandardMaterial({
+    color: baseColor,
+    metalness,
+    roughness,
+    transparent,
+    opacity,
+  });
+  const accent = new THREE.MeshStandardMaterial({
+    color: baseColor.clone().multiplyScalar(0.7),
+    metalness: Math.max(metalness, 0.1),
+    roughness: Math.min(1, roughness + 0.08),
+    transparent,
+    opacity,
+  });
+  const glowColor = baseColor.clone().lerp(new THREE.Color(0xffffff), 0.5);
+  const glow = new THREE.MeshStandardMaterial({
+    color: glowColor,
+    emissive: glowColor,
+    emissiveIntensity: 0.55,
+    metalness: 0.05,
+    roughness: 0.35,
+    transparent,
+    opacity,
+  });
+  const own = <T extends THREE.Mesh>(mesh: T): T => {
+    mesh.userData.ownedMaterial = true;
+    return mesh;
+  };
+  const box = (
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    mat: THREE.Material = primary,
+    ry = 0
+  ): THREE.Mesh =>
+    own(addBox(group, Math.max(0.01, w), Math.max(0.01, h), Math.max(0.01, d), mat, x, y, z, { ry, castShadow: true }));
+  const cyl = (
+    rt: number,
+    rb: number,
+    h: number,
+    x: number,
+    y: number,
+    z: number,
+    mat: THREE.Material = primary,
+    opts: { rx?: number; ry?: number; rz?: number; seg?: number } = {}
+  ): THREE.Mesh =>
+    own(
+      addCyl(group, Math.max(0.005, rt), Math.max(0.005, rb), Math.max(0.01, h), mat, x, y, z, {
+        seg: opts.seg ?? 18,
+        rx: opts.rx,
+        ry: opts.ry,
+        rz: opts.rz,
+        castShadow: true,
+      })
+    );
+  const sph = (r: number, x: number, y: number, z: number, mat: THREE.Material = primary): THREE.Mesh =>
+    own(addSphere(group, Math.max(0.02, r), mat, x, y, z, { ws: 14, hs: 10, castShadow: true }));
+  const kind = kindRaw.replace(/[\s-]+/g, "_");
+  const t = Math.min(W, D);
+  const r = t / 2;
+
+  if (kind === "box" || kind === "wall") {
+    box(W, H, D, 0, H / 2, 0);
+    if (kind === "wall") box(W * 1.02, H * 0.06, D * 1.04, 0, H - H * 0.03, 0, accent);
+  } else if (kind === "cylinder" || kind === "cylinders" || kind === "cyl" || kind === "drum") {
+    const mesh = cyl(W / 2, W / 2, H, 0, H / 2, 0);
+    if (Math.abs(D - W) > 0.001) mesh.scale.z = D / Math.max(0.01, W);
+  } else if (kind === "round_table" || kind === "banquet_table") {
+    const topT = catalogClamp(catalogNum(params.topThicknessM, 0.04), 0.02, 0.15);
+    const standing = params.standing === true;
+    if (standing) {
+      cyl(r, r, topT, 0, H - topT / 2, 0);
+      cyl(r * 0.1, r * 0.12, Math.max(0.05, H - topT), 0, (H - topT) / 2, 0, accent);
+      cyl(r * 0.55, r * 0.55, 0.04, 0, 0.02, 0, accent);
+    } else {
+      const clothH = Math.max(0.15, H - topT);
+      cyl(r * 0.98, r * 1.02, clothH, 0, clothH / 2, 0);
+      cyl(r * 1.01, r * 1.01, topT, 0, H - topT / 2, 0);
+      cyl(r * 0.58, r * 0.6, 0.025, 0, H + 0.012, 0, accent);
+    }
+  } else if (kind === "rect_table" || kind === "table") {
+    const topT = catalogClamp(catalogNum(params.topThicknessM, 0.04), 0.02, 0.15);
+    box(W, topT, D, 0, H - topT / 2, 0);
+    const legH = Math.max(0.05, H - topT);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(0.06, legH, 0.06, sx * (W / 2 - 0.08), legH / 2, sz * (D / 2 - 0.08), accent);
+      }
+    }
+  } else if (kind === "chair" || kind === "seat") {
+    const seatH = catalogClamp(catalogNum(params.seatHeightM, H * 0.48), 0.25, H * 0.8);
+    box(W * 0.84, 0.06, D * 0.82, 0, seatH, -D * 0.02);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(W * 0.08, seatH, D * 0.08, sx * W * 0.34, seatH / 2, sz * D * 0.32, accent);
+      }
+    }
+    const backH = Math.max(0.12, H - seatH);
+    box(W * 0.84, backH, 0.05, 0, seatH + backH / 2, D * 0.37, accent);
+  } else if (kind === "stool") {
+    const sr = r * 0.82;
+    cyl(sr, sr, 0.06, 0, H - 0.03, 0);
+    cyl(sr * 0.14, sr * 0.16, Math.max(0.05, H - 0.06), 0, (H - 0.06) / 2, 0, accent);
+    cyl(sr * 0.62, sr * 0.62, 0.03, 0, 0.015, 0, accent);
+  } else if (kind === "sofa" || kind === "lounge") {
+    const armW = Math.min(W * 0.1, 0.22);
+    const backD = Math.min(D * 0.32, 0.34);
+    const seatH = H * 0.48;
+    box(W - armW * 2, seatH, Math.max(0.1, D - backD), 0, seatH / 2, D * 0.12);
+    box(W, H * 0.92, backD, 0, H * 0.46, -D / 2 + backD / 2);
+    for (const sx of [-1, 1]) {
+      box(armW, H * 0.64, D, sx * (W / 2 - armW / 2), H * 0.32, 0, accent);
+    }
+  } else if (
+    kind === "stage" ||
+    kind === "riser" ||
+    kind === "runway" ||
+    kind === "dance_floor" ||
+    kind === "platform"
+  ) {
+    box(W, H, D, 0, H / 2, 0);
+    if (kind !== "dance_floor") {
+      box(W * 0.96, Math.min(0.06, H * 0.25), 0.05, 0, H - Math.min(0.06, H * 0.25) / 2, D / 2 + 0.02, accent);
+      if (H >= 0.25) {
+        const stepH = H * 0.5;
+        box(Math.min(2.4, W * 0.34), stepH, 0.32, 0, stepH / 2, D / 2 + 0.18, accent);
+      }
+    }
+  } else if (kind === "steps" || kind === "ramp") {
+    const n = kind === "steps" ? catalogClamp(Math.round(catalogNum(params.steps, 3)), 2, 8) : 6;
+    const sliceD = D / n;
+    for (let i = 0; i < n; i += 1) {
+      const h = kind === "steps" ? (H * (i + 1)) / n : H * (1 - i / (n + 1));
+      box(W, Math.max(0.02, h), sliceD, 0, Math.max(0.02, h) / 2, D / 2 - sliceD * (i + 0.5));
+    }
+  } else if (kind === "podium") {
+    box(W * 0.82, H * 0.92, D * 0.82, 0, H * 0.46, 0);
+    box(W, 0.06, D, 0, H - 0.03, 0);
+    box(W * 0.9, 0.08, D * 0.9, 0, 0.04, 0, accent);
+    box(W * 0.5, H * 0.35, 0.025, 0, H * 0.55, D * 0.42, accent);
+  } else if (kind === "truss_bar" || kind === "lighting_bar" || kind === "truss" || kind === "truss_segment") {
+    const section = catalogClamp(catalogNum(params.sectionM, Math.min(H, D)), 0.08, 2);
+    const ct = Math.max(0.025, section * 0.1);
+    const half = section * 0.35;
+    for (const sy of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(W, ct, ct, 0, H / 2 + sy * half, sz * Math.min(half, D * 0.42));
+      }
+    }
+    const braces = catalogClamp(Math.floor(W / 0.5), 2, 16);
+    for (let i = 0; i < braces; i += 1) {
+      const x = -W / 2 + (i / (braces - 1 || 1)) * W;
+      box(ct * 0.8, section * 0.72, ct * 0.8, x, H / 2, half, accent);
+    }
+  } else if (kind === "truss_tower") {
+    const section = catalogClamp(catalogNum(params.baseM, Math.min(W, D) * 0.8), 0.12, 2) * 0.7;
+    const half = section / 2;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(0.04, H, 0.04, sx * half, H / 2, sz * half);
+      }
+    }
+    const levels = catalogClamp(Math.floor(H / 0.55), 2, 20);
+    for (let i = 1; i <= levels; i += 1) {
+      const y = (i / (levels + 1)) * H;
+      box(section, 0.025, 0.025, 0, y, half, accent);
+      box(section, 0.025, 0.025, 0, y, -half, accent);
+    }
+    box(W, 0.06, D, 0, 0.03, 0, accent);
+  } else if (kind === "truss_arch" || kind === "goalpost") {
+    const sec = catalogClamp(catalogNum(params.sectionM, Math.min(W, D) * 0.35), 0.1, 1);
+    const legX = W / 2 - sec / 2;
+    for (const sx of [-1, 1]) {
+      box(sec, Math.max(0.1, H - sec * 0.6), sec, sx * legX, (H - sec * 0.6) / 2, 0);
+      box(sec * 1.8, 0.06, Math.max(sec * 1.8, D), sx * legX, 0.03, 0, accent);
+    }
+    box(W, sec * 0.8, sec, 0, H - sec * 0.4, 0);
+    if (kind === "truss_arch") {
+      const corners = catalogClamp(Math.round(catalogNum(params.legs, 2)), 2, 4);
+      for (let i = 1; i < corners; i += 1) {
+        const x = -W / 2 + (i / corners) * W;
+        box(sec * 0.45, sec * 0.45, sec * 0.45, x, H * 0.45, 0, accent);
+      }
+    }
+  } else if (kind === "roof") {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(0.14, H * 0.82, 0.14, sx * (W / 2 - 0.25), H * 0.41, sz * (D / 2 - 0.25), accent);
+      }
+    }
+    box(W, Math.max(0.08, H * 0.12), D, 0, H - Math.max(0.08, H * 0.12) / 2, 0);
+  } else if (kind === "tent" || kind === "shamiana") {
+    const roofH = Math.min(0.35, H * 0.25);
+    const postTop = H - roofH;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        cyl(0.055, 0.06, postTop, sx * (W / 2 - 0.12), postTop / 2, sz * (D / 2 - 0.12), primary, { seg: 10 });
+      }
+    }
+    box(W, Math.max(0.06, roofH), D, 0, H - roofH / 2, 0, accent);
+    box(W + 0.02, 0.22, 0.04, 0, H - roofH - 0.11, D / 2 + 0.01, primary);
+    box(W + 0.02, 0.22, 0.04, 0, H - roofH - 0.11, -D / 2 - 0.01, primary);
+    box(0.04, 0.22, D, W / 2 + 0.01, H - roofH - 0.11, 0, primary);
+    box(0.04, 0.22, D, -W / 2 - 0.01, H - roofH - 0.11, 0, primary);
+  } else if (kind === "pagoda") {
+    const roofH = Math.min(H * 0.42, H * 0.55);
+    const postTop = H - roofH;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        cyl(0.055, 0.06, postTop, sx * (W / 2 - 0.15), postTop / 2, sz * (D / 2 - 0.15), primary, { seg: 10 });
+      }
+    }
+    const roofMesh = own(
+      new THREE.Mesh(cylGeo(0.02, 1, 1, 4), accent)
+    );
+    roofMesh.scale.set(W * 0.74, roofH, D * 0.74);
+    roofMesh.rotation.y = Math.PI / 4;
+    roofMesh.position.set(0, postTop + roofH / 2, 0);
+    roofMesh.castShadow = true;
+    group.add(roofMesh);
+  } else if (kind === "mandap") {
+    const pillarH = Math.max(1.6, H * 0.8);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        cyl(0.09, 0.11, pillarH, sx * W * 0.38, pillarH / 2, sz * D * 0.38, primary, { seg: 14 });
+        box(0.24, 0.08, 0.24, sx * W * 0.38, 0.04, sz * D * 0.38, accent);
+      }
+    }
+    box(W * 1.04, Math.max(0.1, H * 0.09), D * 1.04, 0, pillarH + Math.max(0.05, H * 0.05), 0);
+    box(W * 0.66, pillarH * 0.3, 0.04, 0, pillarH * 0.76, -D * 0.42, accent);
+    box(W * 0.9, 0.06, Math.max(0.06, D * 0.9), 0, 0.03, 0, accent);
+  } else if (kind === "arch" || kind === "entry_gate" || kind === "security_gate") {
+    const headerH = kind === "arch" ? Math.max(0.12, H * 0.12) : Math.max(0.18, H * 0.18);
+    const pillarW = kind === "arch" ? Math.max(0.12, W * 0.1) : Math.max(0.16, W * 0.12);
+    const pillarH = Math.max(0.2, H - headerH);
+    for (const sx of [-1, 1]) {
+      box(pillarW, pillarH, D, sx * (W / 2 - pillarW / 2), pillarH / 2, 0, primary);
+      box(pillarW * 1.25, 0.06, D * 1.25, sx * (W / 2 - pillarW / 2), 0.03, 0, accent);
+    }
+    box(W, headerH, D, 0, H - headerH / 2, 0, primary);
+    box(W * 0.5, headerH * 0.55, Math.max(0.02, D * 0.15), 0, H - headerH / 2, D / 2 + 0.012, accent);
+  } else if (
+    kind === "panel" ||
+    kind === "backdrop" ||
+    kind === "signage" ||
+    kind === "wall_panel"
+  ) {
+    if (kind === "panel") {
+      box(W, H, Math.max(0.03, D), 0, H / 2, 0);
+    } else {
+      box(W, H, Math.max(0.04, Math.min(D, 0.25)), 0, H / 2, -D / 2 + Math.min(D, 0.25) / 2);
+      box(W * 0.94, 0.06, D, 0, 0.03, 0, accent);
+      if (kind === "backdrop") {
+        box(W * 0.98, 0.05, 0.06, 0, H * 0.96, 0, accent);
+      } else {
+        box(W * 0.9, 0.05, 0.06, 0, H * 0.94, 0, accent);
+        box(0.06, H * 0.4, 0.06, -W * 0.3, H * 0.2, 0, accent);
+        box(0.06, H * 0.4, 0.06, W * 0.3, H * 0.2, 0, accent);
+      }
+    }
+  } else if (kind === "screen" || kind === "led_wall") {
+    box(W, H, Math.max(0.06, D), 0, H / 2, 0);
+    box(W * 0.94, H * 0.86, 0.02, 0, H / 2, D / 2 + 0.015, glow);
+    box(W * 0.96, 0.05, 0.04, 0, H - 0.025, D / 2 + 0.015, accent);
+    box(W * 0.96, 0.05, 0.04, 0, 0.025, D / 2 + 0.015, accent);
+    for (const sx of [-1, 1]) {
+      box(Math.min(0.16, W * 0.08), 0.06, D + 0.35, sx * W * 0.36, 0.03, 0, accent);
+    }
+  } else if (
+    kind === "counter" ||
+    kind === "bar" ||
+    kind === "buffet" ||
+    kind === "registration_desk"
+  ) {
+    const bodyH = H * 0.9;
+    box(W, bodyH, D, 0, bodyH / 2, 0);
+    box(W * 1.04, Math.max(0.04, H * 0.1), D * 1.06, 0, H * 0.95, 0, accent);
+    box(W * 0.9, bodyH * 0.55, 0.025, 0, bodyH * 0.52, D / 2 + 0.013, accent);
+  } else if (
+    kind === "green_room" ||
+    kind === "security_post" ||
+    kind === "first_aid" ||
+    kind === "handwash"
+  ) {
+    box(W, H * 0.94, D, 0, H * 0.47, 0);
+    box(W * 1.04, Math.max(0.05, H * 0.06), D * 1.04, 0, H * 0.97, 0, accent);
+    box(W * 0.3, H * 0.56, 0.02, 0, H * 0.28, D / 2 + 0.012, accent);
+    if (kind === "handwash") cyl(W * 0.16, W * 0.16, 0.08, 0, H * 0.9, 0, accent, { seg: 14 });
+  } else if (kind === "food_stall") {
+    const bodyH = H * 0.72;
+    box(W, bodyH, D, 0, bodyH / 2, 0);
+    const roofH = Math.max(0.06, H * 0.1);
+    box(W * 1.06, roofH, D * 1.06, 0, H - roofH / 2, 0, accent);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        box(0.05, H - bodyH, 0.05, sx * (W / 2 - 0.06), bodyH + (H - bodyH) / 2, sz * (D / 2 - 0.06), accent);
+      }
+    }
+    box(W * 1.02, 0.06, D * 0.5, 0, bodyH + 0.03, D * 0.2, accent);
+  } else if (kind === "photo_booth") {
+    for (const sx of [-1, 1]) {
+      box(Math.max(0.08, W * 0.1), H, D, sx * (W / 2 - Math.max(0.08, W * 0.1) / 2), H / 2, 0);
+    }
+    box(W, Math.max(0.12, H * 0.16), D, 0, H - Math.max(0.12, H * 0.16) / 2, 0);
+    box(W * 0.82, H * 0.86, 0.04, 0, H * 0.48, -D / 2 + 0.06, accent);
+  } else if (kind === "generator") {
+    const bodyH = H * 0.78;
+    box(W * 0.92, bodyH, D * 0.88, 0, bodyH / 2 + H * 0.08, 0);
+    box(W, Math.max(0.06, H * 0.1), D, 0, Math.max(0.03, H * 0.05), 0, accent);
+    cyl(Math.max(0.025, W * 0.03), Math.max(0.025, W * 0.03), H * 0.32, W * 0.26, H * 0.92, -D * 0.24, accent, { seg: 10 });
+    box(W * 0.2, H * 0.22, 0.025, -W * 0.22, bodyH * 0.62 + H * 0.08, D * 0.44 + 0.014, accent);
+  } else if (kind === "distro" || kind === "fuel_bund" || kind === "cable_ramp" || kind === "cooler" || kind === "heater" || kind === "fan") {
+    if (kind === "cable_ramp") {
+      box(W, H, D, 0, H / 2, 0);
+      box(W * 0.9, 0.015, 0.06, 0, H + 0.008, 0, accent);
+    } else if (kind === "cooler" || kind === "heater") {
+      box(W * 0.9, H * 0.85, D * 0.9, 0, H * 0.425, 0);
+      box(W * 0.8, H * 0.08, D * 0.8, 0, H * 0.9, 0, accent);
+      box(W * 0.65, H * 0.3, 0.02, 0, H * 0.5, D * 0.45 + 0.012, accent);
+    } else if (kind === "fan") {
+      cyl(Math.min(W, D) * 0.45, Math.min(W, D) * 0.45, 0.05, 0, H * 0.78, 0, accent, { rx: Math.PI / 2 });
+      cyl(Math.min(W, D) * 0.12, Math.min(W, D) * 0.16, H * 0.75, 0, H * 0.375, 0, primary, { seg: 12 });
+      cyl(Math.min(W, D) * 0.42, Math.min(W, D) * 0.42, 0.05, 0, 0.025, 0, accent);
+    } else {
+      box(W, H * 0.88, D, 0, H * 0.44, 0);
+      box(W * 0.92, Math.max(0.04, H * 0.1), D * 0.94, 0, H * 0.94, 0, accent);
+      if (kind === "distro") box(W * 0.5, H * 0.28, 0.02, 0, H * 0.55, D / 2 + 0.012, accent);
+    }
+  } else if (kind === "toilet" || kind === "toilet_trailer") {
+    box(W * 0.96, H * 0.94, D * 0.96, 0, H * 0.47, 0);
+    box(W, Math.max(0.06, H * 0.06), D, 0, H * 0.97, 0, accent);
+    box(W * 0.22, H * 0.62, 0.02, 0, H * 0.34, D / 2 + 0.012, accent);
+    box(W * 0.18, H * 0.1, 0.03, W * 0.26, H * 0.72, D / 2 + 0.014, glow);
+    if (kind === "toilet_trailer") {
+      for (const sx of [-1, 1]) {
+        cyl(H * 0.14, H * 0.14, 0.1, sx * W * 0.34, H * 0.12, -D * 0.3, accent, { rz: Math.PI / 2, seg: 14 });
+      }
+    }
+  } else if (kind === "light" || kind === "par" || kind === "uplight") {
+    const br = Math.min(W, D) * 0.32;
+    cyl(br, br, 0.05, 0, 0.025, 0, accent);
+    cyl(Math.max(0.015, br * 0.16), Math.max(0.015, br * 0.2), H * 0.62, 0, H * 0.33, 0, primary, { seg: 10 });
+    cyl(br * 0.62, br * 0.5, Math.max(0.1, H * 0.2), 0, H * 0.76, 0, primary, { seg: 16 });
+    sph(br * 0.42, 0, H * 0.88, 0, glow);
+  } else if (kind === "moving_head") {
+    box(W * 0.68, H * 0.16, D * 0.68, 0, H * 0.08, 0, accent);
+    box(W * 0.5, H * 0.35, D * 0.5, 0, H * 0.36, 0, primary);
+    box(W * 0.16, H * 0.22, D * 0.3, -W * 0.28, H * 0.56, 0, accent);
+    box(W * 0.16, H * 0.22, D * 0.3, W * 0.28, H * 0.56, 0, accent);
+    cyl(t * 0.24, t * 0.2, t * 0.32, 0, H * 0.74, 0, glow, { rx: 0.5, seg: 14 });
+  } else if (kind === "blinder") {
+    box(W * 0.9, H * 0.18, D * 0.5, 0, H * 0.65, 0);
+    const lamps = catalogClamp(Math.round(catalogNum(params.lamps, 4)), 2, 8);
+    for (let i = 0; i < lamps; i += 1) {
+      const x = -W * 0.36 + (i / (lamps - 1 || 1)) * W * 0.72;
+      cyl(H * 0.1, H * 0.1, 0.04, x, H * 0.65, D * 0.28, glow, { rx: Math.PI / 2, seg: 12 });
+    }
+    cyl(0.025, 0.03, H * 0.5, 0, H * 0.3, 0, accent, { seg: 8 });
+  } else if (kind === "followspot") {
+    const br = Math.min(W, D) * 0.36;
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2;
+      box(0.035, H * 0.42, 0.035, Math.sin(a) * br * 0.8, H * 0.2, Math.cos(a) * br * 0.8, accent);
+    }
+    cyl(0.025, 0.03, H * 0.5, 0, H * 0.42, 0, primary, { seg: 8 });
+    cyl(t * 0.2, t * 0.24, H * 0.42, 0, H * 0.78, 0, primary, { rx: Math.PI / 2.4, seg: 14 });
+    cyl(t * 0.16, t * 0.16, 0.025, 0, H * 0.811, Math.sin(Math.PI / 2.4) * H * 0.215, glow, { rx: Math.PI / 2.4, seg: 14 });
+  } else if (kind === "chandelier") {
+    cyl(Math.max(0.012, t * 0.02), Math.max(0.012, t * 0.02), H * 0.55, 0, H * 0.72, 0, accent, { seg: 8 });
+    cyl(t * 0.16, t * 0.22, H * 0.1, 0, H * 0.45, 0, primary, { seg: 18 });
+    cyl(t * 0.38, t * 0.42, H * 0.05, 0, H * 0.34, 0, accent, { seg: 24 });
+    const bulbs = catalogClamp(Math.round(catalogNum(params.bulbs, 12)), 4, 20);
+    for (let i = 0; i < bulbs; i += 1) {
+      const a = (i / bulbs) * Math.PI * 2;
+      sph(Math.max(0.03, t * 0.05), Math.cos(a) * t * 0.34, H * 0.28, Math.sin(a) * t * 0.34, glow);
+    }
+    sph(t * 0.08, 0, H * 0.4, 0, glow);
+  } else if (kind === "speaker" || kind === "subwoofer" || kind === "monitor") {
+    const bodyH = kind === "subwoofer" ? H * 0.9 : H;
+    box(W * 0.86, bodyH, D * 0.86, 0, bodyH / 2, 0);
+    const cones = kind === "subwoofer" ? 1 : 2;
+    for (let i = 0; i < cones; i += 1) {
+      const y = cones === 1 ? H * 0.5 : H * (i === 0 ? 0.66 : 0.32);
+      cyl(Math.min(W, D) * 0.24, Math.min(W, D) * 0.2, 0.035, 0, y, D * 0.43 + 0.015, accent, { rx: Math.PI / 2, seg: 16 });
+    }
+  } else if (kind === "line_array") {
+    const boxes = catalogClamp(Math.round(catalogNum(params.boxes, 6)), 2, 14);
+    const elemH = H / boxes;
+    for (let i = 0; i < boxes; i += 1) {
+      const y = elemH * (i + 0.5);
+      const z = -i * 0.03;
+      box(W * 0.9, elemH * 0.9, D * 0.9, 0, y, z, primary, 0);
+      box(W * 0.36, elemH * 0.45, 0.02, 0, y, z + D * 0.45 + 0.012, accent);
+    }
+  } else if (kind === "microphone") {
+    const br = Math.min(W, D) * 0.3;
+    cyl(br, br, 0.03, 0, 0.015, 0, accent, { seg: 14 });
+    cyl(0.02, 0.025, H * 0.8, 0, H * 0.4, 0, primary, { seg: 8 });
+    sph(Math.max(0.03, br * 0.45), 0, H * 0.86, 0, accent);
+  } else if (kind === "mixer") {
+    box(W, H * 0.5, D, 0, H * 0.25, 0);
+    box(W * 0.94, H * 0.42, D * 0.5, 0, H * 0.66, -D * 0.16, accent);
+    for (let i = 0; i < 6; i += 1) {
+      box(0.03, 0.025, 0.06, -W * 0.36 + (i / 5) * W * 0.72, H * 0.88, -D * 0.16, glow);
+    }
+  } else if (kind === "dj_console") {
+    const bodyH = H * 0.72;
+    box(W, bodyH, D, 0, bodyH / 2, 0);
+    box(W * 1.02, Math.max(0.05, H * 0.08), D * 1.02, 0, bodyH + H * 0.04, 0, accent);
+    box(W * 0.82, H * 0.14, 0.025, 0, bodyH * 0.58, D / 2 + 0.015, glow);
+    for (const sx of [-1, 1]) {
+      cyl(Math.min(W, D) * 0.22, Math.min(W, D) * 0.22, 0.04, sx * W * 0.24, bodyH + 0.1, 0, accent, { seg: 18 });
+    }
+    box(W * 0.22, 0.05, D * 0.28, 0, bodyH + 0.1, 0.02, primary);
+  } else if (kind === "projector") {
+    cyl(0.025, 0.03, H * 0.45, 0, H * 0.225, 0, accent, { seg: 8 });
+    box(W * 0.72, H * 0.32, D * 0.82, 0, H * 0.72, 0);
+    cyl(Math.min(W, D) * 0.16, Math.min(W, D) * 0.16, 0.03, 0, H * 0.72, D * 0.42, glow, { rx: Math.PI / 2, seg: 14 });
+  } else if (kind === "sfx") {
+    box(W * 0.8, H * 0.45, D * 0.8, 0, H * 0.225, 0, accent);
+    for (const sx of [-1, 1]) {
+      cyl(Math.min(W, D) * 0.14, Math.min(W, D) * 0.16, H * 0.62, sx * W * 0.2, H * 0.62, 0, primary, { rx: -0.5, seg: 14 });
+    }
+  } else if (kind === "barricade") {
+    for (const sx of [-1, 1]) {
+      box(0.05, H, Math.max(0.08, D), sx * (W / 2 - 0.06), H / 2, 0, primary);
+      box(0.12, 0.05, Math.max(0.25, D * 1.4), sx * (W / 2 - 0.06), 0.025, 0, accent);
+    }
+    box(W, Math.max(0.04, H * 0.1), Math.max(0.04, D * 0.4), 0, H * 0.82, 0, primary);
+    box(W, Math.max(0.04, H * 0.1), Math.max(0.04, D * 0.4), 0, H * 0.42, 0, accent);
+  } else if (kind === "floral" || kind === "centerpiece" || kind === "planter") {
+    const potH = H * (kind === "planter" ? 0.42 : 0.24);
+    cyl(W * 0.32, W * 0.22, potH, 0, potH / 2, 0, accent, { seg: 16 });
+    const clusterY = kind === "planter" ? H * 0.72 : H * 0.68;
+    const cr = Math.min(W, D) * 0.34;
+    sph(cr, 0, clusterY, 0, primary);
+    sph(cr * 0.72, cr * 0.65, clusterY + cr * 0.25, cr * 0.2, accent);
+    sph(cr * 0.68, -cr * 0.62, clusterY + cr * 0.18, -cr * 0.15, primary);
+    sph(cr * 0.58, 0, clusterY + cr * 0.55, 0, accent);
+  } else {
+    // Unknown geometry kind: fall back to a circle base for round kinds or a box.
+    const rounded =
+      kind.includes("cyl") ||
+      kind.includes("round") ||
+      kind.includes("barrel") ||
+      (o.shape === "circle" && Math.abs(W - D) < 0.05);
+    if (rounded) {
+      const mesh = cyl(W / 2, W / 2, H, 0, H / 2, 0);
+      if (Math.abs(D - W) > 0.001) mesh.scale.z = D / Math.max(0.01, W);
+    } else {
+      box(W, H, D, 0, H / 2, 0);
+      box(W * 1.02, Math.max(0.03, H * 0.05), D * 1.02, 0, H - Math.max(0.03, H * 0.05) / 2, 0, accent);
+    }
+  }
+
+  void opacity;
+  return group;
+}
+
+/* ------------------------------------------------------------------ */
 /* Dispatcher                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -3632,7 +4136,9 @@ export function buildObjectGroup(o: DesignObject, env: BuilderEnv): THREE.Group 
   const hay = `${type} ${String(o.label || "").toLowerCase()}`;
   let group: THREE.Group;
 
-  if (type.includes("custom_component") || o.metadata?.customComponentId) {
+  if (o.metadata?.catalogComponentId || type.startsWith("catalog_")) {
+    group = buildCatalogComponent(o, env);
+  } else if (type.includes("custom_component") || o.metadata?.customComponentId) {
     group = buildCustomComponent(o, env);
   } else if (SITE_ASSET_TYPES.has(type)) {
     group = buildSiteAsset(type, o, env);

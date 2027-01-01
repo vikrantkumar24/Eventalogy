@@ -57,6 +57,8 @@ import {
   catalogToLibraryItems,
   customComponentToLibraryItem,
   libraryItemToAddObject,
+  mergeLibraryItems,
+  publicCatalogToLibraryItems,
   searchLibrary,
 } from "@/components/wedding3d/library";
 import type {
@@ -86,6 +88,7 @@ import ShareDialog from "./ShareDialog";
 import { useStudioSession } from "./StudioSession";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
 import {
+  fetchComponentCatalog,
   fetchPlanAdvisor,
   fetchPlanningFee,
   formatInr,
@@ -188,6 +191,7 @@ export default function Workspace() {
   const [plan, setPlan] = useState<DesignPlan | null>(null);
   const [designs, setDesigns] = useState<DesignPlan[]>([]);
   const [catalog, setCatalog] = useState<LibraryItem[]>([]);
+  const [publicCatalog, setPublicCatalog] = useState<LibraryItem[]>([]);
   const [customComponents, setCustomComponents] = useState<CustomComponent[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -357,16 +361,35 @@ export default function Workspace() {
   );
 
   const library = useMemo(
-    () => [
-      ...BUILTIN_LIBRARY,
-      ...STAGING_LIBRARY,
-      ...CC0_LIBRARY,
-      ...customComponents.map(customComponentToLibraryItem),
-      ...catalog,
-    ],
-    [catalog, customComponents]
+    () =>
+      mergeLibraryItems(
+        BUILTIN_LIBRARY,
+        STAGING_LIBRARY,
+        CC0_LIBRARY,
+        customComponents.map(customComponentToLibraryItem),
+        catalog,
+        publicCatalog
+      ),
+    [catalog, customComponents, publicCatalog]
   );
   libraryRef.current = library;
+
+  // Backend 3D catalog components (public endpoint, cached). Failures keep the
+  // existing built-in library silently.
+  useEffect(() => {
+    let cancelled = false;
+    fetchComponentCatalog()
+      .then((result) => {
+        if (cancelled) return;
+        setPublicCatalog(publicCatalogToLibraryItems(result.components));
+      })
+      .catch(() => {
+        // Offline or unavailable: keep the built-in library.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visibleLibrary = useMemo(() => {
     const byCategory =
@@ -1294,6 +1317,22 @@ export default function Workspace() {
               error={advisorError}
               unavailable={advisorUnavailable}
               onRefresh={() => setAdvisorTick((tick) => tick + 1)}
+              renderApplyControl={(resolved) => {
+                if (resolved.kind !== "resize_room") return null;
+                const w = Math.round(resolved.widthM * 10) / 10;
+                const l = Math.round(resolved.lengthM * 10) / 10;
+                const label = `Regenerate in planner with recommended size ${w}×${l} m`;
+                return (
+                  <a
+                    href={joinStudioPath("/plan", base)}
+                    className="inline-flex max-w-full items-start gap-1.5 rounded-lg border border-[#4b3c23] bg-[#221a10] px-2.5 py-1.5 text-left text-[10px] font-bold leading-snug text-[#f2d593] transition hover:border-[#d6b25e] hover:bg-[#2a2012]"
+                    title="Room size is set when generating plans in the planner"
+                  >
+                    <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" />
+                    <span>{label}</span>
+                  </a>
+                );
+              }}
             />
           </div>
         </section>
@@ -1363,7 +1402,8 @@ export default function Workspace() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[11.5px] font-semibold text-[#eadcc4]">{item.name}</p>
                       <p className="text-[9.5px] text-[#8f8069]">
-                        {item.category} · {item.width}m × {item.depth}m
+                        {item.category} · {item.width}m × {item.depth}m × {item.height}m
+                        {item.metadata?.catalogComponentId ? " · 3D catalog" : ""}
                         {item.metadata?.planningOnly ? " · planning only" : ""}
                       </p>
                     </div>

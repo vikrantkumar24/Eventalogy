@@ -31,6 +31,49 @@ import {
   type PlanAdvisor,
 } from "./studioApi";
 
+export type ResolvedAdvisorAction =
+  | { kind: "resize_room"; widthM: number; lengthM: number }
+  | { kind: "change_layout"; layoutMode: string }
+  | { kind: "reduce_guests"; guestCount: number };
+
+/** Extract the safe, client-applicable part of a backend advisor action. */
+export function resolveAdvisorAction(action?: AdvisorAction | null): ResolvedAdvisorAction | null {
+  if (!action || !action.kind) return null;
+  const params = action.params || {};
+  const num = (value: unknown): number | undefined => {
+    const n = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const text = (value: unknown): string | undefined => {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    return trimmed || undefined;
+  };
+  if (action.kind === "resize_room") {
+    const widthM = num(params.widthM ?? params.recommendedWidthM ?? params.width);
+    const lengthM = num(params.lengthM ?? params.recommendedLengthM ?? params.length);
+    if (widthM === undefined || lengthM === undefined || widthM <= 0 || lengthM <= 0) return null;
+    return { kind: "resize_room", widthM, lengthM };
+  }
+  if (action.kind === "change_layout" || action.kind === "switch_layout") {
+    const layoutMode = text(params.layoutMode ?? params.toLayout ?? params.toLayoutMode ?? params.layout);
+    if (!layoutMode) return null;
+    return { kind: "change_layout", layoutMode };
+  }
+  if (action.kind === "reduce_guests") {
+    const guestCount = num(params.toGuests ?? params.guestCount ?? params.guests ?? params.recommendedGuests);
+    if (guestCount === undefined || guestCount < 1) return null;
+    return { kind: "reduce_guests", guestCount: Math.round(guestCount) };
+  }
+  return null;
+}
+
+export function advisorApplyLabel(resolved: ResolvedAdvisorAction): string {
+  if (resolved.kind === "resize_room") return "Apply recommended room & regenerate options";
+  if (resolved.kind === "change_layout") return "Apply layout & regenerate options";
+  return "Apply guest count & regenerate options";
+}
+
 interface PlanAdvisorPanelProps {
   advisor: PlanAdvisor | null;
   loading?: boolean;
@@ -41,6 +84,14 @@ interface PlanAdvisorPanelProps {
   /** Compact spacing/fonts for sidebars and narrow cards. */
   compact?: boolean;
   className?: string;
+  /** Called only on an explicit click on a safe suggestion action. */
+  onApplySuggestion?: (suggestion: AdvisorSuggestion, resolved: ResolvedAdvisorAction) => void;
+  /** Custom label for the default apply button. */
+  applyLabel?: (resolved: ResolvedAdvisorAction) => string;
+  /** Suggestion currently being applied (disables other apply buttons). */
+  applyingId?: string | null;
+  /** Replace the default apply button (e.g. with a link in Workspace). */
+  renderApplyControl?: (resolved: ResolvedAdvisorAction, suggestion: AdvisorSuggestion) => ReactNode;
 }
 
 const CARD = "rounded-xl border border-[#2f281f] bg-[#110e0b]";
@@ -356,9 +407,11 @@ function CheckGroup({
 function SuggestionCard({
   suggestion,
   compact,
+  applyControl,
 }: {
   suggestion: AdvisorSuggestion;
   compact?: boolean;
+  applyControl?: ReactNode;
 }) {
   const type = TYPE_META[suggestion.type] || TYPE_META.layout;
   const priority = PRIORITY_STYLE[suggestion.priority] || PRIORITY_STYLE.medium;
@@ -392,6 +445,7 @@ function SuggestionCard({
           <span>Suggested change: {actionText}</span>
         </p>
       )}
+      {applyControl && <div className="mt-2">{applyControl}</div>}
     </div>
   );
 }
@@ -443,6 +497,10 @@ export default function PlanAdvisorPanel({
   onRefresh,
   compact = false,
   className = "",
+  onApplySuggestion,
+  applyLabel,
+  applyingId = null,
+  renderApplyControl,
 }: PlanAdvisorPanelProps) {
   if (unavailable) return null;
 
@@ -626,9 +684,42 @@ export default function PlanAdvisorPanel({
             Suggestions ({suggestions.length})
           </p>
           <div className={`mt-2 grid gap-2 ${compact ? "" : "md:grid-cols-2"}`}>
-            {suggestions.map((suggestion) => (
-              <SuggestionCard key={suggestion.id} suggestion={suggestion} compact={compact} />
-            ))}
+            {suggestions.map((suggestion) => {
+              const resolved = resolveAdvisorAction(suggestion.action);
+              let applyControl: ReactNode = null;
+              if (resolved) {
+                if (renderApplyControl) {
+                  applyControl = renderApplyControl(resolved, suggestion);
+                } else if (onApplySuggestion) {
+                  const busy = applyingId === suggestion.id;
+                  const disabled = Boolean(applyingId);
+                  const label = applyLabel ? applyLabel(resolved) : advisorApplyLabel(resolved);
+                  applyControl = (
+                    <button
+                      type="button"
+                      onClick={() => onApplySuggestion(suggestion, resolved)}
+                      disabled={disabled}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#4b3c23] bg-[#221a10] px-2.5 py-1.5 text-left text-[10px] font-bold leading-snug text-[#f2d593] transition hover:border-[#d6b25e] hover:bg-[#2a2012] disabled:cursor-not-allowed disabled:opacity-55"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3 w-3 shrink-0" />
+                      )}
+                      <span>{busy ? "Applying & regenerating…" : label}</span>
+                    </button>
+                  );
+                }
+              }
+              return (
+                <SuggestionCard
+                  key={suggestion.id}
+                  suggestion={suggestion}
+                  compact={compact}
+                  applyControl={applyControl}
+                />
+              );
+            })}
           </div>
         </div>
       )}

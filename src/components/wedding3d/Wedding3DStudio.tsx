@@ -71,6 +71,7 @@ import {
 } from "./api";
 import { interpretChatCommand } from "./assistant";
 import { studioHref } from "@/components/studio/studioPaths";
+import { fetchComponentCatalog } from "@/components/studio/studioApi";
 import {
   Wedding3DEngine,
   type CameraPreset,
@@ -94,12 +95,15 @@ import {
   compressReferenceImage,
   customComponentToLibraryItem,
   libraryItemToAddObject,
+  mergeLibraryItems,
+  publicCatalogToLibraryItems,
   searchLibrary,
 } from "./library";
 import { EVENT_PRESETS, EVENT_TYPE_OPTIONS, type EventTypeId } from "./presets";
 import { DEFAULT_PALETTE_ID, getPalette, type DesignPaletteId } from "./palettes";
 import { AmbientSoundPreview, soundProfileFor } from "./soundPreview";
 import type {
+  CatalogComponent,
   ChatMessage,
   CreatePlanInput,
   CustomComponent,
@@ -349,6 +353,8 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
   const [dataLoading, setDataLoading] = useState(false);
   const [designs, setDesigns] = useState<DesignPlan[]>([]);
   const [catalog, setCatalog] = useState<LibraryItem[]>([]);
+  const [publicCatalog, setPublicCatalog] = useState<LibraryItem[]>([]);
+  const [catalogComponents, setCatalogComponents] = useState<CatalogComponent[]>([]);
   const [customComponents, setCustomComponents] = useState<CustomComponent[]>([]);
   const [plan, setPlan] = useState<DesignPlan | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
@@ -425,16 +431,36 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
   walkModeRef.current = walkMode;
 
   const library = useMemo(
-    () => [
-      ...BUILTIN_LIBRARY,
-      ...STAGING_LIBRARY,
-      ...CC0_LIBRARY,
-      ...customComponents.map(customComponentToLibraryItem),
-      ...catalog,
-    ],
-    [catalog, customComponents]
+    () =>
+      mergeLibraryItems(
+        BUILTIN_LIBRARY,
+        STAGING_LIBRARY,
+        CC0_LIBRARY,
+        customComponents.map(customComponentToLibraryItem),
+        catalog,
+        publicCatalog
+      ),
+    [catalog, customComponents, publicCatalog]
   );
   libraryRef.current = library;
+
+  // Backend 3D component catalog (public, cached). If it is offline we keep
+  // the built-in library and saved plans still load.
+  useEffect(() => {
+    let cancelled = false;
+    fetchComponentCatalog()
+      .then((result) => {
+        if (cancelled) return;
+        setCatalogComponents(result.components);
+        setPublicCatalog(publicCatalogToLibraryItems(result.components));
+      })
+      .catch(() => {
+        // Fallback silently to the existing library.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const visibleLibrary = useMemo(() => {
     const byCategory = libraryCategory === "all" ? library : library.filter((item) => item.category === libraryCategory);
@@ -876,6 +902,10 @@ export default function Wedding3DStudio({ viewOnly = false }: { viewOnly?: boole
   useEffect(() => {
     if (engineReady) engineRef.current?.setCustomComponents(customComponents);
   }, [customComponents, engineReady]);
+
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setCatalogComponents(catalogComponents);
+  }, [catalogComponents, engineReady]);
 
   // New chat greeting whenever a different plan is opened.
   useEffect(() => {

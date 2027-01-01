@@ -73,7 +73,7 @@ import {
   type VenueKind,
 } from "./chatBrief";
 import PartnerStepPanel from "./PartnerStepPanel";
-import PlanAdvisorPanel from "./PlanAdvisorPanel";
+import PlanAdvisorPanel, { type ResolvedAdvisorAction } from "./PlanAdvisorPanel";
 import PlanCanvas from "./PlanCanvas";
 import { useStudioSession } from "./StudioSession";
 import {
@@ -84,6 +84,7 @@ import {
   isPlanAdvisorUnavailable,
   rememberPlanEventValue,
   rememberPlanPartners,
+  type AdvisorSuggestion,
   type PlanAdvisor,
   type PlanningFeeInfo,
 } from "./studioApi";
@@ -234,6 +235,7 @@ export default function ChatPlanner() {
   const [advisorError, setAdvisorError] = useState<string | null>(null);
   const [advisorUnavailable, setAdvisorUnavailable] = useState(false);
   const [advisorTick, setAdvisorTick] = useState(0);
+  const [applyingAdvisorId, setApplyingAdvisorId] = useState<string | null>(null);
 
   const msgIdRef = useRef(0);
   const messagesRef = useRef(messages);
@@ -685,13 +687,14 @@ export default function ChatPlanner() {
 
   /* ---------------- Generate 2–3 plan options ---------------- */
 
-  const generateOptions = async () => {
+  const generateOptions = async (overrideDraft?: BriefDraft) => {
     if (optionsBusy || submitting) return;
+    const source = overrideDraft ?? draft;
     const normalized = normalizeBriefDraft({
-      ...draft,
-      partnersReviewed: draft.partnersReviewed ?? true,
-      mustHavesDone: draft.mustHavesDone ?? true,
-      photosDone: draft.photosDone ?? true,
+      ...source,
+      partnersReviewed: source.partnersReviewed ?? true,
+      mustHavesDone: source.mustHavesDone ?? true,
+      photosDone: source.photosDone ?? true,
     });
     const problem = validateDraft(normalized);
     if (problem) {
@@ -838,6 +841,68 @@ export default function ChatPlanner() {
       );
     } finally {
       setOptionsBusy(false);
+    }
+  };
+
+  /** Apply a safe advisor action to the draft on click, then regenerate options. */
+  const applyAdvisorSuggestion = async (
+    suggestion: AdvisorSuggestion,
+    resolved: ResolvedAdvisorAction
+  ) => {
+    if (optionsBusy || submitting || applyingAdvisorId) return;
+    const patch: Partial<BriefDraft> = {};
+    let summary = "";
+    if (resolved.kind === "resize_room") {
+      patch.widthM = resolved.widthM;
+      patch.lengthM = resolved.lengthM;
+      patch.dimensionsSuggested = false;
+      summary = `room set to ${resolved.widthM} × ${resolved.lengthM} m`;
+    } else if (resolved.kind === "change_layout") {
+      if (!LAYOUT_OPTIONS.some((option) => option.value === resolved.layoutMode)) {
+        setSubmitError(`Layout “${resolved.layoutMode}” is not available in the planner.`);
+        return;
+      }
+      patch.layoutMode = resolved.layoutMode;
+      patch.layoutSuggested = false;
+      summary = `layout set to ${shortLayoutLabel(resolved.layoutMode)}`;
+    } else {
+      patch.guestCount = Math.round(resolved.guestCount);
+      summary = `guest count set to ${Math.round(resolved.guestCount)}`;
+    }
+    let next = normalizeBriefDraft({
+      ...draft,
+      ...patch,
+      partnersReviewed: draft.partnersReviewed ?? true,
+      mustHavesDone: draft.mustHavesDone ?? true,
+      photosDone: draft.photosDone ?? true,
+    });
+    if (
+      next.shape === "l_shape" &&
+      validNumber(next.widthM, 3, 500) &&
+      validNumber(next.lengthM, 3, 500)
+    ) {
+      const nw = Number(next.notch?.widthM);
+      const nd = Number(next.notch?.depthM);
+      if (
+        !(nw > 0 && nd > 0) ||
+        nw >= next.widthM - 3 ||
+        nd >= next.lengthM - 3
+      ) {
+        next = { ...next, notch: defaultNotch(next.widthM, next.lengthM) };
+      }
+    }
+    setApplyingAdvisorId(suggestion.id);
+    setSubmitError(null);
+    setDraft(next);
+    setStep("review");
+    appendMessage(
+      "assistant",
+      `Applied “${suggestion.title}” — ${summary}. Regenerating floor plan options…`
+    );
+    try {
+      await generateOptions(next);
+    } finally {
+      setApplyingAdvisorId(null);
     }
   };
 
@@ -2032,6 +2097,10 @@ export default function ChatPlanner() {
                             error={advisorError}
                             unavailable={advisorUnavailable}
                             onRefresh={() => setAdvisorTick((tick) => tick + 1)}
+                            onApplySuggestion={(suggestion, resolved) =>
+                              void applyAdvisorSuggestion(suggestion, resolved)
+                            }
+                            applyingId={applyingAdvisorId ?? (optionsBusy ? "busy" : null)}
                             className="mt-4"
                           />
                         )}

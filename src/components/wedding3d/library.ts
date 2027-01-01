@@ -1,4 +1,11 @@
-import type { CatalogEquipmentItem, CustomComponent, Layer, LibraryItem } from "./types";
+import type {
+  CatalogComponent,
+  CatalogEquipmentItem,
+  CustomComponent,
+  Layer,
+  LibraryCategory,
+  LibraryItem,
+} from "./types";
 
 export const LIBRARY_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: "all", label: "All" },
@@ -1381,6 +1388,147 @@ export function catalogToLibraryItems(items: CatalogEquipmentItem[]): LibraryIte
               : undefined,
       color: "#cfc4b2",
     });
+  }
+  return out;
+}
+
+/** Map a backend component category to an existing Studio library tab. */
+export function catalogCategoryToLibraryCategory(category: string): LibraryCategory {
+  const key = String(category || "").toLowerCase();
+  if (key === "seating" || key === "table" || key === "furniture") return "Seating";
+  if (key === "stage" || key === "truss") return "Staging";
+  if (key === "lighting" || key === "sound" || key === "led" || key === "av" || key === "sfx") {
+    return "Production";
+  }
+  if (key === "power") return "Power";
+  if (key === "catering") return "Catering";
+  if (key === "decor" || key === "photo") return "Decor";
+  return "Structure";
+}
+
+/** Resolve the 2D/3D layer for a backend catalog component. */
+export function catalogComponentLayer(component: CatalogComponent): Layer {
+  const kind = String(component.geometry?.kind || "box").toLowerCase();
+  const raw = String(component.layer || "").toLowerCase();
+  let layer: Layer;
+  if (raw === "seating") layer = "seating";
+  else if (raw === "catering") layer = "catering";
+  else if (raw === "power") layer = "power";
+  else if (raw === "equipment" || raw === "av") layer = "equipment";
+  else if (raw === "decor" || raw === "venue") layer = "decor";
+  else layer = "equipment";
+
+  if (/^(truss|goalpost|roof)/.test(kind)) layer = "rigging";
+  else if (/^(generator|distro|fuel|cable)/.test(kind)) layer = "power";
+  else if (/^(stage|riser|runway|podium|steps|ramp)/.test(kind)) layer = "stage";
+  else if (kind === "barricade") layer = "circulation";
+  else if (/^(registration|security|first_aid|entry_gate)/.test(kind)) layer = "foh";
+  else if (/^(light|moving_head|followspot|chandelier|blinder)/.test(kind)) layer = "equipment";
+  else if (/^(line_array|speaker|subwoofer|microphone|mixer|monitor|dj_console)/.test(kind)) {
+    layer = "equipment";
+  } else if (/^(led_wall|screen|projector|sfx)/.test(kind)) layer = "equipment";
+  else if (/^(tent|pagoda|shamiana|mandap|arch|backdrop|entry_gate|green_room|toilet|handwash)/.test(kind)) {
+    layer = "decor";
+  } else if (/^(dance_floor|floral|centerpiece|planter|signage|photo_booth|panel)/.test(kind)) {
+    layer = "decor";
+  }
+  return layer;
+}
+
+/**
+ * Convert backend 3D catalog components into Studio library items.
+ * IDs use `catalog:<componentId>` and metadata keeps the primitive
+ * `catalogComponentId`/`catalogKind` plus the geometry/material descriptors.
+ */
+export function catalogComponentToLibraryItem(component: CatalogComponent): LibraryItem | null {
+  const componentId = String(component?.componentId || "").trim();
+  if (!componentId) return null;
+  const kind = String(component.geometry?.kind || "box").trim().toLowerCase() || "box";
+  const safeKind = kind.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "box";
+  const params = component.geometry?.params || {};
+  const seatsRaw = Number((params as any).seats ?? (params as any).maxSeats);
+  const seats = Number.isFinite(seatsRaw) && seatsRaw > 0 ? Math.round(seatsRaw) : undefined;
+  const category = catalogCategoryToLibraryCategory(component.category);
+  const layer = catalogComponentLayer(component);
+  const shape: "rect" | "circle" =
+    component.shape === "circle" ||
+    ((component.shape === undefined || component.shape === null) &&
+      (kind === "round_table" || kind === "cylinder" || kind === "stool"))
+      ? "circle"
+      : "rect";
+  const material = component.material || {};
+  const color = typeof material.color === "string" && material.color.trim() ? material.color : "#cfc4b2";
+  const width = Math.max(0.05, Number(component.widthM) || 1);
+  const depth = Math.max(0.05, Number(component.depthM) || width);
+  const height = Math.max(0.05, Number(component.heightM) || 1);
+  const symbol = component.symbol ? String(component.symbol) : undefined;
+  const fmt = (value: number) => (Math.round(value * 100) / 100).toString();
+  const tags = [
+    component.category,
+    kind,
+    ...(component.tags || []),
+  ]
+    .filter(Boolean)
+    .map(String);
+  const keywords = [
+    component.name,
+    component.category,
+    kind.replace(/_/g, " "),
+    symbol || "",
+    ...(component.tags || []),
+  ]
+    .join(" ")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  return {
+    id: `catalog:${componentId}`,
+    name: String(component.name || componentId),
+    category,
+    type: `catalog_${safeKind}`,
+    layer,
+    shape,
+    width,
+    depth,
+    height,
+    description: `Catalog ${component.category || "component"} · ${fmt(width)}×${fmt(depth)}×${fmt(height)} m${symbol ? ` · ${symbol}` : ""}`,
+    tags,
+    keywords,
+    metadata: {
+      catalogComponentId: componentId,
+      catalogCategory: component.category,
+      catalogKind: kind,
+      ...(symbol ? { catalogSymbol: symbol, symbol } : {}),
+      geometry: { kind, params },
+      ...(component.material ? { material: component.material } : {}),
+      ...(seats ? { seats } : {}),
+    },
+    color,
+  };
+}
+
+export function publicCatalogToLibraryItems(components: CatalogComponent[]): LibraryItem[] {
+  const out: LibraryItem[] = [];
+  const seen = new Set<string>();
+  for (const component of components || []) {
+    const item = catalogComponentToLibraryItem(component);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
+}
+
+/** Merge library lists, keeping the first item for each id. */
+export function mergeLibraryItems(...groups: LibraryItem[][]): LibraryItem[] {
+  const out: LibraryItem[] = [];
+  const seen = new Set<string>();
+  for (const group of groups) {
+    for (const item of group || []) {
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
   }
   return out;
 }
