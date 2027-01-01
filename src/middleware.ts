@@ -56,7 +56,8 @@ export function middleware(req: NextRequest) {
       pathname === "/workspace" ||
       pathname === "/3d" ||
       pathname === "/party" ||
-      pathname === "/work-orders"
+      pathname === "/work-orders" ||
+      pathname === "/event-tools"
     ) {
       return NextResponse.rewrite(new URL(`/studio-app${pathname}${search}`, req.url));
     }
@@ -93,6 +94,18 @@ export function middleware(req: NextRequest) {
   // Admin web console lives on the main host. Studio host routing above is untouched.
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     return NextResponse.next();
+  }
+
+  // Old main-domain Event tools route: redirect to the Studio host.
+  if (pathname === "/studio/event-tools" || pathname.startsWith("/studio/event-tools/")) {
+    let target: URL;
+    if (process.env.NODE_ENV !== "production" && isLocalHostname(host)) {
+      target = new URL(`/studio-app/event-tools${search}`, req.url);
+    } else {
+      const base = getStudioPublicUrl();
+      target = new URL(`${base}/event-tools${search}`);
+    }
+    return NextResponse.redirect(target, 307);
   }
 
   // Old main-domain 3D editor route: never render the editor here.

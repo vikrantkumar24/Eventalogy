@@ -13,6 +13,7 @@ import {
   Ruler,
   Sparkles,
   Users,
+  Wrench,
 } from "lucide-react";
 import { listDesigns } from "@/components/wedding3d/api";
 import { getIdTokenSafe } from "@/components/wedding3d/firebaseAuth";
@@ -123,6 +124,12 @@ export default function StudioHome() {
             >
               <ClipboardList className="h-3.5 w-3.5" /> Work orders
             </a>
+            <a
+              href={joinStudioPath("/event-tools", base)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#4a3c24] bg-[#1c160e] px-3 py-2 text-xs font-bold text-[#f1d189] transition hover:border-[#d6b25e]"
+            >
+              <Wrench className="h-3.5 w-3.5" /> Event tools
+            </a>
             <button
               type="button"
               onClick={signOutClick}
@@ -181,7 +188,7 @@ export default function StudioHome() {
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
-                    Tier-based 3D view (2D only under ₹2L · optional ₹2L–₹5L · included above ₹5L), view-only with no 3D exports.
+                    Tier-based 3D view and gated 3D exports (2D only under ₹2L · optional ₹2L–₹5L · included above ₹5L). DXF and Blender exports from the saved plan.
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d6b25e]" />
@@ -193,6 +200,49 @@ export default function StudioHome() {
                 Preliminary planning visual only — verify dimensions, exits and safety on site.
               </p>
             </div>
+          </section>
+
+          <section className="mt-6 grid gap-3 sm:grid-cols-2">
+            <a
+              href={joinStudioPath("/event-tools", base)}
+              className="group flex items-start gap-3 rounded-3xl border border-[#3b3123] bg-[#120f0c] p-5 transition hover:border-[#c9a24f] hover:bg-[#17130e]"
+            >
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#44371f] bg-[#1c160e] text-[#e4bf72]">
+                <Wrench className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-[#f7f0e2] group-hover:text-white">
+                  Event tools
+                </span>
+                <span className="mt-1 block text-[11.5px] leading-relaxed text-[#a99b86]">
+                  Weather forecast, tier &amp; 3D gating, legal permits, post-event closure,
+                  marketing content, hospitality, spatial engineering, invoices &amp; POs.
+                </span>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#e2bf76]">
+                  Open event tools <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                </span>
+              </span>
+            </a>
+            <a
+              href={joinStudioPath("/work-orders", base)}
+              className="group flex items-start gap-3 rounded-3xl border border-[#3b3123] bg-[#120f0c] p-5 transition hover:border-[#c9a24f] hover:bg-[#17130e]"
+            >
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[#44371f] bg-[#1c160e] text-[#e4bf72]">
+                <ClipboardList className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-[#f7f0e2] group-hover:text-white">
+                  Work orders &amp; payments
+                </span>
+                <span className="mt-1 block text-[11.5px] leading-relaxed text-[#a99b86]">
+                  Review vendor quotations, approve change requests, pay client instalments and
+                  download invoices / purchase orders from accepted work orders.
+                </span>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#e2bf76]">
+                  Open work orders <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                </span>
+              </span>
+            </a>
           </section>
 
           <section className="mt-10">

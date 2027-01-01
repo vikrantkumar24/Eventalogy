@@ -7,6 +7,8 @@ import {
   Boxes,
   Building2,
   ClipboardList,
+  FileText,
+  MessageSquare,
   RefreshCw,
   Send,
   Users,
@@ -14,15 +16,21 @@ import {
 } from "lucide-react";
 import {
   fetchPlanningFeeTiers,
+  listAdminAgentFeedback,
   listAdminComponents,
+  listAdminInvoices,
   listAdminOutbox,
   listAdminPartners,
   listAdminPartnerLeads,
+  listAdminPurchaseOrders,
   listAdminWorkOrders,
+  type AdminAgentFeedbackSummary,
   type AdminComponent,
+  type AdminInvoice,
   type AdminOutboxRecord,
   type AdminPartner,
   type AdminPartnerLead,
+  type AdminPurchaseOrder,
   type AdminWorkOrder,
   type OutboxChannels,
   type PlanningFeeTier,
@@ -48,6 +56,10 @@ interface OverviewState {
   outbox?: AdminOutboxRecord[];
   channels?: OutboxChannels | null;
   tiers?: PlanningFeeTier[];
+  feedbackSummary?: AdminAgentFeedbackSummary;
+  feedbackReports?: number;
+  invoices?: AdminInvoice[];
+  purchaseOrders?: AdminPurchaseOrder[];
   errors: string[];
 }
 
@@ -118,13 +130,26 @@ export default function AdminOverviewPage() {
     };
 
     (async () => {
-      const [partners, leads, orders, componentsResult, outboxResult, tiers] = await Promise.all([
+      const [
+        partners,
+        leads,
+        orders,
+        componentsResult,
+        outboxResult,
+        tiers,
+        feedbackResult,
+        invoices,
+        purchaseOrders,
+      ] = await Promise.all([
         safe(() => listAdminPartners(), "Partners"),
         safe(() => listAdminPartnerLeads(), "Partner leads"),
         safe(() => listAdminWorkOrders({}), "Work orders"),
         safe(() => listAdminComponents({ limit: 500 }), "3D components"),
         safe(() => listAdminOutbox({}), "Outbox"),
         safe(() => fetchPlanningFeeTiers(), "Planning fees"),
+        safe(() => listAdminAgentFeedback({ limit: 100 }), "Agent feedback"),
+        safe(() => listAdminInvoices({}), "Invoices"),
+        safe(() => listAdminPurchaseOrders({}), "Purchase orders"),
       ]);
       if (cancelled) return;
       setState({
@@ -136,6 +161,10 @@ export default function AdminOverviewPage() {
         outbox: outboxResult?.outbox,
         channels: outboxResult?.channels ?? null,
         tiers: tiers ?? undefined,
+        feedbackSummary: feedbackResult?.summary,
+        feedbackReports: feedbackResult?.count,
+        invoices: invoices ?? undefined,
+        purchaseOrders: purchaseOrders ?? undefined,
         errors,
       });
       setLoading(false);
@@ -154,6 +183,10 @@ export default function AdminOverviewPage() {
   const outbox = state?.outbox;
   const channels = state?.channels;
   const tiers = state?.tiers;
+  const feedbackSummary = state?.feedbackSummary;
+  const feedbackReports = state?.feedbackReports;
+  const invoices = state?.invoices;
+  const purchaseOrders = state?.purchaseOrders;
 
   const whatsappConfigured = channels?.whatsapp?.configured === true;
   const emailConfigured = channels?.email?.configured === true;
@@ -281,6 +314,54 @@ export default function AdminOverviewPage() {
                 </p>
               </div>
             </OverviewCard>
+
+            <OverviewCard
+              href="/admin/invoices"
+              cta="Open invoices & POs"
+              icon={FileText}
+              title="Invoices & POs"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <MiniStat label="Invoices" value={invoices ? invoices.length : null} />
+                <MiniStat label="Purchase orders" value={purchaseOrders ? purchaseOrders.length : null} />
+                <MiniStat
+                  label="Invoice drafts"
+                  value={count(invoices, (i) => i.status === "draft")}
+                />
+                <MiniStat
+                  label="PO drafts"
+                  value={count(purchaseOrders, (p) => p.status === "draft")}
+                />
+                <MiniStat
+                  label="Invoices paid"
+                  value={count(invoices, (i) => i.status === "paid")}
+                />
+                <MiniStat
+                  label="POs fulfilled"
+                  value={count(purchaseOrders, (p) => p.status === "fulfilled")}
+                />
+              </div>
+            </OverviewCard>
+
+            <OverviewCard
+              href="/admin/agent-feedback"
+              cta="Open agent feedback"
+              icon={MessageSquare}
+              title="Agent feedback"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <MiniStat label="Reports" value={feedbackSummary?.reportCount ?? feedbackReports ?? null} />
+                <MiniStat label="Open issues" value={feedbackSummary?.openIssueCount ?? null} />
+                <MiniStat
+                  label="Occurrences"
+                  value={feedbackSummary?.totalOpenOccurrences ?? null}
+                />
+                <MiniStat
+                  label="Top open"
+                  value={feedbackSummary?.topOpenIssues.length ?? null}
+                />
+              </div>
+            </OverviewCard>
           </div>
 
           <section className={`${ADMIN_CARD} mt-5 p-5 sm:p-6`}>
@@ -354,6 +435,16 @@ export default function AdminOverviewPage() {
                   href: "/admin/outbox",
                   title: "4 · Check the outbox",
                   body: "See WhatsApp and email results, including skipped or failed sends caused by missing provider config.",
+                },
+                {
+                  href: "/admin/invoices",
+                  title: "5 · Review invoices & POs",
+                  body: "Track client invoices and vendor purchase orders created from accepted work orders, update status and download PDFs.",
+                },
+                {
+                  href: "/admin/agent-feedback",
+                  title: "6 · Read agent feedback",
+                  body: "Review QA, integration and verification reports plus deduped top open issues written back by automation.",
                 },
               ].map((step) => (
                 <Link

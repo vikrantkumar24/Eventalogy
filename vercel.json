@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/studio/((?!3d(?:/|$)|.*\\.).*)",
+      "source": "/studio/((?!3d(?:/|$)|event-tools(?:/|$)|.*\\.).*)",
       "destination": "/studio/index.html"
     },
     {

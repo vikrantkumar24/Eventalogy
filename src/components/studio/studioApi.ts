@@ -15,7 +15,7 @@ function friendlyStatusMessage(status: number, fallback?: string): string {
   return fallback || "The request could not be completed.";
 }
 
-async function studioFetch<T>(
+export async function studioFetch<T>(
   path: string,
   options: {
     method?: string;
@@ -59,7 +59,7 @@ async function studioFetch<T>(
   return data as T;
 }
 
-function qs(params: Record<string, string | number | undefined | null>): string {
+export function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === "") continue;
