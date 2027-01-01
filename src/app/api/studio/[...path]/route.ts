@@ -14,6 +14,8 @@ const API_BASE = (
  * - work-orders: owner work orders, quotes and change approvals
  * - partner-leads: client-submitted vendor/venue contacts
  * - payments: planning-fee / tier lookup
+ * - admin: admin console endpoints (partner review, leads, work-order send,
+ *   notification outbox). Bearer token forwarded; backend enforces admin role.
  * - public: public partner suggestions (GET only, no auth)
  */
 const AUTH_ROOTS = new Set([
@@ -22,6 +24,7 @@ const AUTH_ROOTS = new Set([
   "work-orders",
   "partner-leads",
   "payments",
+  "admin",
 ]);
 const PUBLIC_ROOTS = new Set(["public"]);
 
