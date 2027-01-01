@@ -109,6 +109,9 @@ describe("WorkOrderService", () => {
     delete process.env.RESEND_API_KEY;
     delete process.env.EMAIL_FROM;
     delete process.env.NOTIFICATION_EMAIL_FROM;
+    // Keep the deterministic path in unit tests even if a provider key exists in the shell env.
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_API_KEY;
   });
 
   afterEach(() => {
@@ -521,6 +524,8 @@ describe("Work order HTTP routes (admin send, login-gated share, expire, changes
     delete process.env.WHATSAPP_ACCESS_TOKEN;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
     delete process.env.RESEND_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_API_KEY;
   });
 
   it("exposes all expected work order statuses", () => {

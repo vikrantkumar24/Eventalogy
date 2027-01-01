@@ -6,6 +6,7 @@
 import { Router, Request, Response } from "express";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { PlanningPartyService } from "../services/planning_party_service";
+import { PartyMessageService } from "../services/party_message_service";
 import { sendPlatformError } from "../services/platform_v2_common";
 
 export const partyRouter = Router();
@@ -112,5 +113,42 @@ partyRouter.post("/:id/design/revision", async (req: Request, res: Response) => 
     res.status(200).json({ success: true, ...result });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not save party design revision.");
+  }
+});
+
+// ── Shared party conversation + shared Stud AI context ───────────────────────
+
+partyRouter.get("/:id/messages", async (req: Request, res: Response) => {
+  try {
+    const messages = await PartyMessageService.listMessages(userOf(req), String(req.params.id));
+    res.status(200).json({ success: true, messages });
+  } catch (err: any) {
+    sendPlatformError(res, err, "Could not load party messages.");
+  }
+});
+
+partyRouter.post("/:id/messages", async (req: Request, res: Response) => {
+  try {
+    const result = await PartyMessageService.postMessage(
+      userOf(req),
+      String(req.params.id),
+      req.body || {}
+    );
+    res.status(201).json({ success: true, message: result.message });
+  } catch (err: any) {
+    sendPlatformError(res, err, "Could not send party message.");
+  }
+});
+
+partyRouter.post("/:id/ai", async (req: Request, res: Response) => {
+  try {
+    const result = await PartyMessageService.askAi(
+      userOf(req),
+      String(req.params.id),
+      req.body || {}
+    );
+    res.status(200).json({ success: true, ...result });
+  } catch (err: any) {
+    sendPlatformError(res, err, "Could not get party AI reply.");
   }
 });

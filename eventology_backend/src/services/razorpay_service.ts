@@ -16,6 +16,7 @@ export interface PaymentModel {
   customerId: string;
   eventId?: string;
   bookingId?: string;
+  workOrderId?: string;
   allocationId?: string;
   amount: number; // in INR
   amountInPaise?: number;
@@ -133,6 +134,7 @@ export class RazorpayService {
     metadata: {
       eventId?: string;
       bookingId?: string;
+      workOrderId?: string;
       allocationId?: string;
       paymentModel?: string;
       milestoneTranche?: string;
@@ -140,6 +142,12 @@ export class RazorpayService {
       packageName?: string;
       packageAmountInPaise?: number;
       packageSnapshot?: Record<string, any>;
+      workOrderTotal?: number;
+      acceptedQuoteTotal?: number;
+      planningFee?: number;
+      planningTier?: string;
+      threeDMode?: string;
+      planningFeeBilledSeparately?: boolean;
     }
   ): Promise<CreateOrderResult> {
     if (amountInPaise < 100) {
@@ -148,7 +156,9 @@ export class RazorpayService {
 
     // 1. Idempotency Check: query existing active payments
     let query: FirebaseFirestore.Query = db.collection("payments").where("userId", "==", userId);
-    if (metadata.bookingId) {
+    if (metadata.workOrderId) {
+      query = query.where("workOrderId", "==", metadata.workOrderId);
+    } else if (metadata.bookingId) {
       query = query.where("bookingId", "==", metadata.bookingId);
     } else if (metadata.eventId) {
       query = query.where("eventId", "==", metadata.eventId);
@@ -180,10 +190,15 @@ export class RazorpayService {
         const storedModel = data.paymentModel ?? data.metadata?.paymentModel;
         const modelMatches =
           !metadata.paymentModel || !storedModel || storedModel === metadata.paymentModel;
+        const workOrderMatches =
+          !metadata.workOrderId ||
+          data.workOrderId === metadata.workOrderId ||
+          data.metadata?.workOrderId === metadata.workOrderId;
         return (data.status === "pending") &&
           !!data.razorpayOrderId &&
           trancheMatches &&
           modelMatches &&
+          workOrderMatches &&
           Math.abs(data.amount - expectedAmountINR) < 0.01;
       });
 
@@ -209,6 +224,7 @@ export class RazorpayService {
         userId,
         eventId: metadata.eventId || "",
         bookingId: metadata.bookingId || "",
+        ...(metadata.workOrderId ? { workOrderId: metadata.workOrderId } : {}),
         ...(metadata.paymentModel ? { paymentModel: metadata.paymentModel } : {}),
         ...(metadata.milestoneTranche ? { milestoneTranche: metadata.milestoneTranche } : {}),
       },
@@ -224,6 +240,7 @@ export class RazorpayService {
       customerId: userId,
       eventId: metadata.eventId,
       bookingId: metadata.bookingId,
+      ...(metadata.workOrderId ? { workOrderId: metadata.workOrderId } : {}),
       allocationId: metadata.allocationId,
       amount: amountInPaise / 100, // store in INR
       amountInPaise,
