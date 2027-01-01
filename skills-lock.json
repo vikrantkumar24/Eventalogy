@@ -7,11 +7,59 @@
       "skillPath": "skills/apple-design/SKILL.md",
       "computedHash": "f26e67089b32b9a30ffb1aede4ff336eb564446fe6e7fa9b5acdb180cfcab7ba"
     },
+    "archlang": {
+      "source": "chanmeng666/archlang",
+      "sourceType": "github",
+      "skillPath": "skills/archlang/SKILL.md",
+      "computedHash": "abb63751c3310818ae5baa7db6fa1833824b694da7c43e418b4497429d3459b1"
+    },
+    "code-review": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "computedHash": "871d6b95938c51c403e3e0c5c19e836bbeebbd95619da6a80c2bd8f73c2ec56a"
+    },
+    "firebase-security-rules-auditor": {
+      "source": "firebase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/firebase-security-rules-auditor/SKILL.md",
+      "computedHash": "9e72e727b7bcbacc6e775926652ba2de5adfbb78a1617d77b6d8904453c637d2"
+    },
+    "flutter-build-responsive-layout": {
+      "source": "flutter/agent-plugins",
+      "sourceType": "github",
+      "skillPath": "skills/flutter-build-responsive-layout/SKILL.md",
+      "computedHash": "ce0705930c681dd07942e1188b51ec87ddc065aa5a9253095ebc7dd7cf87b09a"
+    },
     "frontend-design": {
       "source": "anthropics/skills",
       "sourceType": "github",
       "skillPath": "skills/frontend-design/SKILL.md",
       "computedHash": "106acf230014cbb43ca34e6410371321b56ca742f9ee0442e8ec05bf02eb0384"
+    },
+    "playwright-best-practices": {
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "computedHash": "1c2babf492719b9fbfec4221df88e463b133ffb3983556073540f73427baa92e"
+    },
+    "razorpay-webhooks": {
+      "source": "hookdeck/webhook-skills",
+      "sourceType": "github",
+      "skillPath": "skills/razorpay-webhooks/SKILL.md",
+      "computedHash": "438d8f34a847058e1c74c43a836aa9f37882c9e16acae3104b058824cf66823a"
+    },
+    "skill-creator": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "computedHash": "7e3c9cd74e9e2b4828527a857170e86310f2dab5ea8030a9043df2c7e6c88857"
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "computedHash": "80e8138e22f668def1b86ed40e34036941a49eb7c48e8f55bd6df3b85af0aebb"
     },
     "ui-ux-pro-max": {
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
@@ -25,11 +73,23 @@
       "skillPath": "skills/react-best-practices/SKILL.md",
       "computedHash": "2e444dd05851f250eb0b17fe3ca176d9636d13f09b33511f07dc7d34f422e0a0"
     },
+    "verification-before-completion": {
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "computedHash": "b529822bdac4b197b180fe12225cff86b930b65910435103c10622df7f041651"
+    },
     "web-design-guidelines": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "computedHash": "c0a42a031832ef356aa550855ab608eb36f919d0e6460bbca6958f516b022424"
+    },
+    "xlsx": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xlsx/SKILL.md",
+      "computedHash": "e0668a8bad039e27f56045718f2d335a9a36f845f9060322e1c62f632c587310"
     }
   }
 }
