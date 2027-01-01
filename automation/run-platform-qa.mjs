@@ -510,6 +510,40 @@ async function runBrowserChecks(checks, cfg) {
     },
   });
 
+  browserDefs.push({
+    id: "website-workorder-share",
+    platform: "website",
+    name: "Shared work-order link requires login before showing order",
+    url: `${cfg.webUrl}/work-order/invalid-token-check`,
+    expected: "Login UI shown; no order details exposed before sign-in",
+    fn: async (check, page) => {
+      const nav = await openPage(page, check.url, cfg.browserTimeoutMs);
+      if (!nav.reachable) return skip(check, "unreachable", `Could not reach ${check.url}: ${nav.error || "network error"}`);
+      const info = await page.evaluate(() => {
+        const text = (document.body?.innerText || "").replace(/\s+/g, " ").trim();
+        const inputs = Array.from(document.querySelectorAll("input")).filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        return {
+          title: document.title,
+          textLength: text.length,
+          loginText: /sign in|login|email address|password/i.test(text),
+          hasOrderDetails: /vendor quote|accepted total|scope/i.test(text),
+          visibleInputs: inputs.length,
+          textSample: text.slice(0, 180),
+        };
+      });
+      const evidence = { finalUrl: nav.finalUrl, httpStatus: nav.status, ...info };
+      check.evidence = evidence;
+      const summary = `HTTP ${nav.status}; inputs=${info.visibleInputs}; loginText=${info.loginText}; orderDetails=${info.hasOrderDetails}`;
+      if (nav.status >= 400) return fail(check, summary, `Shared work-order page returned HTTP ${nav.status}.`, evidence);
+      if (info.hasOrderDetails) return fail(check, summary, "Order details rendered before login.", evidence);
+      if (!info.loginText || info.visibleInputs < 1) return fail(check, summary, `No login UI detected. Page: "${info.textSample}"`, evidence);
+      return pass(check, summary, "Shared work-order route shows login first and hides order details.", evidence);
+    },
+  });
+
   // Client Studio login gate
   browserDefs.push({
     id: "studio-login",
