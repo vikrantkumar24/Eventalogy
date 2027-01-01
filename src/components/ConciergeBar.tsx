@@ -11,7 +11,7 @@ export default function ConciergeBar() {
   const pathname = usePathname() || "";
   if (pathname.startsWith("/masoom-sharma")) return null;
 
-  const hideBarOn = pathname.startsWith("/app");
+  const hideBarOn = pathname.startsWith("/app") || pathname.startsWith("/partner");
   const hideFloatingOn = pathname.startsWith("/app");
 
   return (

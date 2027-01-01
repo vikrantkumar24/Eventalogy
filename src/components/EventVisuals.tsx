@@ -228,7 +228,7 @@ export default function EventVisuals() {
             {/* Single Bold Segmented Horizontal Bar (nowadays.ai style) */}
             <div className="space-y-2">
               <div
-                className="flex h-12 w-full gap-1 overflow-hidden rounded-2xl sm:h-14"
+                className="flex h-14 w-full gap-1.5 rounded-2xl py-1 sm:h-16"
                 role="img"
                 aria-label={`${profile.label} sample budget split bar`}
               >
@@ -250,9 +250,9 @@ export default function EventVisuals() {
                       onMouseLeave={() => setHoverSlice(null)}
                       onClick={() => setSelectedSlice((prev) => (prev === s.key ? null : s.key))}
                       aria-label={`${s.label}: ${s.pct}%`}
-                      className={`relative flex h-full min-w-[34px] cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold tabular-nums transition-transform sm:text-sm ${
+                      className={`relative flex h-full min-w-[38px] cursor-pointer items-center justify-center rounded-xl text-xs font-extrabold tabular-nums transition-transform sm:text-sm ${
                         s.color === "#D4AF37" ? "text-ink" : "text-white"
-                      } ${isActive ? "ring-2 ring-ink/30 ring-offset-2 ring-offset-surface" : ""}`}
+                      } ${isActive ? "ring-2 ring-ink/35 ring-offset-2 ring-offset-surface" : ""}`}
                       style={{ backgroundColor: s.color }}
                     >
                       {s.pct}%
@@ -278,9 +278,9 @@ export default function EventVisuals() {
                     onMouseEnter={() => setHoverSlice(s.key)}
                     onMouseLeave={() => setHoverSlice(null)}
                     onClick={() => setSelectedSlice((prev) => (prev === s.key ? null : s.key))}
-                    className={`flex w-full items-center justify-between gap-4 py-3.5 text-left transition ${
+                    className={`flex w-full items-center justify-between gap-4 rounded-xl px-2.5 py-3.5 text-left transition ${
                       dimmed ? "opacity-45" : "opacity-100"
-                    } ${isActive ? "bg-background/70 px-3 -mx-3 rounded-xl" : ""}`}
+                    } ${isActive ? "bg-background ring-1 ring-ink/10" : "hover:bg-background/60"}`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span

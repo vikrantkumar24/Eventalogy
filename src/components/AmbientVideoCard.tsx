@@ -11,6 +11,7 @@ interface AmbientVideoCardProps {
   badge?: string;
   aspectClass?: string;
   className?: string;
+  preload?: "none" | "metadata" | "auto";
 }
 
 export default function AmbientVideoCard({
@@ -21,6 +22,7 @@ export default function AmbientVideoCard({
   badge,
   aspectClass = "aspect-[9/16]",
   className = "",
+  preload = "none",
 }: AmbientVideoCardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -39,38 +41,52 @@ export default function AmbientVideoCard({
   useEffect(() => {
     const el = containerRef.current;
     const vid = videoRef.current;
-    if (!el || !vid || reducedMotion || userPaused) return;
+    if (!el || !vid) return;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting);
-        if (visible) {
-          vid.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
-        } else {
-          vid.pause();
-          setPlaying(false);
-        }
-      },
-      { threshold: 0.25 }
-    );
+    const handlePlay = () => setPlaying(true);
+    const handlePause = () => setPlaying(false);
+    vid.addEventListener("play", handlePlay);
+    vid.addEventListener("pause", handlePause);
 
-    io.observe(el);
+    let cancelled = false;
+    let io: IntersectionObserver | null = null;
+
+    if (!reducedMotion && !userPaused) {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (cancelled) return;
+          const visible = entries.some((entry) => entry.isIntersecting);
+          if (visible) {
+            vid.play().catch(() => {
+              if (!cancelled) setPlaying(false);
+            });
+          } else {
+            vid.pause();
+          }
+        },
+        { threshold: 0.2 }
+      );
+      io.observe(el);
+    }
+
     return () => {
-      io.disconnect();
+      cancelled = true;
+      io?.disconnect();
+      vid.removeEventListener("play", handlePlay);
+      vid.removeEventListener("pause", handlePause);
       vid.pause();
     };
-  }, [reducedMotion, userPaused]);
+  }, [reducedMotion, userPaused, src]);
 
   const togglePlay = () => {
     const vid = videoRef.current;
     if (!vid) return;
-    if (playing) {
+    if (!vid.paused) {
       vid.pause();
-      setPlaying(false);
       setUserPaused(true);
     } else {
       setUserPaused(false);
-      vid.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+      vid.play().catch(() => setPlaying(false));
     }
   };
 
@@ -86,7 +102,7 @@ export default function AmbientVideoCard({
         muted
         loop
         playsInline
-        preload="none"
+        preload={preload}
         aria-label={title}
         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
       />
@@ -102,7 +118,7 @@ export default function AmbientVideoCard({
         type="button"
         onClick={togglePlay}
         aria-label={playing ? `Pause ${title}` : `Play ${title}`}
-        className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition hover:border-[#D4AF37] hover:bg-black/80"
+        className="absolute right-3.5 top-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition hover:border-[#D4AF37] hover:bg-black/80"
       >
         {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
       </button>

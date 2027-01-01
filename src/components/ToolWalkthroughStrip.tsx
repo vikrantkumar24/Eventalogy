@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ArrowRight, Pause, Play } from "lucide-react";
 import AmbientVideoCard from "@/components/AmbientVideoCard";
 
@@ -50,7 +50,7 @@ export default function ToolWalkthroughStrip({
     const id = setInterval(() => {
       if (document.hidden) return;
       setActiveIdx((prev) => (prev + 1) % TOOL_CLIPS.length);
-    }, 6500);
+    }, 8500);
     return () => clearInterval(id);
   }, [auto]);
 
@@ -79,7 +79,7 @@ export default function ToolWalkthroughStrip({
               <button
                 type="button"
                 onClick={() => setAuto((v) => !v)}
-                aria-label={auto ? "Pause auto tour" : "Resume auto tour"}
+                aria-label={auto ? "Stop auto-cycling steps" : "Enable auto-cycling steps"}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
                   dark
                     ? "border-white/15 text-white/75 hover:border-[#D4AF37]"
@@ -87,7 +87,7 @@ export default function ToolWalkthroughStrip({
                 }`}
               >
                 {auto ? <Pause className="h-2.5 w-2.5" /> : <Play className="h-2.5 w-2.5" />}
-                <span>{auto ? "Auto" : "Paused"}</span>
+                <span>{auto ? "Auto-cycle" : "Manual"}</span>
               </button>
             </div>
 
@@ -165,7 +165,7 @@ export default function ToolWalkthroughStrip({
                         key={`bar-${activeIdx}`}
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: 1 }}
-                        transition={{ duration: 6.5, ease: "linear" }}
+                        transition={{ duration: 8.5, ease: "linear" }}
                         style={{ transformOrigin: "0% 50%" }}
                         className="absolute inset-x-0 bottom-0 h-[2px] bg-[#D4AF37]"
                       />
@@ -208,25 +208,23 @@ export default function ToolWalkthroughStrip({
                   : "border-ink/10 bg-[#141518] shadow-card"
               }`}
             >
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={active.src}
-                  initial={{ opacity: 0.2, scale: 0.985 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0.2, scale: 0.99 }}
-                  transition={{ duration: 0.28, ease: "easeOut" }}
-                >
-                  <AmbientVideoCard
-                    src={active.src}
-                    poster={active.poster}
-                    badge={`${active.num} · ${active.label}`}
-                    title={active.title}
-                    subtitle={active.subtitle}
-                    aspectClass="aspect-[16/10]"
-                    className="rounded-[1.35rem] border-white/10"
-                  />
-                </motion.div>
-              </AnimatePresence>
+              <motion.div
+                key={active.src}
+                initial={{ opacity: 0.72 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.22, ease: "easeOut" }}
+              >
+                <AmbientVideoCard
+                  src={active.src}
+                  poster={active.poster}
+                  badge={`${active.num} · ${active.label}`}
+                  title={active.title}
+                  subtitle={active.subtitle}
+                  aspectClass="aspect-[16/10]"
+                  preload="metadata"
+                  className="rounded-[1.35rem] border-white/10"
+                />
+              </motion.div>
             </div>
             <p
               className={`mt-3 text-right text-[11px] ${

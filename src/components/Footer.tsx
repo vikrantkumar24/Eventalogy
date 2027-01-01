@@ -51,7 +51,7 @@ export default function Footer() {
   if (pathname?.startsWith("/masoom-sharma")) return null;
 
   return (
-    <footer className="relative z-10 overflow-hidden bg-ink px-4 pb-24 pt-16 text-slate-300 sm:px-6 md:pb-12 lg:px-8">
+    <footer className="relative z-10 overflow-hidden bg-ink px-4 pb-28 pt-16 text-slate-300 sm:px-6 md:pb-12 lg:px-8">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent" />
       <div
         className="pointer-events-none absolute inset-0"
