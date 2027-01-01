@@ -59,6 +59,64 @@ export function getCodeProfile(name) {
   return CODE_PROFILES[name] || CODE_PROFILES["IBC-2021"];
 }
 
+/**
+ * Planning ratios for large / grand events (report §2.5 services and the
+ * 1 Jan 2027 grand-wedding fix). Planning checks only, not legal certification.
+ */
+export const GRAND_EVENT_RATIOS = Object.freeze({
+  egressMmPerPerson: 5.08,
+  barFrontMetersPer100Guests: 1.5,
+  barCounterWidthM: 2.5,
+  guestsPerBuffetCounter: 150,
+  guestsPerToiletUnit: 50,
+  guestsPerFoodStall: 500,
+  largeBanquetMinSeatsPerTable: 10,
+  grandWeddingMinGuests: 1000,
+  grandWeddingMinStageWidthM: 18,
+  grandWeddingMinStageDepthM: 8,
+  grandWeddingMinDanceSideM: 15,
+});
+
+/** Interior circulation stats for scoring (cross aisles, service lanes). */
+export function getAisleStats(plan) {
+  const aisles = Array.isArray(plan?.aisles) ? plan.aisles : [];
+  const widths = aisles
+    .map((a) => Number(a?.widthM ?? Math.min(Number(a?.width) || 0, Number(a?.depth) || 0)))
+    .filter((n) => Number.isFinite(n));
+  const crossAisles = aisles.filter(
+    (a) =>
+      a?.type === "cross_aisle" &&
+      a?.id !== "aisle-cross" &&
+      !/front/i.test(String(a?.label || ""))
+  );
+  const crossBands = new Set(
+    crossAisles.map((a) => Math.round((Number(a?.y) || 0) * 10) / 10)
+  );
+  const serviceLanes = aisles.filter(
+    (a) =>
+      a?.type === "service_aisle" ||
+      /service.*lane|catering lane/i.test(String(a?.label || ""))
+  );
+  const centerAisles = aisles.filter((a) => a?.type === "center_aisle");
+  return {
+    count: aisles.length,
+    minWidthM: widths.length ? round3(Math.min(...widths)) : 0,
+    crossAisleCount: crossAisles.length,
+    crossAisleBands: crossBands.size,
+    crossAisleMinWidthM: crossAisles.length
+      ? round3(
+          Math.min(
+            ...crossAisles.map((a) =>
+              Number(a?.widthM ?? Math.min(Number(a?.width) || 0, Number(a?.depth) || 0))
+            )
+          )
+        )
+      : 0,
+    serviceLaneCount: serviceLanes.length,
+    centerAisleCount: centerAisles.length,
+  };
+}
+
 export function round3(n) {
   return Math.round(n * 1000) / 1000;
 }

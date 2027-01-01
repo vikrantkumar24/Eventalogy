@@ -11,6 +11,7 @@
 import {
   checkGeometry,
   computeOccupantLoad,
+  getAisleStats,
   getAreaStats,
   getCodeProfile,
   getExitStats,
@@ -110,6 +111,18 @@ export function categorizeObject(obj) {
   }
   if (/\bphoto booth\b|\b360 booth\b|\bphoto backdrop\b|\bphoto moment\b/.test(norm)) {
     return "photo_booth";
+  }
+  if (/\bmandap\b/.test(norm)) {
+    return "mandap";
+  }
+  if (/\bentry gate\b|\bentry arch\b|\bwelcome gate\b|\bwelcome arch\b/.test(norm)) {
+    return "entry_gate";
+  }
+  if (/\brunway\b|\bstage ramp\b|\bstage thrust\b/.test(norm)) {
+    return "runway";
+  }
+  if (/\bbackdrop\b|\bfloral\b|\bdecor\b|\bcenterpiece\b|\bwalkway\b/.test(norm)) {
+    return "decor";
   }
   if (
     type === "exhibition_booth" ||
@@ -231,6 +244,8 @@ function collectRequirementMetrics(plan, requirement, ctx) {
       count: seatObjects.length > 0 ? seatObjects.length : stats.providedCapacity > 0 ? 1 : 0,
       present: stats.providedCapacity > 0,
       seats: stats.providedCapacity,
+      minSeatsPerTable: 0,
+      maxSeatsPerTable: 0,
       totalAreaM2: seatObjects.reduce((sum, o) => sum + (Number(o.width) || 0) * (Number(o.depth) || 0), 0),
       totalLengthM: 0,
       maxWidthM: Math.max(0, ...seatObjects.map((o) => Number(o.width) || 0)),
@@ -248,11 +263,14 @@ function collectRequirementMetrics(plan, requirement, ctx) {
         : groups.get(requirement.category) || [];
   // "exhibition_booth" objects also match "booth" shorthand if a benchmark uses it.
   const present = matching.length > 0;
+  const tableSeats = matching.map((o) => Number(o?.metadata?.seats) || 0);
   return {
     matching,
     count: matching.length,
     present,
     seats: matching.reduce((sum, o) => sum + (Number(o?.metadata?.seats) || 0), 0),
+    minSeatsPerTable: tableSeats.length ? Math.min(...tableSeats) : 0,
+    maxSeatsPerTable: tableSeats.length ? Math.max(...tableSeats) : 0,
     totalAreaM2: round3(
       matching.reduce((sum, o) => sum + (Number(o.width) || 0) * (Number(o.depth) || 0), 0)
     ),
@@ -279,7 +297,26 @@ export function checkRequirement(plan, requirement, ctx = {}) {
   };
 
   if (req.minCount !== undefined) addCheck("minCount", metrics.count, req.minCount, "count", "OBJECT_COUNT_LOW");
+  if (req.maxCount !== undefined) {
+    checks.push({
+      name: "maxCount",
+      actual: metrics.count,
+      expected: req.maxCount,
+      unit: "count",
+      ok: metrics.count <= req.maxCount + 1e-6,
+      code: "OBJECT_COUNT_HIGH",
+    });
+  }
   if (req.minSeats !== undefined) addCheck("minSeats", metrics.seats, req.minSeats, "seats", "SEATING_CAPACITY_LOW");
+  if (req.minSeatsPerTable !== undefined) {
+    addCheck(
+      "minSeatsPerTable",
+      metrics.minSeatsPerTable,
+      req.minSeatsPerTable,
+      "seats/table",
+      "TABLE_SEAT_SIZE_LOW"
+    );
+  }
   if (req.minWidthM !== undefined) addCheck("minWidthM", metrics.maxWidthM, req.minWidthM, "m", "OBJECT_TOO_SMALL");
   if (req.minDepthM !== undefined) addCheck("minDepthM", metrics.maxDepthM, req.minDepthM, "m", "OBJECT_TOO_SMALL");
   if (req.minHeightM !== undefined) addCheck("minHeightM", metrics.maxHeightM, req.minHeightM, "m", "OBJECT_TOO_SMALL");
@@ -296,6 +333,9 @@ export function checkRequirement(plan, requirement, ctx = {}) {
   let ratio = 0;
   if (!missing && checks.length > 0) {
     const ratios = checks.map((c) => {
+      if (c.name === "maxCount") {
+        return c.ok ? 1 : clamp(c.expected / Math.max(1, c.actual), 0, 1);
+      }
       if (c.name === "minTotalAreaM2" && req.recommendedAreaM2 > c.expected) {
         if (c.actual < c.expected) return 0.5 * ratioAtLeast(c.actual, c.expected);
         return clamp(c.actual / req.recommendedAreaM2, 0, 1);
@@ -332,7 +372,10 @@ export function checkRequirement(plan, requirement, ctx = {}) {
     const first = failedHard[0];
     const code = first.code || "REQUIREMENT_NOT_MET";
     const details = failedHard
-      .map((c) => `${c.name} ${fmt(c.actual)} ${c.unit} < ${fmt(c.expected)} ${c.unit}`)
+      .map(
+        (c) =>
+          `${c.name} ${fmt(c.actual)} ${c.unit} ${c.code === "OBJECT_COUNT_HIGH" ? ">" : "<"} ${fmt(c.expected)} ${c.unit}`
+      )
       .join("; ");
     faults.push(
       makeFault(
@@ -345,6 +388,7 @@ export function checkRequirement(plan, requirement, ctx = {}) {
           actual: {
             count: metrics.count,
             seats: metrics.seats,
+            minSeatsPerTable: metrics.minSeatsPerTable,
             totalAreaM2: metrics.totalAreaM2,
             totalLengthM: metrics.totalLengthM,
             maxWidthM: metrics.maxWidthM,
@@ -392,6 +436,7 @@ export function checkRequirement(plan, requirement, ctx = {}) {
     metrics: {
       count: metrics.count,
       seats: metrics.seats,
+      minSeatsPerTable: metrics.minSeatsPerTable,
       totalAreaM2: metrics.totalAreaM2,
       totalLengthM: metrics.totalLengthM,
       maxWidthM: metrics.maxWidthM,
@@ -407,7 +452,9 @@ function pickThresholds(req) {
   const out = {};
   for (const key of [
     "minCount",
+    "maxCount",
     "minSeats",
+    "minSeatsPerTable",
     "minWidthM",
     "minDepthM",
     "minHeightM",
@@ -1118,7 +1165,79 @@ export function scoreValidationEgress(plan, benchmark, ctx) {
   } else {
     aisleRatio = 1;
   }
-  const aisleEarned = aisleMax * clamp(aisleRatio, 0, 1);
+  let aisleEarned = aisleMax * clamp(aisleRatio, 0, 1);
+  const aisleStats = getAisleStats(plan);
+  const expectedCross = expected.crossAisles;
+  let crossAisleRatio = 1;
+  if (expectedCross) {
+    const minCrossCount = Number(expectedCross.minCount) || 0;
+    const minCrossWidthM = Number(expectedCross.minWidthM) || 0;
+    const crossCountRatio = minCrossCount > 0 ? ratioAtLeast(aisleStats.crossAisleBands, minCrossCount) : 1;
+    const crossWidthRatio =
+      minCrossWidthM > 0
+        ? aisleStats.crossAisleCount > 0
+          ? ratioAtLeast(aisleStats.crossAisleMinWidthM, minCrossWidthM)
+          : 0
+        : 1;
+    crossAisleRatio = Math.min(crossCountRatio, crossWidthRatio);
+    if (minCrossCount > 0 && aisleStats.crossAisleBands < minCrossCount) {
+      faults.push(
+        makeFault(
+          "CROSS_AISLE_MISSING",
+          "error",
+          "aisle",
+          `${benchmark.id}: plan has ${aisleStats.crossAisleBands} interior cross-aisle band(s); at least ${minCrossCount} required for large seated layouts.`,
+          {
+            expected: minCrossCount,
+            actual: aisleStats.crossAisleBands,
+            action:
+              "Add interior cross aisles at regular row intervals (plus a main central aisle) so no uninterrupted table block forms.",
+            files: ACTION_FILES.aisle,
+          }
+        )
+      );
+    }
+    if (minCrossWidthM > 0 && aisleStats.crossAisleCount > 0 && aisleStats.crossAisleMinWidthM < minCrossWidthM - 0.001) {
+      faults.push(
+        makeFault(
+          "CROSS_AISLE_TOO_NARROW",
+          "error",
+          "aisle",
+          `${benchmark.id}: narrowest interior cross aisle is ${fmt(aisleStats.crossAisleMinWidthM)}m; minimum ${fmt(minCrossWidthM)}m.`,
+          {
+            expected: minCrossWidthM,
+            actual: aisleStats.crossAisleMinWidthM,
+            action: "Widen interior cross aisles to at least 1.2–1.5m and re-pack tables around them.",
+            files: ACTION_FILES.aisle,
+          }
+        )
+      );
+    }
+    if (expectedCross.minServiceLanes !== undefined) {
+      const minLanes = Number(expectedCross.minServiceLanes) || 0;
+      if (aisleStats.serviceLaneCount < minLanes) {
+        crossAisleRatio = Math.min(
+          crossAisleRatio,
+          ratioAtLeast(aisleStats.serviceLaneCount, minLanes)
+        );
+        faults.push(
+          makeFault(
+            "SERVICE_LANE_MISSING",
+            "error",
+            "aisle",
+            `${benchmark.id}: plan has ${aisleStats.serviceLaneCount} service/catering lane(s); at least ${minLanes} required.`,
+            {
+              expected: minLanes,
+              actual: aisleStats.serviceLaneCount,
+              action: "Reserve a service/catering lane along or through the seating zone for catering and back-of-house movement.",
+              files: ACTION_FILES.aisle,
+            }
+          )
+        );
+      }
+    }
+    aisleEarned = aisleEarned * clamp(crossAisleRatio, 0, 1);
+  }
 
   const earned = clamp(exitEarned + valEarned + aisleEarned, 0, max);
   return {
@@ -1152,6 +1271,11 @@ export function scoreValidationEgress(plan, benchmark, ctx) {
         recommendedM: aisleRec,
         count: aisles.length,
         ratio: round3(aisleRatio),
+        crossAisleBands: aisleStats.crossAisleBands,
+        crossAisleMinWidthM: aisleStats.crossAisleMinWidthM,
+        serviceLaneCount: aisleStats.serviceLaneCount,
+        centerAisleCount: aisleStats.centerAisleCount,
+        crossAisleRatio: round3(crossAisleRatio),
       },
     },
     faults,

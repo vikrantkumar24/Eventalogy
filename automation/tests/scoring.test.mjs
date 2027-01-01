@@ -20,6 +20,7 @@ import {
 import {
   checkGeometry as checkGeometryFromStandards,
   computeOccupantLoad,
+  getAisleStats,
   getAreaStats,
   getCodeProfile,
   getExitStats,
@@ -62,6 +63,7 @@ test("benchmark library has at least 10 realistic presets and valid schema", () 
     "FEST-5000",
     "CAMPUS-1500",
     "JOBFAIR-1000",
+    "WR-5000-GRAND",
   ]) {
     assert.ok(ids.has(required), `missing benchmark ${required}`);
   }
@@ -383,4 +385,107 @@ test("aggregateFaults groups by code, prioritises errors and adds recommendation
   assert.equal(summary.passedCount, 0); // both carry the FEE_API_FAILED error
   assert.equal(summary.failedCount, 2);
   assert.ok(summary.averageScore > 0 && summary.averageScore < 100);
+});
+
+/* -------------------------------------------------------------------------- */
+/* Grand wedding (WR-5000-GRAND)                                              */
+/* -------------------------------------------------------------------------- */
+
+const BENCH_GRAND = benchmarks.find((b) => b.id === "WR-5000-GRAND");
+const GRAND_PLAN = loadFixture("live-WR-5000-GRAND").plan;
+const GRAND_FEE = {
+  requestStatus: "ok",
+  status: 200,
+  body: { tier: "tier_3", planningFee: 19999, threeDMode: "included", currency: "INR" },
+};
+
+test("WR-5000-GRAND preset declares grand-wedding scale expectations", () => {
+  assert.ok(BENCH_GRAND, "WR-5000-GRAND benchmark must exist");
+  assert.equal(BENCH_GRAND.request.eventType, "wedding");
+  assert.equal(BENCH_GRAND.request.guestCount, 5000);
+  assert.equal(BENCH_GRAND.request.layoutMode, "banquet");
+  assert.equal(BENCH_GRAND.request.room.lengthM, 118);
+  assert.equal(BENCH_GRAND.request.room.widthM, 120);
+  assert.equal(BENCH_GRAND.request.room.openSky, true);
+  assert.ok(BENCH_GRAND.request.room.exits.length >= 6);
+  assert.ok(BENCH_GRAND.expected.minTotalExitWidthM >= 25);
+  assert.ok(BENCH_GRAND.expected.crossAisles.minCount >= 3);
+  const req = (category) => BENCH_GRAND.expected.requirements.find((r) => r.category === category);
+  assert.ok(req("stage").minWidthM >= 18);
+  assert.ok(req("stage").minDepthM >= 8);
+  assert.equal(req("tables").minSeatsPerTable, 10);
+  assert.ok(req("bar").minCount >= 20);
+  assert.ok(req("toilets").minCount >= 50);
+  for (const category of ["mandap", "decor", "entry_gate", "green_room", "security", "registration", "food_stall"]) {
+    assert.ok(req(category), `WR-5000-GRAND needs ${category} requirement`);
+  }
+});
+
+test("categorizeObject maps grand-wedding features", () => {
+  assert.equal(categorizeObject({ type: "mandap", label: "Mandap / ceremonial canopy" }), "mandap");
+  assert.equal(categorizeObject({ type: "entry_gate", label: "Grand entry gate / welcome arch" }), "entry_gate");
+  assert.equal(categorizeObject({ type: "stage_runway", label: "Stage runway / access ramp" }), "runway");
+  assert.equal(categorizeObject({ type: "stage_backdrop", label: "Stage backdrop & floral wall" }), "decor");
+  assert.equal(categorizeObject({ type: "decor_piece", label: "Floral walkway & centerpiece decor" }), "decor");
+  assert.equal(categorizeObject({ type: "security_post", label: "Security post / bag check" }), "security");
+  assert.equal(categorizeObject({ type: "truss", label: "Stage truss & event lighting rig" }), "truss");
+  assert.equal(categorizeObject({ type: "led_wall", label: "LED wall / video screen" }), "led_wall");
+});
+
+test("checkRequirement enforces table count ceiling and 10-seat table minimum", () => {
+  const tablesReq = BENCH_GRAND.expected.requirements.find((r) => r.category === "tables");
+  const ok = checkRequirement(GRAND_PLAN, tablesReq, { benchmarkId: "WR-5000-GRAND" });
+  assert.equal(ok.met, true);
+  assert.equal(ok.ratio, 1);
+  assert.equal(ok.metrics.minSeatsPerTable, 10);
+
+  const eightSeat = clone(GRAND_PLAN);
+  eightSeat.objects.find((o) => o.type === "round_table").metadata.seats = 8;
+  const seatFail = checkRequirement(eightSeat, tablesReq, { benchmarkId: "WR-5000-GRAND" });
+  assert.equal(seatFail.met, false);
+  assert.ok(seatFail.faults.some((f) => f.code === "TABLE_SEAT_SIZE_LOW"));
+
+  const tooMany = clone(GRAND_PLAN);
+  const tableTemplate = tooMany.objects.find((o) => o.type === "round_table");
+  for (let i = 0; i < 60; i++) {
+    tooMany.objects.push({ ...clone(tableTemplate), id: `extra-table-${i}`, label: `Extra table ${i}` });
+  }
+  const countFail = checkRequirement(tooMany, tablesReq, { benchmarkId: "WR-5000-GRAND" });
+  assert.equal(countFail.met, false);
+  assert.ok(countFail.faults.some((f) => f.code === "OBJECT_COUNT_HIGH"));
+});
+
+test("grand-wedding fixture scores 100 with clean egress, aisles and validation", () => {
+  const aisleStats = getAisleStats(GRAND_PLAN);
+  assert.ok(aisleStats.crossAisleBands >= 3, `expected >=3 interior cross-aisle bands, got ${aisleStats.crossAisleBands}`);
+  assert.ok(aisleStats.serviceLaneCount >= 1);
+  assert.ok(aisleStats.centerAisleCount >= 1);
+  assert.ok(aisleStats.minWidthM >= 1.5);
+  const exitStats = getExitStats(GRAND_PLAN);
+  assert.ok(exitStats.count >= 6);
+  assert.ok(exitStats.totalWidthM >= 25.4);
+  const result = scorePlan(GRAND_PLAN, BENCH_GRAND, { feeResult: GRAND_FEE, source: "fixture" });
+  assert.equal(result.passed, true, JSON.stringify(result.faults.slice(0, 5)));
+  assert.equal(result.errorCount, 0);
+  assert.equal(result.warningCount, 0, JSON.stringify(result.faults.filter((f) => f.severity === "warning")));
+  assert.equal(result.score, 100);
+  assert.equal(result.grade, "A");
+  assert.equal(result.metrics.categoryCounts.tables, 500);
+  assert.equal(result.metrics.categoryCounts.mandap, 1);
+  assert.equal(result.metrics.categoryCounts.entry_gate, 1);
+  assert.equal(result.metrics.categoryCounts.security, 4);
+  assert.equal(result.metrics.categoryCounts.green_room, 2);
+  assert.equal(result.metrics.categoryCounts.registration, 2);
+});
+
+test("grand-wedding scoring flags missing cross aisles and service lane", () => {
+  const stripped = clone(GRAND_PLAN);
+  stripped.aisles = stripped.aisles.filter(
+    (a) => a.type !== "service_aisle" && !/^aisle-interior-cross/.test(a.id)
+  );
+  const result = scorePlan(stripped, BENCH_GRAND, { feeResult: GRAND_FEE, source: "fixture" });
+  assert.equal(result.passed, false);
+  const codes = new Set(result.faults.map((f) => f.code));
+  assert.ok(codes.has("CROSS_AISLE_MISSING"));
+  assert.ok(codes.has("SERVICE_LANE_MISSING"));
 });
