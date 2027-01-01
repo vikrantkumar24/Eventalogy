@@ -115,7 +115,9 @@ Eventalogy/
 ├── firebase.json / .firebaserc        # Firebase project, Firestore rules/indexes & Hosting config
 ├── architecture_specifications/       # Active specs (handover, contracts, integrations, security)
 ├── archive/                           # Historical docs, old configs, legacy code (not deployed)
-├── skills/ + .agents/ + skills-lock.json # Eventology planner skill, AI client configs, agent skills
+├── skills/ + .agents/ + skills-lock.json # Eventology planner skill, AI configs, shared agent skills (see .agents/skills/README.md)
+├── docs/agent-academy/                 # Agent roster, department playbooks, self-training protocol, evaluation, learning log
+├── automation/                        # QA, architect benchmark, regression fixtures, self-improvement loop
 ├── video_studio/                      # Standalone AI Video Studio scripts/assets (not app runtime)
 ├── eventology_web/                    # Legacy Next.js skeleton (superseded by website worktree)
 │
