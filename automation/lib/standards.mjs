@@ -287,8 +287,12 @@ export function checkGeometry(plan) {
     valid.push({ obj, rect: r });
   }
 
+  // Overhead structures (marquee/hangar roof) may span over furniture and
+  // aisles without blocking them; only solid footprints collide.
+  const solid = valid.filter((v) => v.obj?.metadata?.overhead !== true);
+
   // Sweep-line style overlap check on footprint rectangles.
-  const sorted = [...valid].sort((a, b) => a.rect.x - b.rect.x);
+  const sorted = [...solid].sort((a, b) => a.rect.x - b.rect.x);
   for (let i = 0; i < sorted.length; i++) {
     const a = sorted[i];
     for (let j = i + 1; j < sorted.length; j++) {
