@@ -7,6 +7,7 @@ import type { User } from "firebase/auth";
 import {
   AlertTriangle,
   ArrowLeft,
+  Boxes,
   Building2,
   ClipboardList,
   LayoutDashboard,
@@ -35,6 +36,7 @@ const NAV_ITEMS = [
   { href: "/admin/partners", label: "Partners", icon: Building2, exact: false },
   { href: "/admin/partner-leads", label: "Partner leads", icon: Users, exact: false },
   { href: "/admin/work-orders", label: "Work orders", icon: ClipboardList, exact: false },
+  { href: "/admin/components", label: "3D components", icon: Boxes, exact: false },
   { href: "/admin/outbox", label: "Outbox", icon: Send, exact: false },
 ];
 
