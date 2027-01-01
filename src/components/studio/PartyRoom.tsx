@@ -10,9 +10,12 @@ import {
   Link2,
   Loader2,
   Lock,
+  MessageCircle,
   Plus,
   RefreshCw,
   RotateCw,
+  Send,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -20,10 +23,11 @@ import { getIdTokenSafe } from "@/components/wedding3d/firebaseAuth";
 import { BUILTIN_LIBRARY, libraryItemToAddObject } from "@/components/wedding3d/library";
 import type { DesignObject, DesignPlan, LibraryItem, RevisionOp } from "@/components/wedding3d/types";
 import { findFreeSpots, libraryTemplate, validatePlacement } from "@/components/wedding3d/validation";
-import { listDesigns } from "@/components/wedding3d/api";
+import { listDesigns, StudioApiError } from "@/components/wedding3d/api";
 import PlanCanvas from "./PlanCanvas";
 import { useStudioSession } from "./StudioSession";
 import {
+  askPartyAi,
   completePartyRoom,
   createPartyRoom,
   finalizeParty,
@@ -31,9 +35,12 @@ import {
   getPartyRoom,
   joinPartyRoom,
   listMyPartyRooms,
+  listPartyMessages,
   revisePartyDesign,
+  sendPartyMessage,
   setPartyLocked,
   updatePartyMember,
+  type PartyMessage,
   type PartyRoom,
 } from "./studioApi";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
@@ -55,6 +62,69 @@ function roleTone(role: string): string {
   if (role === "owner") return "border-[#5a4826] bg-[#221a10] text-[#f2d593]";
   if (role === "editor") return "border-[#2b4a36] bg-[#12241a] text-[#8fe3b3]";
   return "border-[#3a3024] bg-[#17120e] text-[#c9bca6]";
+}
+
+function formatMessageTime(iso?: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+  return sameDay
+    ? date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleString("en-IN", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+}
+
+function messageTimeValue(iso?: string): number {
+  if (!iso) return Number.NaN;
+  const value = new Date(iso).getTime();
+  return Number.isNaN(value) ? Number.NaN : value;
+}
+
+function appendMessages(prev: PartyMessage[], incoming: PartyMessage[]): PartyMessage[] {
+  const seen = new Set(prev.map((message) => message.messageId));
+  const next = [...prev];
+  for (const message of incoming) {
+    if (!message) continue;
+    if (seen.has(message.messageId)) continue;
+    seen.add(message.messageId);
+    next.push(message);
+  }
+  next.sort((a, b) => {
+    const ta = messageTimeValue(a.createdAt);
+    const tb = messageTimeValue(b.createdAt);
+    if (Number.isNaN(ta) || Number.isNaN(tb)) return 0;
+    return ta - tb;
+  });
+  return next;
+}
+
+function sameMessageList(a: PartyMessage[], b: PartyMessage[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index].messageId !== b[index].messageId || a[index].text !== b[index].text) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isAiMessage(message: PartyMessage): boolean {
+  return message.kind === "ai" || message.senderRole === "ai";
+}
+
+function messageBubbleTone(message: PartyMessage): string {
+  if (isAiMessage(message)) {
+    return "border-[#8a6a2f] bg-gradient-to-br from-[#2a2012] to-[#1a140d] text-[#f7e9c8]";
+  }
+  if (message.senderRole === "owner") return "border-[#5a4826] bg-[#221a10] text-[#f4e8cf]";
+  if (message.senderRole === "editor") return "border-[#2b4a36] bg-[#12241a] text-[#dff3e6]";
+  return "border-[#3a3024] bg-[#17120e] text-[#e5dccb]";
 }
 
 export default function PartyRoom() {
@@ -89,6 +159,16 @@ export default function PartyRoom() {
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const [messages, setMessages] = useState<PartyMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [chatReloadTick, setChatReloadTick] = useState(0);
+  const [chatText, setChatText] = useState("");
+  const [chatSending, setChatSending] = useState(false);
+  const [aiAsking, setAiAsking] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const messagesListRef = useRef<HTMLDivElement | null>(null);
 
   const bootRef = useRef(false);
 
@@ -254,7 +334,13 @@ export default function PartyRoom() {
       await openRoomById(targetId, joined.id ? joined : null);
       setJoinCode("");
     } catch (error) {
-      setJoinError(errText(error, "Could not join this room. Check the code and try again."));
+      if (error instanceof StudioApiError && error.code === "PARTY_FULL") {
+        setJoinError(
+          "This room is full for its current plan. Paid event plans include 6 seats (owner + 5); unpaid preview rooms include 2 (owner + 1)."
+        );
+      } else {
+        setJoinError(errText(error, "Could not join this room. Check the code and try again."));
+      }
     } finally {
       setJoinBusy(false);
     }
@@ -276,7 +362,77 @@ export default function PartyRoom() {
     activeRoom?.status === "locked" ||
     isCompleted;
   const canEdit = (isOwner || myRole === "editor") && !isLocked && !isFinalized && !isCompleted;
-  const maxMembers = activeRoom?.maxMembers || 6;
+  const maxMembers =
+    activeRoom?.maxMembers && activeRoom.maxMembers > 0
+      ? activeRoom.maxMembers
+      : activeRoom?.planPaid === false
+        ? 2
+        : 6;
+  const planStatusText =
+    activeRoom?.planPaid === true
+      ? `Paid plan — ${maxMembers} seats included`
+      : activeRoom?.planPaid === false
+        ? `Unpaid preview — ${maxMembers} seats; confirm event plan for 6`
+        : `Up to ${maxMembers} seats included`;
+  const activeRoomId = activeRoom?.id || "";
+
+  useEffect(() => {
+    if (!token || !activeRoomId) {
+      setMessages([]);
+      setMessagesLoading(false);
+      setMessagesError(null);
+      setChatError(null);
+      return;
+    }
+    let cancelled = false;
+    setMessages([]);
+    setMessagesLoading(true);
+    setMessagesError(null);
+    setChatError(null);
+    listPartyMessages(token, activeRoomId)
+      .then((list) => {
+        if (!cancelled) setMessages(list);
+      })
+      .catch((error) => {
+        if (!cancelled) setMessagesError(errText(error, "Could not load the party chat."));
+      })
+      .finally(() => {
+        if (!cancelled) setMessagesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, activeRoomId, chatReloadTick]);
+
+  useEffect(() => {
+    if (!token || !activeRoomId) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const list = await listPartyMessages(token, activeRoomId);
+        if (cancelled) return;
+        setMessages((prev) => {
+          const merged = appendMessages(prev, list);
+          return sameMessageList(prev, merged) ? prev : merged;
+        });
+        setMessagesError(null);
+      } catch {
+        // Keep showing the messages already loaded if one background refresh fails.
+      }
+    };
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [token, activeRoomId]);
+
+  useEffect(() => {
+    const el = messagesListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, activeRoomId]);
 
   const inviteLink = activeRoom
     ? `${typeof window !== "undefined" ? window.location.origin : "https://studio.eventalogy.com"}${joinStudioPath(
@@ -391,6 +547,78 @@ export default function PartyRoom() {
       setActionError(errText(error, "Could not mark this event completed."));
     } finally {
       setActionBusy(null);
+    }
+  };
+
+  const handleChatError = (error: unknown, fallback: string) => {
+    const message = errText(error, fallback);
+    setChatError(message);
+    if (
+      error instanceof StudioApiError &&
+      (error.code === "PARTY_COMPLETED" || (error.status === 409 && /completed/i.test(message)))
+    ) {
+      setActiveRoom((prev) =>
+        prev ? { ...prev, completed: true, locked: true, status: "completed" } : prev
+      );
+    }
+  };
+
+  const sendChatMessage = async () => {
+    if (!token || !activeRoomId || chatSending || aiAsking || isCompleted) return;
+    const text = chatText.trim();
+    if (!text) return;
+    if (text.length > 2000) {
+      setChatError("Messages can be up to 2000 characters.");
+      return;
+    }
+    setChatSending(true);
+    setChatError(null);
+    try {
+      const message = await sendPartyMessage(token, activeRoomId, text);
+      setMessages((prev) => appendMessages(prev, [message]));
+      setChatText("");
+    } catch (error) {
+      handleChatError(error, "Could not send your message.");
+    } finally {
+      setChatSending(false);
+    }
+  };
+
+  const askStudAi = async () => {
+    if (!token || !activeRoomId || aiAsking || chatSending || isCompleted) return;
+    const prompt = chatText.trim();
+    if (!prompt) return;
+    if (prompt.length > 1500) {
+      setChatError(
+        "Stud AI questions can be up to 1500 characters. Shorten the question and try again."
+      );
+      return;
+    }
+    setAiAsking(true);
+    setChatError(null);
+    try {
+      const result = await askPartyAi(token, activeRoomId, prompt);
+      const incoming: PartyMessage[] = [];
+      if (result.userMessage) incoming.push(result.userMessage);
+      if (result.aiMessage) incoming.push(result.aiMessage);
+      if (incoming.length === 0 && result.reply) {
+        incoming.push({
+          messageId: `local-ai-${Date.now()}`,
+          partyId: activeRoomId,
+          senderUid: "stud_ai",
+          senderName: "Stud AI",
+          senderRole: "ai",
+          kind: "ai",
+          text: result.reply,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      if (incoming.length > 0) setMessages((prev) => appendMessages(prev, incoming));
+      setChatText("");
+    } catch (error) {
+      handleChatError(error, "Stud AI could not answer right now.");
+    } finally {
+      setAiAsking(false);
     }
   };
 
@@ -545,11 +773,14 @@ export default function PartyRoom() {
                   Plan together in a shared Party room
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#a99c88]">
-                  One paid event plan includes up to <strong className="text-[#f2d593]">6 people</strong>{" "}
-                  in the same Party room — shared plan, Stud AI context and history stay together
-                  until the event is completed. Owners and editors can move, rotate, add or remove
-                  pieces; viewers can watch live. The owner can lock edits, finalize the plan or mark
-                  the event completed when it is over.
+                  One paid event plan includes up to{" "}
+                  <strong className="text-[#f2d593]">6 people (owner + 5)</strong> in the same Party
+                  room — shared plan, party chat, Stud AI context and history stay together until the
+                  event is completed. An unpaid preview room allows 2 people (owner + 1). Everyone in
+                  the room can chat and ask Stud AI while the room is open or locked. Owners and
+                  editors can move, rotate, add or remove pieces; viewers can watch live. The owner
+                  can lock edits, finalize the plan or mark the event completed when it is over — the
+                  room then becomes read-only.
                 </p>
               </div>
 
@@ -565,7 +796,10 @@ export default function PartyRoom() {
                   <h2 className="mt-1 text-base font-bold text-[#f7f0e2]">Have an invite code?</h2>
                   <p className="mt-1 text-[11px] leading-relaxed text-[#8f8069]">
                     Enter the room code the owner shared with you. You will join as an editor with
-                    access to the shared plan; the owner can change your role to viewer at any time.
+                    access to the shared plan and party chat; the owner can change your role to
+                    viewer at any time. Paid event plans include{" "}
+                    <strong className="text-[#d6b25e]">6 seats (owner + 5)</strong>; unpaid preview
+                    rooms allow <strong className="text-[#d6b25e]">2 seats (owner + 1)</strong>.
                   </p>
                   <label className="mt-4 block">
                     <span className={LABEL}>Room code</span>
@@ -739,6 +973,19 @@ export default function PartyRoom() {
                               Shared plan
                             </span>
                           )}
+                          {typeof room.planPaid === "boolean" && (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 font-semibold ${
+                                room.planPaid
+                                  ? "border-[#2b4a36] bg-[#12241a] text-[#8fe3b3]"
+                                  : "border-[#5d4a27] bg-[#221a10] text-[#e6c27a]"
+                              }`}
+                            >
+                              {room.planPaid
+                                ? `Paid · ${room.maxMembers} seats`
+                                : `Preview · ${room.maxMembers} seats`}
+                            </span>
+                          )}
                         </div>
                       </button>
                     ))}
@@ -779,6 +1026,7 @@ export default function PartyRoom() {
               )}
 
               <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+                <div className="min-w-0 space-y-4">
                 {/* Design panel */}
                 <section className="min-w-0 rounded-3xl border border-[#3b3123] bg-[#110e0b] p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -795,6 +1043,15 @@ export default function PartyRoom() {
                           : activeRoom.designId
                             ? "Loading linked design…"
                             : "No design linked to this room yet."}
+                      </p>
+                      <p
+                        className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${
+                          activeRoom.planPaid === true
+                            ? "border-[#2b4a36] bg-[#12241a] text-[#8fe3b3]"
+                            : "border-[#5d4a27] bg-[#221a10] text-[#e6c27a]"
+                        }`}
+                      >
+                        <Gem className="h-3 w-3" /> {planStatusText}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -919,6 +1176,187 @@ export default function PartyRoom() {
                   )}
                 </section>
 
+                {/* Shared party chat + Stud AI */}
+                <section className="min-w-0 rounded-3xl border border-[#3b3123] bg-[#110e0b] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6b25e]">
+                        <MessageCircle className="h-3.5 w-3.5" /> Shared party chat
+                      </p>
+                      <h2 className="mt-1 text-base font-bold text-[#f7f0e2]">
+                        Chat with everyone &amp; Stud AI
+                      </h2>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#8f8069]">
+                        Owner, editors and viewers can all send messages and ask Stud AI about the
+                        shared plan. New messages refresh every few seconds.
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#4b3c23] bg-[#1c160e] px-2.5 py-1 text-[10px] font-semibold text-[#f2d593]">
+                      <Sparkles className="h-3 w-3" /> Stud AI
+                    </span>
+                  </div>
+
+                  {isCompleted && (
+                    <p className="mt-3 rounded-xl border border-[#4b3c23] bg-[#17120d] px-3 py-2 text-[11px] text-[#e6c27a]">
+                      This event is completed — the room and chat are read-only. You can still read
+                      the history below.
+                    </p>
+                  )}
+                  {!isCompleted && isLocked && (
+                    <p className="mt-3 rounded-xl border border-[#3a3024] bg-[#15110d] px-3 py-2 text-[11px] text-[#b8aa93]">
+                      This room is locked for plan edits — chat and Stud AI are still available.
+                    </p>
+                  )}
+
+                  <div
+                    ref={messagesListRef}
+                    className="mt-3 max-h-[360px] min-h-[160px] space-y-2.5 overflow-y-auto rounded-2xl border border-[#2c251c] bg-[#0d0b09] p-3"
+                    aria-live="polite"
+                    aria-label="Party chat messages"
+                  >
+                    {messagesLoading ? (
+                      <div className="flex h-[140px] items-center justify-center gap-2 text-xs text-[#b8aa93]">
+                        <Loader2 className="h-4 w-4 animate-spin text-[#d6b25e]" /> Loading party
+                        chat…
+                      </div>
+                    ) : messagesError && messages.length === 0 ? (
+                      <div className="flex h-[140px] flex-col items-center justify-center gap-2 px-4 text-center text-xs text-[#b8aa93]">
+                        <span>{messagesError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setChatReloadTick((n) => n + 1)}
+                          className="rounded-lg border border-[#3a3024] px-2.5 py-1 text-[10.5px] font-semibold text-[#e6c37c] transition hover:border-[#c9a24f]"
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : messages.length === 0 ? (
+                      <div className="flex h-[140px] items-center justify-center px-4 text-center text-xs text-[#8f8069]">
+                        No messages yet. Say hello, share an update, or ask Stud AI about the shared
+                        plan.
+                      </div>
+                    ) : (
+                      messages.map((message) => {
+                        const ai = isAiMessage(message);
+                        const mine =
+                          !ai && Boolean(message.senderUid) && message.senderUid === myUid;
+                        const time = formatMessageTime(message.createdAt);
+                        return (
+                          <div
+                            key={message.messageId}
+                            className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                          >
+                            <div
+                              className={`max-w-[92%] rounded-2xl border px-3 py-2 sm:max-w-[80%] ${messageBubbleTone(message)}`}
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {ai && <Sparkles className="h-3 w-3 text-[#e4bf72]" />}
+                                <span
+                                  className={`text-[11px] font-bold ${
+                                    ai ? "text-[#f2d593]" : "text-[#f7f0e2]"
+                                  }`}
+                                >
+                                  {message.senderName}
+                                </span>
+                                <span
+                                  className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                    ai
+                                      ? "border-[#8a6a2f] bg-[#2a2012] text-[#f2d593]"
+                                      : roleTone(message.senderRole)
+                                  }`}
+                                >
+                                  {ai ? "AI" : message.senderRole}
+                                </span>
+                                {mine && (
+                                  <span className="text-[9px] font-semibold text-[#9c8e79]">
+                                    (you)
+                                  </span>
+                                )}
+                                {time && (
+                                  <span className="ml-auto text-[9px] text-[#8f8069]">{time}</span>
+                                )}
+                              </div>
+                              <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed">
+                                {message.text}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {chatError && (
+                    <p className="mt-3 rounded-xl border border-[#6b2d34] bg-[#2a1317] px-3 py-2 text-[11px] text-[#ffb4bc]">
+                      {chatError}
+                    </p>
+                  )}
+
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void sendChatMessage();
+                    }}
+                    className="mt-3"
+                  >
+                    <label className="block">
+                      <span className="sr-only">Message or Stud AI question</span>
+                      <textarea
+                        value={chatText}
+                        onChange={(event) => setChatText(event.target.value)}
+                        onKeyDown={(event) => {
+                          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                            event.preventDefault();
+                            void sendChatMessage();
+                          }
+                        }}
+                        rows={2}
+                        maxLength={2000}
+                        placeholder={
+                          isCompleted
+                            ? "Event completed — chat is read-only"
+                            : "Write a message for everyone, or ask Stud AI about the plan…"
+                        }
+                        disabled={isCompleted || chatSending || aiAsking}
+                        className={`${FIELD} resize-y`}
+                      />
+                    </label>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#8f8069]">
+                        {chatText.length}/2000 chars · Ask Stud AI up to 1500 · Ctrl+Enter sends
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void askStudAi()}
+                          disabled={isCompleted || chatSending || aiAsking || !chatText.trim()}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#8a6a2f] bg-[#221a10] px-3.5 py-2 text-xs font-bold text-[#f2d593] transition hover:border-[#c9a24f] hover:text-[#fff4d8] disabled:opacity-45"
+                        >
+                          {aiAsking ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5" />
+                          )}
+                          {aiAsking ? "Stud AI is thinking…" : "Ask Stud AI"}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isCompleted || chatSending || aiAsking || !chatText.trim()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e2bd6c] to-[#c99a41] px-3.5 py-2 text-xs font-bold text-[#1b1308] transition hover:brightness-105 disabled:opacity-45"
+                        >
+                          {chatSending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          {chatSending ? "Sending…" : "Send"}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+                </div>
+
                 {/* Sidebar: invite, members, owner controls */}
                 <aside className="space-y-4">
                   <div className="rounded-3xl border border-[#3b3123] bg-[#15110d]/95 p-4">
@@ -962,9 +1400,20 @@ export default function PartyRoom() {
                       </p>
                       {isOwner && <span className="text-[9.5px] text-[#8f8069]">Owner controls</span>}
                     </div>
+                    <p
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-semibold ${
+                        activeRoom.planPaid === true
+                          ? "border-[#2b4a36] bg-[#12241a] text-[#8fe3b3]"
+                          : "border-[#5d4a27] bg-[#221a10] text-[#e6c27a]"
+                      }`}
+                    >
+                      <Gem className="h-2.5 w-2.5" /> {planStatusText}
+                    </p>
                     {activeRoom.members.length >= maxMembers && (
-                      <p className="mt-1 text-[10px] text-[#e6c27a]">
-                        Party is full — {maxMembers} people are included in this paid event plan.
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-[#e6c27a]">
+                        {activeRoom.planPaid === true
+                          ? `Party is full — ${maxMembers} people are included in this paid event plan.`
+                          : `Party is full — unpaid preview includes ${maxMembers} seats (owner + 1). Confirm the event plan to open 6 seats.`}
                       </p>
                     )}
                     <div className="mt-3 space-y-2">
@@ -1098,7 +1547,8 @@ export default function PartyRoom() {
                       </>
                     ) : (
                       <p className="mt-1.5 text-[11px] leading-relaxed text-[#8f8069]">
-                        Only the room owner can change roles, lock, finalize or complete this room. Up to {maxMembers} people are included on one paid event plan.
+                        Only the room owner can change roles, lock, finalize or complete this room.{" "}
+                        {planStatusText}.
                       </p>
                     )}
                     {activeRoom.designId && (

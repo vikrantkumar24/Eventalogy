@@ -341,7 +341,9 @@ export interface PartyRoom {
   locked: boolean;
   finalized: boolean;
   completed: boolean;
+  planPaid?: boolean;
   maxMembers: number;
+  seatLimit?: number;
   members: PartyMember[];
   createdAt?: string;
   updatedAt?: string;
@@ -368,6 +370,25 @@ export function normalizeParty(raw: any, fallbackId = ""): PartyRoom {
         )
       : [];
   const status = String(source.status ?? "").toLowerCase();
+  const planPaid =
+    typeof source.planPaid === "boolean"
+      ? source.planPaid
+      : source.planPaid === "true"
+        ? true
+        : source.planPaid === "false"
+          ? false
+          : undefined;
+  const seatLimitRaw = Number(source.seatLimit);
+  const seatLimit =
+    Number.isFinite(seatLimitRaw) && seatLimitRaw > 0 ? Math.floor(seatLimitRaw) : undefined;
+  const maxMembersRaw = Number(source.maxMembers ?? source.seatLimit);
+  const defaultMax = planPaid === false ? 2 : 6;
+  const maxMembers = Math.max(
+    1,
+    Number.isFinite(maxMembersRaw) && maxMembersRaw > 0
+      ? Math.floor(maxMembersRaw)
+      : seatLimit ?? defaultMax
+  );
   return {
     id: String(source.id ?? source.partyId ?? source.roomId ?? source._id ?? fallbackId),
     name: String(source.name ?? source.title ?? "Planning room"),
@@ -383,7 +404,9 @@ export function normalizeParty(raw: any, fallbackId = ""): PartyRoom {
       status === "locked" ||
       status === "completed",
     completed: Boolean(source.completed) || status === "completed",
-    maxMembers: Math.max(1, Number(source.maxMembers ?? source.seatLimit) || 6),
+    planPaid,
+    maxMembers,
+    seatLimit,
     members,
     createdAt: source.createdAt || undefined,
     updatedAt: source.updatedAt || undefined,
@@ -497,6 +520,199 @@ export async function revisePartyDesign(
   if (design) return design;
   // Some responses only confirm the revision; reload the shared design.
   return getPartyDesign(token, id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Party chat + Stud AI                                                */
+/* ------------------------------------------------------------------ */
+
+export type PartyMessageRole = "owner" | "editor" | "viewer" | "ai";
+export type PartyMessageKind = "user" | "ai";
+
+export interface PartyMessage {
+  messageId: string;
+  partyId?: string;
+  senderUid?: string;
+  senderName: string;
+  senderRole: PartyMessageRole;
+  kind: PartyMessageKind;
+  text: string;
+  createdAt?: string;
+}
+
+export interface PartyAiResult {
+  reply: string;
+  userMessage: PartyMessage | null;
+  aiMessage: PartyMessage | null;
+  mode?: string;
+}
+
+function toIsoString(value: unknown): string | undefined {
+  if (!value) return undefined;
+  if (typeof value === "string") return value;
+  if (typeof value === "number") {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    if (typeof (obj as any).toDate === "function") {
+      try {
+        const date = (obj as any).toDate() as Date;
+        if (date instanceof Date && !Number.isNaN(date.getTime())) return date.toISOString();
+      } catch {
+        // fall through to other timestamp shapes
+      }
+    }
+    if (typeof obj._seconds === "number") {
+      return new Date(obj._seconds * 1000).toISOString();
+    }
+    if (typeof obj.seconds === "number") {
+      return new Date(obj.seconds * 1000).toISOString();
+    }
+  }
+  return undefined;
+}
+
+function normalizePartyMessage(raw: any, index = 0): PartyMessage {
+  const kind: PartyMessageKind =
+    raw?.kind === "ai" || String(raw?.senderRole ?? "").toLowerCase() === "ai" ? "ai" : "user";
+  const roleRaw = String(raw?.senderRole ?? (kind === "ai" ? "ai" : "viewer")).toLowerCase();
+  const senderRole: PartyMessageRole =
+    roleRaw === "owner" || roleRaw === "editor" || roleRaw === "viewer" || roleRaw === "ai"
+      ? roleRaw
+      : kind === "ai"
+        ? "ai"
+        : "viewer";
+  return {
+    messageId: String(
+      raw?.messageId ?? raw?.id ?? `${raw?.senderUid ?? raw?.senderName ?? "msg"}-${raw?.createdAt ?? index}`
+    ),
+    partyId: raw?.partyId ? String(raw.partyId) : undefined,
+    senderUid: raw?.senderUid ? String(raw.senderUid) : undefined,
+    senderName:
+      String(raw?.senderName ?? raw?.senderDisplayName ?? raw?.name ?? "").trim() ||
+      (kind === "ai" ? "Stud AI" : "Member"),
+    senderRole,
+    kind,
+    text: String(raw?.text ?? raw?.message ?? raw?.content ?? ""),
+    createdAt: toIsoString(raw?.createdAt ?? raw?.createdAtMs ?? raw?.timestamp),
+  };
+}
+
+function toPartyError(error: unknown, fallback: string): StudioApiError {
+  if (error instanceof StudioApiError) {
+    if (
+      error.code === "PARTY_COMPLETED" ||
+      (error.status === 409 && /completed/i.test(error.message || ""))
+    ) {
+      return new StudioApiError(
+        "This event is completed — the room and chat are read-only.",
+        409,
+        error.code || "PARTY_COMPLETED"
+      );
+    }
+    if (error.code === "PARTY_FULL") {
+      return new StudioApiError(
+        error.message || "This Party room is full for its current plan.",
+        409,
+        error.code
+      );
+    }
+    if (error.status === 403 || error.code === "PARTY_FORBIDDEN") {
+      return new StudioApiError(
+        error.message || "Only members of this Party room can open its chat.",
+        403,
+        error.code || "PARTY_FORBIDDEN"
+      );
+    }
+    return error;
+  }
+  return new StudioApiError(
+    error instanceof Error && error.message ? error.message : fallback,
+    0
+  );
+}
+
+export async function listPartyMessages(token: string, id: string): Promise<PartyMessage[]> {
+  try {
+    const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/messages`, { token });
+    const raw = Array.isArray(data?.messages)
+      ? data.messages
+      : Array.isArray(data?.items)
+        ? data.items
+        : Array.isArray(data)
+          ? data
+          : [];
+    return raw.map((item: any, index: number) => normalizePartyMessage(item, index));
+  } catch (error) {
+    throw toPartyError(error, "Could not load the party chat.");
+  }
+}
+
+export async function sendPartyMessage(
+  token: string,
+  id: string,
+  text: string
+): Promise<PartyMessage> {
+  try {
+    const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/messages`, {
+      method: "POST",
+      body: { text },
+      token,
+    });
+    const raw =
+      data?.message ??
+      (Array.isArray(data?.messages) ? data.messages[data.messages.length - 1] : null) ??
+      data;
+    return normalizePartyMessage(raw);
+  } catch (error) {
+    throw toPartyError(error, "Could not send your message.");
+  }
+}
+
+export async function askPartyAi(
+  token: string,
+  id: string,
+  prompt: string
+): Promise<PartyAiResult> {
+  try {
+    const data = await studioFetch<any>(`party/${encodeURIComponent(id)}/ai`, {
+      method: "POST",
+      body: { prompt },
+      token,
+    });
+    const parsed = Array.isArray(data?.messages)
+      ? data.messages.map((item: any, index: number) => normalizePartyMessage(item, index))
+      : [];
+    const userMessage =
+      (data?.userMessage ? normalizePartyMessage(data.userMessage) : null) ??
+      parsed.find((m: PartyMessage) => m.kind === "user") ??
+      null;
+    const messageCandidate =
+      data?.aiMessage && typeof data.aiMessage === "object"
+        ? data.aiMessage
+        : data?.message && typeof data.message === "object"
+          ? data.message
+          : null;
+    const aiMessage =
+      (messageCandidate ? normalizePartyMessage(messageCandidate) : null) ??
+      parsed.find((m: PartyMessage) => m.kind === "ai") ??
+      null;
+    const reply =
+      (typeof data?.reply === "string" && data.reply) ||
+      (typeof data?.message === "string" ? data.message : "") ||
+      aiMessage?.text ||
+      "";
+    return {
+      reply,
+      userMessage,
+      aiMessage,
+      mode: data?.mode ? String(data.mode) : undefined,
+    };
+  } catch (error) {
+    throw toPartyError(error, "Stud AI could not answer right now.");
+  }
 }
 
 /* ------------------------------------------------------------------ */
