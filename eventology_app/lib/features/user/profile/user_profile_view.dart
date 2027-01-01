@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -256,7 +257,7 @@ class UserProfileView extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (role.toLowerCase() == 'admin') ...[
+                  if (kIsWeb && role.toLowerCase() == 'admin') ...[
                     const SizedBox(height: 20),
                     _ProfileSection(
                       title: 'Administration',

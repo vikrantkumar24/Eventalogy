@@ -1,0 +1,218 @@
+name: iOS Partner Build
+
+# Builds the Eventalogy Partner iOS app (vendors + venues) on a macOS runner.
+# - Every push/PR touching eventology_app builds an unsigned release Runner.app
+#   (no Apple credentials needed) and uploads it as a workflow artifact.
+# - Manual "Run workflow" with upload_testflight=true builds a signed IPA and
+#   uploads it to TestFlight. That optional job needs these repository secrets:
+#     APPLE_CERTIFICATE_BASE64            Apple Distribution .p12 (base64)
+#     APPLE_CERTIFICATE_PASSWORD          password for the .p12
+#     APPLE_PROVISIONING_PROFILE_BASE64   App Store provisioning profile (base64)
+#     APPLE_PROVISIONING_PROFILE_NAME     profile name (e.g. "Eventalogy Partner AppStore")
+#     APPLE_TEAM_ID                       Apple Developer Team ID
+#     KEYCHAIN_PASSWORD                   any random password for the temp keychain
+#     APPLE_ID                            Apple ID used for App Store Connect upload
+#     APPLE_APP_SPECIFIC_PASSWORD         app-specific password for that Apple ID
+#   See eventology_app/IOS_BUILD.md for how to produce each secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: "Build a signed IPA and upload to TestFlight (requires Apple secrets)"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "eventology_app/**"
+      - ".github/workflows/ios-build.yml"
+  pull_request:
+    paths:
+      - "eventology_app/**"
+      - ".github/workflows/ios-build.yml"
+
+concurrency:
+  group: ios-partner-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: eventology_app
+
+jobs:
+  build-unsigned:
+    name: Build unsigned Runner.app (no codesign)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload_testflight != true }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS release (unsigned)
+        run: >
+          flutter build ios --release --no-codesign
+          -t lib/main_partner.dart
+          --dart-define=API_URL=https://api.eventalogy.com
+
+      - name: Verify app name and production API host
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          COUNT=$(strings "$APP/Frameworks/App.framework/App" | grep -c "api.eventalogy.com" || true)
+          echo "api.eventalogy.com occurrences in Dart snapshot: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            echo "ERROR: production API host missing from compiled app" >&2
+            exit 1
+          fi
+          if strings "$APP/Frameworks/App.framework/App" | grep -q "127.0.0.1:3000"; then
+            echo "ERROR: localhost default API URL leaked into release build" >&2
+            exit 1
+          fi
+
+      - name: Upload unsigned .app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eventalogy-partner-ios-unsigned
+          path: eventology_app/build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 14
+
+  signed-testflight:
+    name: Signed archive + TestFlight upload
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_testflight == true }}
+    runs-on: macos-latest
+    env:
+      BUNDLE_ID: com.eventologyapp.partner
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      PROFILE_NAME: ${{ secrets.APPLE_PROVISIONING_PROFILE_NAME }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Import Apple distribution certificate and provisioning profile
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
+          PROFILE_PATH="$RUNNER_TEMP/build_profile.mobileprovision"
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+
+          echo -n "$APPLE_CERTIFICATE_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
+          echo -n "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode -o "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/
+
+      - name: Build signed archive and export IPA
+        run: |
+          set -euo pipefail
+          flutter build ios --release --no-codesign \
+            -t lib/main_partner.dart \
+            --dart-define=API_URL=https://api.eventalogy.com
+
+          ARCHIVE_PATH="$PWD/build/ios/Runner.xcarchive"
+          EXPORT_PATH="$PWD/build/ios/ipa"
+          EXPORT_OPTIONS="$PWD/build/ios/ExportOptions.plist"
+
+          cat > "$EXPORT_OPTIONS" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>destination</key>
+            <string>export</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist "$EXPORT_OPTIONS" \
+            -exportPath "$EXPORT_PATH" \
+            -allowProvisioningUpdates
+
+          ls -lh "$EXPORT_PATH"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eventalogy-partner-ios-signed-ipa
+          path: eventology_app/build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload IPA to TestFlight
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          IPA=$(ls build/ios/ipa/*.ipa | head -n 1)
+          xcrun altool --upload-app --type ios --file "$IPA" \
+            --username "$APPLE_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --show-progress

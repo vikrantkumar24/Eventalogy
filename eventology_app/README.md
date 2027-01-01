@@ -46,10 +46,18 @@ powershell -ExecutionPolicy Bypass -File tool/build_web_partner.ps1
 # Customer Studio web bundle — production
 flutter build web --release --dart-define=API_URL=https://api.eventalogy.com
 
-# Android APK / App Bundle
-flutter build apk --release --dart-define=API_URL=https://api.eventalogy.com
-flutter build appbundle --release --dart-define=API_URL=https://api.eventalogy.com
+# Android Partner APK / App Bundle (flavors + native mobile release flow)
+flutter build appbundle --release --flavor partner -t lib/main_partner.dart --dart-define=API_URL=https://api.eventalogy.com
+flutter build apk --release --flavor partner -t lib/main_partner.dart --dart-define=API_URL=https://api.eventalogy.com --split-per-abi
+
+# iOS Partner app (see IOS_BUILD.md; runs on macOS or the iOS GitHub Actions workflow)
+flutter build ios --release --no-codesign -t lib/main_partner.dart --dart-define=API_URL=https://api.eventalogy.com
 ```
+
+- Android release/signing/setup details: [`ANDROID_BUILD.md`](ANDROID_BUILD.md)
+- iOS setup, CI workflow and TestFlight secrets: [`IOS_BUILD.md`](IOS_BUILD.md)
+- The admin console is web-only; native mobile builds show a notice screen for
+  admin accounts and the Partner app only allows vendor/venue accounts.
 
 After building the Partner web bundle, verify the API URL was baked in:
 

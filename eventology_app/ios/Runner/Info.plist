@@ -3,15 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Eventalogy uses selected room photos to prepare a draft room layout. Photos are never used to guess measurements.</string>
+	<string>Eventalogy Partner uses photos you select to upload portfolio images, venue photos and verification documents for your partner profile.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Eventalogy Partner saves images you choose to export (such as quotes and portfolio previews) to your photo library.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Eventalogy lets you take room photos for a draft room layout.</string>
+	<string>Eventalogy Partner uses the camera so you can take photos of your venue, work or verification documents to upload to your partner profile.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Eventalogy</string>
+	<string>Eventalogy Partner</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -19,7 +21,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>eventology_app</string>
+	<string>EventalogyPartner</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

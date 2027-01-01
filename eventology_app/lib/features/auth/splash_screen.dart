@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -37,7 +38,7 @@ class _SplashScreenState extends State<SplashScreen>
         if (!authStateNotifier.isAuthenticated) {
           context.go('/login');
         } else if (authStateNotifier.role == 'admin') {
-          context.go('/admin');
+          context.go(kIsWeb ? '/admin' : '/admin-web-only');
         } else if (authStateNotifier.role == 'vendor') {
           context.go('/vendor');
         } else {
