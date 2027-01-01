@@ -39,6 +39,7 @@ import { groupChatRouter } from "./api/group_chat_routes";
 import { partnerRouter } from "./api/partner_routes";
 import { partnerLeadRouter } from "./api/partner_lead_routes";
 import { platformAdminRouter } from "./api/platform_admin_routes";
+import { designComponentAdminRouter } from "./api/design_component_admin_routes";
 import { workOrderRouter } from "./api/work_order_routes";
 import { partyRouter } from "./api/party_routes";
 
@@ -159,6 +160,7 @@ app.use("/api/admin/equipment", adminEquipmentRouter);
 // Platform V2 admin routes (partners, partner leads, work-order send, outbox)
 // must be matched before the legacy admin router's broad admin/reviewer gate.
 app.use("/api/admin", platformAdminRouter);
+app.use("/api/admin/components", designComponentAdminRouter);
 app.use("/api/admin", adminRoutes);
 app.use("/api/partner", partnerRouter);
 app.use("/api/partner-leads", partnerLeadRouter);

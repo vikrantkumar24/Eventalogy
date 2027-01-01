@@ -18,6 +18,10 @@ import {
 } from "../services/planning_fee_service";
 import { PartnerService } from "../services/partner_service";
 import { sendPlatformError } from "../services/platform_v2_common";
+import {
+  getCatalogComponent,
+  listCatalogComponents,
+} from "../services/design/design_component_catalog_service";
 
 export const publicRouter = express.Router();
 
@@ -793,6 +797,47 @@ publicRouter.get("/packages/:packageId", async (req: express.Request, res: expre
   } catch (err: any) {
     console.error("[PublicPackages] detail error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Package temporarily unavailable" });
+  }
+});
+
+/**
+ * GET /api/public/components/catalog
+ * Public 3D design component catalog. Active components only.
+ * Query: category, q, limit (default 200, max 500); includeInactive is ignored
+ * because public responses never expose inactive components.
+ * Response: { success:true, components:[...], total, categories:[...] }.
+ */
+publicRouter.get("/components/catalog", async (req: express.Request, res: express.Response) => {
+  try {
+    const result = await listCatalogComponents({
+      category: typeof req.query.category === "string" ? req.query.category : undefined,
+      q: typeof req.query.q === "string" ? req.query.q : undefined,
+      limit: typeof req.query.limit === "string" ? req.query.limit : undefined,
+    });
+    res.setHeader("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=600");
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error("[PublicComponents] Catalog error:", err?.message);
+    res.status(500).json({ success: false, error: "Component catalog temporarily unavailable." });
+  }
+});
+
+/**
+ * GET /api/public/components/catalog/:componentId
+ * Single active component. Inactive/missing components return 404.
+ */
+publicRouter.get("/components/catalog/:componentId", async (req: express.Request, res: express.Response) => {
+  try {
+    const component = await getCatalogComponent(String(req.params.componentId || ""));
+    if (!component) {
+      res.status(404).json({ success: false, error: "Component not found.", code: "COMPONENT_NOT_FOUND" });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=120, s-maxage=300, stale-while-revalidate=600");
+    res.json({ success: true, component });
+  } catch (err: any) {
+    console.error("[PublicComponents] Detail error:", err?.message);
+    res.status(500).json({ success: false, error: "Component temporarily unavailable." });
   }
 });
 
