@@ -76,6 +76,7 @@ import {
   validatePatch,
   validatePlacement,
 } from "@/components/wedding3d/validation";
+import PlanAdvisorPanel from "./PlanAdvisorPanel";
 import PlanCanvas, {
   type CanvasDragPreview,
   type CanvasDropGhost,
@@ -85,10 +86,13 @@ import ShareDialog from "./ShareDialog";
 import { useStudioSession } from "./StudioSession";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
 import {
+  fetchPlanAdvisor,
   fetchPlanningFee,
   formatInr,
   getRememberedEventValue,
+  isPlanAdvisorUnavailable,
   localTierForEventValue,
+  type PlanAdvisor,
   type PlanningFeeInfo,
   type ThreeDMode,
 } from "./studioApi";
@@ -208,6 +212,13 @@ export default function Workspace() {
   const [planningFee, setPlanningFee] = useState<PlanningFeeInfo | null>(null);
   const [threeDOptIn, setThreeDOptIn] = useState(false);
 
+  const [advisorOpen, setAdvisorOpen] = useState(false);
+  const [advisor, setAdvisor] = useState<PlanAdvisor | null>(null);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const [advisorUnavailable, setAdvisorUnavailable] = useState(false);
+  const [advisorTick, setAdvisorTick] = useState(0);
+
   const planRef = useRef<DesignPlan | null>(plan);
   const selectedIdRef = useRef<string | null>(selectedId);
   const userRef = useRef(user);
@@ -285,6 +296,52 @@ export default function Workspace() {
       cancelled = true;
     };
   }, [user, planEventValue, plan?.designId]);
+
+  // Plan Advisor review: loaded on demand, refreshed after every saved revision.
+  const advisorDesignId = plan?.designId || null;
+  const advisorPlanVersion = plan?.version;
+  const advisorPlanRevision = plan?.revision;
+
+  useEffect(() => {
+    if (!advisorOpen || !advisorDesignId || !user) return;
+    let cancelled = false;
+    setAdvisorLoading(true);
+    setAdvisorError(null);
+    (async () => {
+      try {
+        const token = await getIdTokenSafe(user);
+        const result = await fetchPlanAdvisor(
+          token,
+          advisorDesignId,
+          planEventValue ?? undefined
+        );
+        if (cancelled) return;
+        setAdvisor(result);
+      } catch (error) {
+        if (cancelled) return;
+        if (isPlanAdvisorUnavailable(error)) {
+          setAdvisor(null);
+          setAdvisorUnavailable(true);
+          setAdvisorOpen(false);
+        } else {
+          setAdvisorError(errorMessage(error));
+        }
+      } finally {
+        if (!cancelled) setAdvisorLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    advisorOpen,
+    advisorDesignId,
+    advisorPlanVersion,
+    advisorPlanRevision,
+    planEventValue,
+    advisorTick,
+    user,
+  ]);
 
   const toggleThreeDOptIn = useCallback(
     (checked: boolean) => {
@@ -1071,6 +1128,31 @@ export default function Workspace() {
             )}
           </span>
 
+          {!advisorUnavailable && (
+            <button
+              type="button"
+              onClick={() => setAdvisorOpen((open) => !open)}
+              aria-expanded={advisorOpen}
+              aria-controls="workspace-plan-advisor"
+              title="Review room size, budget, layout and pieces for this plan"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                advisorOpen
+                  ? "border-[#d6b25e] bg-[#2a2012] text-[#f2d593]"
+                  : "border-[#4a3c24] bg-[#1c160e] text-[#f1d189] hover:border-[#d6b25e]"
+              }`}
+            >
+              {advisorLoading && advisorOpen ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Plan review
+              <ChevronDown
+                className={`h-3 w-3 transition-transform ${advisorOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          )}
+
           {/* Owner-only exports */}
           <div className="relative">
             <button
@@ -1199,6 +1281,23 @@ export default function Workspace() {
           </button>
         </div>
       </header>
+
+      {advisorOpen && plan.designId && (
+        <section
+          id="workspace-plan-advisor"
+          className="max-h-[44vh] shrink-0 overflow-y-auto border-b border-[#2a231a] bg-[#0f0c09] px-3 py-3 sm:px-4"
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <PlanAdvisorPanel
+              advisor={advisor && advisor.designId === plan.designId ? advisor : null}
+              loading={advisorLoading}
+              error={advisorError}
+              unavailable={advisorUnavailable}
+              onRefresh={() => setAdvisorTick((tick) => tick + 1)}
+            />
+          </div>
+        </section>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto lg:flex-row lg:overflow-hidden">
         {/* Left sidebar: component library */}

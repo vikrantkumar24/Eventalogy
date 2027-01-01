@@ -73,14 +73,18 @@ import {
   type VenueKind,
 } from "./chatBrief";
 import PartnerStepPanel from "./PartnerStepPanel";
+import PlanAdvisorPanel from "./PlanAdvisorPanel";
 import PlanCanvas from "./PlanCanvas";
 import { useStudioSession } from "./StudioSession";
 import {
+  fetchPlanAdvisor,
   fetchPlanningFee,
   formatInr,
   formatShortInr,
+  isPlanAdvisorUnavailable,
   rememberPlanEventValue,
   rememberPlanPartners,
+  type PlanAdvisor,
   type PlanningFeeInfo,
 } from "./studioApi";
 import { joinStudioPath, studioHref, useStudioBase } from "./studioPaths";
@@ -224,6 +228,12 @@ export default function ChatPlanner() {
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [selectedOptionKey, setSelectedOptionKey] = useState<string | null>(null);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+
+  const [advisor, setAdvisor] = useState<PlanAdvisor | null>(null);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const [advisorUnavailable, setAdvisorUnavailable] = useState(false);
+  const [advisorTick, setAdvisorTick] = useState(0);
 
   const msgIdRef = useRef(0);
   const messagesRef = useRef(messages);
@@ -834,6 +844,50 @@ export default function ChatPlanner() {
   const selectedOption = options.find((option) => option.key === selectedOptionKey) || null;
   const threeDAllowed =
     fee?.threeDMode === "included" || (fee?.threeDMode === "optional" && want3d);
+
+  /* ---------------- Plan Advisor review for the selected option ---------------- */
+
+  const advisorDesignId = selectedOption?.design.designId || null;
+  const advisorEventValue = validNumber(draft.eventValue, 1000, 1000000000)
+    ? Number(draft.eventValue)
+    : undefined;
+
+  useEffect(() => {
+    if (!advisorDesignId || !user) {
+      setAdvisor(null);
+      setAdvisorError(null);
+      setAdvisorLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAdvisorLoading(true);
+    setAdvisorError(null);
+    setAdvisor((prev) => (prev && prev.designId === advisorDesignId ? prev : null));
+    (async () => {
+      try {
+        const token = await getIdTokenSafe(user);
+        const result = await fetchPlanAdvisor(token, advisorDesignId, advisorEventValue);
+        if (cancelled) return;
+        setAdvisor(result);
+        setAdvisorUnavailable(false);
+      } catch (error) {
+        if (cancelled) return;
+        if (isPlanAdvisorUnavailable(error)) {
+          setAdvisor(null);
+          setAdvisorUnavailable(true);
+        } else {
+          setAdvisorError(
+            error instanceof Error ? error.message : "Could not load the plan review."
+          );
+        }
+      } finally {
+        if (!cancelled) setAdvisorLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [advisorDesignId, advisorEventValue, user, advisorTick]);
 
   const openSelectedPlan = async (mode: "2d" | "3d") => {
     if (!user || !selectedOption || !selectedOption.design.designId) return;
@@ -1970,6 +2024,17 @@ export default function ChatPlanner() {
                             );
                           })}
                         </div>
+
+                        {selectedOption && (
+                          <PlanAdvisorPanel
+                            advisor={advisor && advisor.designId === selectedOption.design.designId ? advisor : null}
+                            loading={advisorLoading}
+                            error={advisorError}
+                            unavailable={advisorUnavailable}
+                            onRefresh={() => setAdvisorTick((tick) => tick + 1)}
+                            className="mt-4"
+                          />
+                        )}
 
                         {selectedOption && (
                           <div className="mt-4 rounded-2xl border border-[#3b3123] bg-[#120f0c] p-3.5">
