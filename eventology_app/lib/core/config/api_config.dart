@@ -6,7 +6,11 @@ class ApiConfig {
   /// 
   /// This unified URL works across Web, Desktop, and Physical Android (with adb reverse).
   /// For Android Emulator without adb reverse, you would typically use `10.0.2.2`.
-  /// Uses dart environment variables with a fallback to 127.0.0.1
+  /// Uses dart environment variables with a local-development fallback to
+  /// 127.0.0.1. Production builds MUST pass
+  /// `--dart-define=API_URL=https://api.eventalogy.com` (see README and
+  /// tool/build_web_partner.ps1); never ship a production bundle built with
+  /// the localhost default.
   static const String baseUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'http://127.0.0.1:3000',
