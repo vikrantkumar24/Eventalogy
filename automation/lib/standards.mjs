@@ -305,7 +305,7 @@ export function checkGeometry(plan) {
     }
   }
 
-  const validRects = valid.map((v) => ({ obj: v.obj, rect: v.rect }));
+  const validRects = solid.map((v) => ({ obj: v.obj, rect: v.rect }));
 
   for (const aisle of Array.isArray(plan?.aisles) ? plan.aisles : []) {
     const ar = { x: aisle.x, y: aisle.y, width: aisle.width, depth: aisle.depth };

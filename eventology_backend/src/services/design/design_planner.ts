@@ -426,12 +426,16 @@ export function validateDesignPlan(
     }
   }
 
+  // Overhead structures (marquee/hangar roof spans) cover the floor without
+  // blocking furniture, aisles or exits. Only solid objects participate.
+  const blockingObjects = validObjects.filter((o) => o.metadata?.overhead !== true);
+
   // Object-object overlaps
-  for (let i = 0; i < validObjects.length; i++) {
-    const a = validObjects[i];
+  for (let i = 0; i < blockingObjects.length; i++) {
+    const a = blockingObjects[i];
     const ra = rectForObject(a);
-    for (let j = i + 1; j < validObjects.length; j++) {
-      const b = validObjects[j];
+    for (let j = i + 1; j < blockingObjects.length; j++) {
+      const b = blockingObjects[j];
       if (rectsOverlap(ra, rectForObject(b))) {
         issues.push({
           code: "OBJECT_OVERLAP",
@@ -453,7 +457,7 @@ export function validateDesignPlan(
       });
     }
     const ar: DesignRect = { x: aisle.x, y: aisle.y, width: aisle.width, depth: aisle.depth };
-    for (const obj of validObjects) {
+    for (const obj of blockingObjects) {
       if (rectsOverlap(ar, rectForObject(obj))) {
         issues.push({
           code: "AISLE_BLOCKED",
@@ -480,7 +484,7 @@ export function validateDesignPlan(
         message: `"${ex.label}" is ${ex.widthM.toFixed(2)}m wide; verify exit width against local fire norms.`,
       });
     }
-    for (const obj of validObjects) {
+    for (const obj of blockingObjects) {
       if (rectsOverlap(ex.clearanceZone, rectForObject(obj))) {
         issues.push({
           code: "EXIT_BLOCKED",
@@ -2519,6 +2523,49 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   }
 
   const objects: DesignObject[] = attempt.objects;
+
+  // Open-sky events receive an overhead marquee/hangar roof structure. It is a
+  // floor-spanning overhead zone (ignored by solid collision/aisle checks).
+  const wantsOverheadTent =
+    openSky &&
+    guestCount >= 100 &&
+    (["banquet", "cabaret", "classroom", "theatre", "cocktail"].includes(layoutMode) ||
+      hintHas(/tent|hangar|marquee|shamiana|pagoda|canopy|shade/));
+  if (wantsOverheadTent) {
+    const targetArea = Math.max(580, Math.min(roomArea * 0.82, guestCount * 3));
+    const maxW = Math.max(4, widthM - 2);
+    const maxD = Math.max(4, lengthM - 2);
+    let tentW = Math.min(maxW, Math.sqrt(targetArea * 1.5));
+    let tentD = Math.min(maxD, targetArea / tentW);
+    if (tentW * tentD < targetArea * 0.92) {
+      tentW = Math.min(maxW, targetArea / tentD);
+    }
+    tentW = round(tentW);
+    tentD = round(tentD);
+    objects.push({
+      id: "overhead-marquee",
+      type: "tent",
+      label: "Hangar / marquee overhead structure",
+      layer: "decor",
+      shape: "rect",
+      x: round(widthM / 2),
+      y: round(lengthM / 2),
+      width: tentW,
+      depth: tentD,
+      heightM: 4.5,
+      source: "solver",
+      metadata: {
+        overhead: true,
+        billable: true,
+        bomItemType: "tent_marquee",
+        bomLabel: "Hangar / marquee overhead structure (preliminary)",
+        bomQuantity: 1,
+        bomUnit: "unit",
+        pricingStatus: "solver_estimate_not_priced",
+      },
+    });
+  }
+
   const aisles: DesignAisle[] = attempt.aisles;
   assumptions.push(...exitAssumptions, ...attempt.assumptions);
   warnings.push(...attempt.warnings);
