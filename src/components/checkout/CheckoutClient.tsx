@@ -26,10 +26,13 @@ import {
   subscribeStudioAuth,
 } from "@/components/wedding3d/firebaseAuth";
 import InvoiceCard from "@/components/checkout/InvoiceCard";
+import PlanningFeeReceiptCard from "@/components/checkout/PlanningFeeReceiptCard";
 import {
   buildInvoiceNumber,
   DEFAULT_PAYMENT_MODELS,
   DEFAULT_PAYMENT_MODEL,
+  emptyCheckoutReceipts,
+  extractTaxInfo,
   fetchCatalogPackagesFallback,
   fetchCheckoutPackages,
   fetchCheckoutQuote,
@@ -37,17 +40,22 @@ import {
   formatInr,
   getRazorpayConstructor,
   isPaymentModelKey,
-  loadCheckoutInvoice,
+  loadCheckoutReceipts,
   loadRazorpayScript,
+  normalizeIsoDate,
   parseEventValueInput,
-  saveCheckoutInvoice,
+  saveCheckoutReceipts,
   threeDModeLabel,
   tierBandLabel,
   tierShortLabel,
   type CheckoutInvoice,
   type CheckoutPackage,
   type CheckoutQuote,
+  type CheckoutReceipts,
+  type InvoiceMilestone,
+  type InvoiceStatus,
   type PaymentModelOption,
+  type PlanningFeeOrderRecord,
   type RazorpaySuccessResponse,
 } from "@/lib/checkout";
 
@@ -111,13 +119,26 @@ export default function CheckoutClient() {
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
-  const [invoice, setInvoice] = useState<CheckoutInvoice | null>(null);
-  const invoiceRef = useRef<CheckoutInvoice | null>(null);
+  const [planningFeeBusy, setPlanningFeeBusy] = useState(false);
+  const [planningFeeError, setPlanningFeeError] = useState<string | null>(null);
+  const [planningFeeNotice, setPlanningFeeNotice] = useState<string | null>(null);
+  const [receipts, setReceipts] = useState<CheckoutReceipts>(() => emptyCheckoutReceipts());
+  const receiptsRef = useRef<CheckoutReceipts>(emptyCheckoutReceipts());
 
-  const updateInvoiceState = useCallback((next: CheckoutInvoice) => {
-    invoiceRef.current = next;
-    setInvoice(next);
-    saveCheckoutInvoice(next);
+  const updateReceipts = useCallback(
+    (updater: (current: CheckoutReceipts) => CheckoutReceipts) => {
+      const next = updater(receiptsRef.current);
+      receiptsRef.current = next;
+      setReceipts(next);
+      saveCheckoutReceipts(next);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const saved = loadCheckoutReceipts();
+    receiptsRef.current = saved;
+    setReceipts(saved);
   }, []);
 
   /* ---------------------------- data loading ---------------------------- */
@@ -329,25 +350,65 @@ export default function CheckoutClient() {
 
   /* ----------------------- payment verification ------------------------- */
 
-  const verifyPayment = useCallback(
-    async (response: RazorpaySuccessResponse, fallbackInvoice: CheckoutInvoice) => {
+  const verifyOrderPayment = useCallback(
+    async (
+      kind: "package" | "planning_fee",
+      response: RazorpaySuccessResponse,
+      fallback: { orderId: string; invoiceNumber?: string }
+    ) => {
       const currentUser = getStudioAuth().currentUser;
-      const orderId = String(response?.razorpay_order_id || fallbackInvoice.orderId || "");
+      const orderId = String(response?.razorpay_order_id || fallback.orderId || "");
       const paymentId = String(response?.razorpay_payment_id || "");
       const signature = String(response?.razorpay_signature || "");
-      const base =
-        invoiceRef.current && invoiceRef.current.orderId === orderId
-          ? invoiceRef.current
-          : fallbackInvoice;
+
+      const setKindError = (message: string | null) => {
+        if (kind === "planning_fee") setPlanningFeeError(message);
+        else setOrderError(message);
+      };
+
+      const updateOrderStatus = (patch: {
+        status: InvoiceStatus;
+        razorpayPaymentId?: string;
+        verifiedAt?: string;
+        statusMessage: string;
+      }) => {
+        updateReceipts((current) => {
+          if (kind === "package") {
+            const existing = current.packageOrder;
+            if (!existing || existing.orderId !== orderId) return current;
+            return {
+              ...current,
+              packageOrder: {
+                ...existing,
+                status: patch.status,
+                statusMessage: patch.statusMessage,
+                razorpayPaymentId: patch.razorpayPaymentId ?? existing.razorpayPaymentId,
+                verifiedAt: patch.verifiedAt ?? existing.verifiedAt,
+              },
+            };
+          }
+          const existing = current.planningFeeOrder;
+          if (!existing || existing.orderId !== orderId) return current;
+          return {
+            ...current,
+            planningFeeOrder: {
+              ...existing,
+              status: patch.status,
+              statusMessage: patch.statusMessage,
+              razorpayPaymentId: patch.razorpayPaymentId ?? existing.razorpayPaymentId,
+              verifiedAt: patch.verifiedAt ?? existing.verifiedAt,
+            },
+          };
+        });
+      };
 
       const markFailed = (message: string) => {
-        updateInvoiceState({
-          ...base,
+        updateOrderStatus({
           status: "verify_failed",
-          razorpayPaymentId: paymentId || base.razorpayPaymentId,
+          razorpayPaymentId: paymentId || undefined,
           statusMessage: message,
         });
-        setOrderError(message);
+        setKindError(message);
       };
 
       if (!orderId || !paymentId || !signature) {
@@ -363,8 +424,7 @@ export default function CheckoutClient() {
         return;
       }
 
-      updateInvoiceState({
-        ...base,
+      updateOrderStatus({
         status: "pending",
         razorpayPaymentId: paymentId,
         statusMessage: "Payment completed in Razorpay — waiting for server verification…",
@@ -395,31 +455,57 @@ export default function CheckoutClient() {
           );
           return;
         }
-        const latest =
-          invoiceRef.current && invoiceRef.current.orderId === orderId
-            ? invoiceRef.current
-            : base;
-        updateInvoiceState({
-          ...latest,
+        const verifiedInvoiceNumber =
+          typeof data?.invoiceNumber === "string" && data.invoiceNumber
+            ? data.invoiceNumber
+            : fallback.invoiceNumber;
+        updateOrderStatus({
           status: "paid",
           razorpayPaymentId: paymentId,
           verifiedAt: new Date().toISOString(),
-          statusMessage: "Payment verified by Eventalogy on the server.",
+          statusMessage:
+            kind === "planning_fee"
+              ? "Planning fee payment verified by Eventalogy on the server."
+              : "Payment verified by Eventalogy on the server.",
         });
-        setOrderError(null);
-        setOrderNotice(
-          "Payment verified. Your receipt has been updated to “Payment verified”."
-        );
+        setKindError(null);
+        if (kind === "planning_fee") {
+          setPlanningFeeNotice(
+            `Planning fee payment verified.${
+              verifiedInvoiceNumber ? ` Invoice ${verifiedInvoiceNumber}.` : ""
+            } Your receipt has been updated to “Payment verified”.`
+          );
+        } else {
+          setOrderNotice(
+            `Payment verified.${
+              verifiedInvoiceNumber ? ` Invoice ${verifiedInvoiceNumber}.` : ""
+            } Your receipt has been updated to “Payment verified”.`
+          );
+        }
       } catch {
         markFailed(
           `Could not reach Eventalogy to verify this payment. Do not pay again — contact support with order ${orderId}.`
         );
       }
     },
-    [updateInvoiceState]
+    [updateReceipts]
   );
 
   /* ----------------------------- create order --------------------------- */
+
+  const validateInvoiceClient = ():
+    | { ok: true; name: string; email: string }
+    | { ok: false; message: string } => {
+    const name = clientName.trim();
+    const email = clientEmail.trim();
+    if (name.length < 2) {
+      return { ok: false, message: "Enter the client name for the invoice." };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, message: "Enter a valid email address for the invoice." };
+    }
+    return { ok: true, name, email };
+  };
 
   const onCreateOrder = async () => {
     if (orderBusy) return;
@@ -439,16 +525,13 @@ export default function CheckoutClient() {
       setOrderError("Sign in to create your order.");
       return;
     }
-    const trimmedName = clientName.trim();
-    const trimmedEmail = clientEmail.trim();
-    if (trimmedName.length < 2) {
-      setOrderError("Enter the client name for the invoice.");
+    const client = validateInvoiceClient();
+    if (!client.ok) {
+      setOrderError(client.message);
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setOrderError("Enter a valid email address for the invoice.");
-      return;
-    }
+    const trimmedName = client.name;
+    const trimmedEmail = client.email;
 
     setOrderBusy(true);
     try {
@@ -480,16 +563,7 @@ export default function CheckoutClient() {
             : typeof data?.message === "string" && data.message
               ? data.message
               : "Could not create the payment order.";
-        const needsReference =
-          !bookingId.trim() &&
-          !eventId.trim() &&
-          res.status === 400 &&
-          /bookingId|eventId|booking or event/i.test(apiError);
-        setOrderError(
-          needsReference
-            ? `${apiError} Order creation needs a confirmed booking or event reference — open “Link a booking or event” above and paste the booking or event ID from your confirmation, or open checkout from your booking link.`
-            : apiError
-        );
+        setOrderError(apiError);
         return;
       }
 
@@ -507,40 +581,111 @@ export default function CheckoutClient() {
         Number.isFinite(rawAmount) && rawAmount > 0
           ? rawAmount / 100
           : selectedMilestone.amount;
-      const responsePlanningFee = Number(data?.planningFee);
-      const planningFee = Number.isFinite(responsePlanningFee) && responsePlanningFee >= 0
-        ? responsePlanningFee
-        : quote.planningFee;
+      const planningDetails =
+        data?.planningFeeDetails && typeof data.planningFeeDetails === "object"
+          ? (data.planningFeeDetails as Record<string, any>)
+          : {};
+      const responsePlanningFee = Number(planningDetails.amount ?? data?.planningFee);
+      const planningFee =
+        Number.isFinite(responsePlanningFee) && responsePlanningFee >= 0
+          ? responsePlanningFee
+          : quote.planningFee;
       const planningTier =
-        typeof data?.planningTier === "string" && data.planningTier
-          ? data.planningTier
-          : quote.planningTier;
+        typeof planningDetails.tier === "string" && planningDetails.tier
+          ? planningDetails.tier
+          : typeof data?.planningTier === "string" && data.planningTier
+            ? data.planningTier
+            : quote.planningTier;
+      const planningTierLabel =
+        typeof planningDetails.tierLabel === "string" && planningDetails.tierLabel
+          ? planningDetails.tierLabel
+          : quote.planningTierLabel;
+      const responseThreeDMode =
+        planningDetails.threeDMode ?? data?.threeDMode ?? quote.threeDMode;
       const threeDMode =
-        data?.threeDMode === "none" ||
-        data?.threeDMode === "optional" ||
-        data?.threeDMode === "included"
-          ? data.threeDMode
+        responseThreeDMode === "none" ||
+        responseThreeDMode === "optional" ||
+        responseThreeDMode === "included"
+          ? responseThreeDMode
           : quote.threeDMode;
-      const packagePrice = quote.packagePrice;
+      const responsePackagePrice = Number(data?.packagePrice);
+      const packagePrice =
+        Number.isFinite(responsePackagePrice) && responsePackagePrice > 0
+          ? responsePackagePrice
+          : quote.packagePrice;
+      const packageName =
+        typeof data?.packageName === "string" && data.packageName.trim()
+          ? data.packageName.trim()
+          : quote.package.name;
       const totalPayable = packagePrice + planningFee;
+      const responseTax = extractTaxInfo(data);
 
-      const previousInvoice = loadCheckoutInvoice();
+      const previousInvoice = receiptsRef.current.packageOrder;
       const sameOrder =
         Boolean(previousInvoice) &&
         (previousInvoice?.orderId === orderId ||
           (Boolean(paymentId) && previousInvoice?.paymentId === paymentId));
-      const createdDate =
-        sameOrder && previousInvoice?.createdAt ? new Date(previousInvoice.createdAt) : new Date();
-      const invoiceNumber =
+      const fallbackCreatedAt =
+        sameOrder && previousInvoice?.createdAt
+          ? previousInvoice.createdAt
+          : new Date().toISOString();
+      const createdAt = normalizeIsoDate(data?.createdAt, fallbackCreatedAt);
+      const fallbackInvoiceNumber =
         sameOrder && previousInvoice?.invoiceNumber
           ? previousInvoice.invoiceNumber
-          : buildInvoiceNumber(orderId, paymentId, createdDate);
+          : buildInvoiceNumber(orderId, paymentId, new Date(createdAt));
+      const invoiceNumber =
+        typeof data?.invoiceNumber === "string" && data.invoiceNumber.trim()
+          ? data.invoiceNumber.trim()
+          : fallbackInvoiceNumber;
+
+      const selectedKey =
+        typeof data?.milestoneTranche === "string" && data.milestoneTranche
+          ? data.milestoneTranche
+          : selectedMilestone.key;
+      const scheduleRaw =
+        data?.paymentSchedule && typeof data.paymentSchedule === "object"
+          ? (data.paymentSchedule as Record<string, any>)
+          : null;
+      const responseMilestones: any[] = Array.isArray(scheduleRaw?.milestones)
+        ? scheduleRaw!.milestones
+        : [];
+      const invoiceMilestones: InvoiceMilestone[] =
+        responseMilestones.length > 0
+          ? responseMilestones
+              .filter((milestone: any) => milestone && typeof milestone === "object")
+              .map((milestone: any) => {
+                const ratio = Number(milestone.ratio);
+                const percentRaw = Number(milestone.percent);
+                const amountRaw = Number(milestone.amount);
+                return {
+                  key: String(milestone.key || "payment"),
+                  label: String(milestone.label || "Payment"),
+                  percent: Number.isFinite(percentRaw)
+                    ? Math.round(percentRaw)
+                    : Math.round((Number.isFinite(ratio) ? ratio : 0) * 100),
+                  amount: Number.isFinite(amountRaw) ? amountRaw : 0,
+                  status: String(milestone.status || "pending"),
+                  paidNow: String(milestone.key || "") === selectedKey,
+                };
+              })
+          : quote.paymentSchedule.milestones.map((milestone) => ({
+              key: milestone.key,
+              label: milestone.label,
+              percent: milestone.percent,
+              amount: milestone.amount,
+              status: milestone.status,
+              paidNow: milestone.key === selectedKey,
+            }));
+      const selectedResponseMilestone = invoiceMilestones.find(
+        (milestone) => milestone.key === selectedKey
+      );
 
       const newInvoice: CheckoutInvoice = {
         invoiceNumber,
         orderId,
         paymentId,
-        createdAt: createdDate.toISOString(),
+        createdAt,
         client: {
           name: trimmedName,
           email: trimmedEmail,
@@ -548,36 +693,43 @@ export default function CheckoutClient() {
           address: clientAddress.trim() || undefined,
         },
         packageId: quote.package.id,
-        packageName: quote.package.name,
+        packageName,
         packageDescription: quote.package.description || undefined,
         packagePrice,
-        eventValue: quote.eventValue,
+        eventValue:
+          Number.isFinite(Number(data?.eventValue)) && Number(data.eventValue) > 0
+            ? Number(data.eventValue)
+            : quote.eventValue,
         planningFee,
         planningTier,
-        planningTierLabel: quote.planningTierLabel,
+        planningTierLabel,
         threeDMode,
-        paymentModel: quote.paymentModel || paymentModel,
-        milestones: quote.paymentSchedule.milestones.map((milestone) => ({
-          key: milestone.key,
-          label: milestone.label,
-          percent: milestone.percent,
-          amount: milestone.amount,
-          status: milestone.status,
-          paidNow: milestone.key === selectedMilestone.key,
-        })),
+        paymentModel:
+          typeof data?.paymentModel === "string" && data.paymentModel
+            ? data.paymentModel
+            : quote.paymentModel || paymentModel,
+        milestones: invoiceMilestones,
         payableNow,
-        payableNowMilestoneKey: selectedMilestone.key,
-        payableNowMilestoneLabel: selectedMilestone.label,
+        payableNowMilestoneKey: selectedKey,
+        payableNowMilestoneLabel:
+          selectedResponseMilestone?.label || selectedMilestone.label,
         totalPayable,
-        currency: typeof data?.currency === "string" && data.currency ? data.currency : quote.currency,
+        currency:
+          typeof data?.currency === "string" && data.currency
+            ? data.currency
+            : quote.currency,
         status: "pending",
         statusMessage: data?.isExisting
           ? "Existing pending order reused — payment is still pending."
           : "Order created — payment is still pending.",
         isExisting: data?.isExisting === true,
         isTestMode: data?.isTestMode === true,
+        taxConfigured: responseTax.taxConfigured,
+        taxStatus: responseTax.taxStatus,
+        taxNote: responseTax.taxNote,
+        taxAmount: responseTax.taxAmount,
       };
-      updateInvoiceState(newInvoice);
+      updateReceipts((current) => ({ ...current, packageOrder: newInvoice }));
 
       window.setTimeout(() => {
         document.getElementById("checkout-invoice")?.scrollIntoView({
@@ -622,18 +774,24 @@ export default function CheckoutClient() {
             },
             theme: { color: "#996515" },
             handler: (response: RazorpaySuccessResponse) => {
-              void verifyPayment(response, newInvoice);
+              void verifyOrderPayment("package", response, { orderId, invoiceNumber });
             },
             modal: {
               ondismiss: () => {
-                const current = invoiceRef.current;
-                if (current && current.orderId === orderId && current.status === "pending") {
-                  updateInvoiceState({
+                updateReceipts((current) => {
+                  const existing = current.packageOrder;
+                  if (!existing || existing.orderId !== orderId || existing.status !== "pending") {
+                    return current;
+                  }
+                  return {
                     ...current,
-                    statusMessage:
-                      "Checkout window was closed before payment finished. The order is still pending.",
-                  });
-                }
+                    packageOrder: {
+                      ...existing,
+                      statusMessage:
+                        "Checkout window was closed before payment finished. The order is still pending.",
+                    },
+                  };
+                });
                 setOrderNotice(
                   `Order ${orderId} is saved as pending. You can reopen payment from this page or your Eventalogy workspace. Do not pay again if you already completed a payment.`
                 );
@@ -648,13 +806,19 @@ export default function CheckoutClient() {
             setOrderError(
               `Payment failed in Razorpay: ${description} Your order ${orderId} is still pending.`
             );
-            const current = invoiceRef.current;
-            if (current && current.orderId === orderId && current.status === "pending") {
-              updateInvoiceState({
+            updateReceipts((current) => {
+              const existing = current.packageOrder;
+              if (!existing || existing.orderId !== orderId || existing.status !== "pending") {
+                return current;
+              }
+              return {
                 ...current,
-                statusMessage: `Payment failed in Razorpay: ${description} You can try again; the order is still pending.`,
-              });
-            }
+                packageOrder: {
+                  ...existing,
+                  statusMessage: `Payment failed in Razorpay: ${description} You can try again; the order is still pending.`,
+                },
+              };
+            });
           });
           checkout.open();
           setOrderNotice(
@@ -683,6 +847,318 @@ export default function CheckoutClient() {
       );
     } finally {
       setOrderBusy(false);
+    }
+  };
+
+  /* --------------------- separate planning-fee order -------------------- */
+
+  const onPayPlanningFee = async () => {
+    if (planningFeeBusy) return;
+    setPlanningFeeError(null);
+    setPlanningFeeNotice(null);
+
+    if (!quote || quoteLoading) {
+      setPlanningFeeError(
+        "Wait for the latest quote to finish loading before creating a planning fee order."
+      );
+      return;
+    }
+    const currentUser = getStudioAuth().currentUser;
+    if (!currentUser) {
+      setPlanningFeeError("Sign in to pay the planning fee separately.");
+      return;
+    }
+    const client = validateInvoiceClient();
+    if (!client.ok) {
+      setPlanningFeeError(client.message);
+      return;
+    }
+
+    setPlanningFeeBusy(true);
+    try {
+      const token = await currentUser.getIdToken();
+      // Server resolves the one-time fee from either the entered event value or the package price.
+      const payload: Record<string, unknown> = {};
+      if (useCustomEventValue && parsedCustomEventValue.value) {
+        payload.eventValue = parsedCustomEventValue.value;
+      } else {
+        payload.packageId = quote.package.id;
+      }
+      if (bookingId.trim()) payload.bookingId = bookingId.trim();
+
+      const res = await fetch("/api/studio/payments/planning-fee-order", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const apiError =
+          typeof data?.error === "string" && data.error
+            ? data.error
+            : typeof data?.message === "string" && data.message
+              ? data.message
+              : "Could not create the planning fee order.";
+        setPlanningFeeError(apiError);
+        return;
+      }
+
+      const orderId = String(data?.orderId || data?.razorpayOrderId || "");
+      const paymentId = String(data?.paymentId || "");
+      if (!orderId && !paymentId) {
+        setPlanningFeeError(
+          "The server did not return a planning fee order reference, so no payment was started. Try again or contact support."
+        );
+        return;
+      }
+
+      const rawAmount = Number(data?.amount);
+      const amount =
+        Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount / 100 : quote.planningFee;
+      const amountPaise =
+        Number.isFinite(rawAmount) && rawAmount > 0
+          ? Math.round(rawAmount)
+          : Math.round(amount * 100);
+      const planningDetails =
+        data?.planningFeeDetails && typeof data.planningFeeDetails === "object"
+          ? (data.planningFeeDetails as Record<string, any>)
+          : {};
+      const tier =
+        typeof data?.tier === "string" && data.tier
+          ? data.tier
+          : typeof data?.planningTier === "string" && data.planningTier
+            ? data.planningTier
+            : typeof planningDetails.tier === "string" && planningDetails.tier
+              ? planningDetails.tier
+              : quote.planningTier;
+      const tierName =
+        typeof data?.tierName === "string" && data.tierName ? data.tierName : undefined;
+      const tierLabel =
+        typeof data?.tierLabel === "string" && data.tierLabel
+          ? data.tierLabel
+          : typeof planningDetails.tierLabel === "string" && planningDetails.tierLabel
+            ? planningDetails.tierLabel
+            : quote.planningTierLabel;
+      const rawThreeDMode =
+        planningDetails.threeDMode ?? data?.threeDMode ?? quote.threeDMode;
+      const planningThreeDMode =
+        rawThreeDMode === "none" ||
+        rawThreeDMode === "optional" ||
+        rawThreeDMode === "included"
+          ? rawThreeDMode
+          : quote.threeDMode;
+      const responseTax = extractTaxInfo(data);
+      const responseEventValue = Number(data?.eventValue);
+
+      const previousOrder = receiptsRef.current.planningFeeOrder;
+      const sameOrder =
+        Boolean(previousOrder) &&
+        (previousOrder?.orderId === orderId ||
+          (Boolean(paymentId) && previousOrder?.paymentId === paymentId));
+      const fallbackCreatedAt =
+        sameOrder && previousOrder?.createdAt
+          ? previousOrder.createdAt
+          : new Date().toISOString();
+      const createdAt = normalizeIsoDate(data?.createdAt, fallbackCreatedAt);
+      const fallbackInvoiceNumber =
+        sameOrder && previousOrder?.invoiceNumber
+          ? previousOrder.invoiceNumber
+          : buildInvoiceNumber(orderId, paymentId, new Date(createdAt));
+      const invoiceNumber =
+        typeof data?.invoiceNumber === "string" && data.invoiceNumber.trim()
+          ? data.invoiceNumber.trim()
+          : fallbackInvoiceNumber;
+
+      const record: PlanningFeeOrderRecord = {
+        orderId,
+        paymentId,
+        invoiceNumber,
+        createdAt,
+        amount,
+        currency:
+          typeof data?.currency === "string" && data.currency
+            ? data.currency
+            : quote.currency || "INR",
+        eventValue:
+          Number.isFinite(responseEventValue) && responseEventValue > 0
+            ? responseEventValue
+            : quote.eventValue,
+        tier,
+        tierName,
+        tierLabel,
+        threeDMode: planningThreeDMode,
+        status: "pending",
+        statusMessage: data?.isExisting
+          ? "Existing pending planning fee order reused — payment is still pending."
+          : "Planning fee order created — payment is still pending.",
+        isExisting: data?.isExisting === true,
+        isTestMode: data?.isTestMode === true,
+        packageId:
+          typeof data?.packageId === "string" && data.packageId
+            ? data.packageId
+            : quote.package.id,
+        packageName:
+          typeof data?.packageName === "string" && data.packageName
+            ? data.packageName
+            : quote.package.name,
+        bookingId:
+          typeof data?.bookingId === "string" && data.bookingId
+            ? data.bookingId
+            : bookingId.trim() || null,
+        client: {
+          name: client.name,
+          email: client.email,
+          phone: clientPhone.trim() || undefined,
+          address: clientAddress.trim() || undefined,
+        },
+        taxConfigured: responseTax.taxConfigured,
+        taxStatus: responseTax.taxStatus,
+        taxNote: responseTax.taxNote,
+        taxAmount: responseTax.taxAmount,
+      };
+      updateReceipts((current) => ({ ...current, planningFeeOrder: record }));
+
+      window.setTimeout(() => {
+        document.getElementById("checkout-invoice")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 180);
+
+      const keyId = typeof data?.keyId === "string" ? data.keyId : "";
+      const isTestMode = data?.isTestMode === true;
+      // Load the Razorpay script only when the server returned a public key.
+      let canOpenCheckout = false;
+      if (orderId && keyId) {
+        const loaded = await loadRazorpayScript();
+        canOpenCheckout = loaded && Boolean(getRazorpayConstructor());
+      }
+      const RazorpayCtor = canOpenCheckout ? getRazorpayConstructor() : null;
+
+      if (orderId && keyId && RazorpayCtor) {
+        try {
+          const checkout = new RazorpayCtor({
+            key: keyId,
+            amount: amountPaise,
+            currency: record.currency,
+            name: "Eventalogy",
+            description: `Planning Fee - ${tierName || tierShortLabel(tier)}${
+              record.packageName ? ` (${record.packageName})` : ""
+            }`.slice(0, 120),
+            order_id: orderId,
+            prefill: {
+              name: client.name,
+              email: client.email,
+              contact: clientPhone.trim() || undefined,
+            },
+            notes: {
+              paymentType: "planning_fee",
+              packageId: quote.package.id,
+              planningTier: tier,
+              ...(typeof record.eventValue === "number" && record.eventValue > 0
+                ? { eventValue: String(record.eventValue) }
+                : {}),
+            },
+            theme: { color: "#996515" },
+            handler: (response: RazorpaySuccessResponse) => {
+              void verifyOrderPayment("planning_fee", response, { orderId, invoiceNumber });
+            },
+            modal: {
+              ondismiss: () => {
+                updateReceipts((current) => {
+                  const existing = current.planningFeeOrder;
+                  if (
+                    !existing ||
+                    existing.orderId !== orderId ||
+                    existing.status !== "pending"
+                  ) {
+                    return current;
+                  }
+                  return {
+                    ...current,
+                    planningFeeOrder: {
+                      ...existing,
+                      statusMessage:
+                        "Checkout window was closed before payment finished. The planning fee order is still pending.",
+                    },
+                  };
+                });
+                setPlanningFeeNotice(
+                  `Planning fee order ${orderId} is saved as pending. No payment is confirmed yet. You can reopen payment from this page or your Eventalogy workspace; do not pay again if you already completed a payment.`
+                );
+              },
+            },
+          });
+          checkout.on?.("payment.failed", (payload: any) => {
+            const description =
+              payload?.error?.description ||
+              payload?.error?.reason ||
+              "The payment attempt did not succeed.";
+            setPlanningFeeError(
+              `Planning fee payment failed in Razorpay: ${description} Order ${orderId} is still pending.`
+            );
+            updateReceipts((current) => {
+              const existing = current.planningFeeOrder;
+              if (!existing || existing.orderId !== orderId || existing.status !== "pending") {
+                return current;
+              }
+              return {
+                ...current,
+                planningFeeOrder: {
+                  ...existing,
+                  statusMessage: `Payment failed in Razorpay: ${description} You can try again; the order is still pending.`,
+                },
+              };
+            });
+          });
+          checkout.open();
+          setPlanningFeeNotice(
+            `Planning fee order created (${orderId}) — ${formatInr(amount)} · ${tierShortLabel(
+              tier
+            )} · ${threeDModeLabel(
+              planningThreeDMode
+            )}. Complete the payment securely in the Razorpay window. The receipt stays “Pending payment” until Eventalogy verifies it on the server.`
+          );
+        } catch {
+          setPlanningFeeNotice(
+            `Planning fee order created — reference ${orderId} — ${formatInr(
+              amount
+            )} · ${tierShortLabel(
+              tier
+            )} · ${threeDModeLabel(
+              planningThreeDMode
+            )}. The Razorpay checkout window could not open in this browser. No payment has been taken yet; keep this reference and continue later or contact support.`
+          );
+        }
+      } else {
+        const reason = isTestMode
+          ? "The payment gateway is in test mode or did not return a public Razorpay key, so no payment window was opened."
+          : !keyId
+            ? "The server did not return a Razorpay key, so no payment window was opened."
+            : "The Razorpay checkout script could not be loaded in this browser.";
+        setPlanningFeeNotice(
+          `Planning fee order created — reference ${
+            orderId || paymentId
+          } — ${formatInr(amount)} · ${tierShortLabel(
+            tier
+          )} · ${threeDModeLabel(
+            planningThreeDMode
+          )}. ${reason} No payment has been taken yet. Keep this reference and continue from your Eventalogy workspace or contact support.`
+        );
+      }
+    } catch (error) {
+      setPlanningFeeError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Could not create the planning fee order. Check your connection and try again."
+      );
+    } finally {
+      setPlanningFeeBusy(false);
     }
   };
 
@@ -716,8 +1192,9 @@ export default function CheckoutClient() {
               </h1>
               <p className="text-sm leading-relaxed text-textSecondary">
                 The Eventalogy one-time planning fee is shown as a separate line from the package
-                estimate. Pick a client payment plan, sign in and create your secure payment order.
-                Your receipt is ready to print or save as PDF.
+                estimate. Pick a client payment plan, sign in and create your secure payment order —
+                and you can also pay the planning fee on its own as a separate order. Your receipt
+                is ready to print or save as PDF.
               </p>
             </div>
             <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-textSecondary">
@@ -1193,9 +1670,9 @@ export default function CheckoutClient() {
                     <span className="text-xs font-medium text-textMuted">(optional)</span>
                   </h2>
                   <p className="mt-1 max-w-xl text-xs leading-relaxed text-textSecondary">
-                    Eventalogy orders attach to a confirmed booking or event record. If you have a
-                    booking confirmation, paste its booking or event ID here so the order links to
-                    it.
+                    Package-only orders work without a booking or event. If you already have a
+                    confirmed booking or event, you can paste its reference here so the order links
+                    to that record.
                   </p>
                 </div>
                 <button
@@ -1237,9 +1714,8 @@ export default function CheckoutClient() {
                     />
                   </div>
                   <p className="text-[11px] leading-relaxed text-textMuted sm:col-span-2">
-                    If both are blank, checkout sends a package-only order request. If the server
-                    needs a confirmed booking or event, it will tell you in the order panel and you
-                    can add the reference here without losing your quote.
+                    Leave both blank for a package-only order. Add a booking or event ID only if
+                    you want the order linked to an existing record.
                   </p>
                 </div>
               )}
@@ -1357,8 +1833,9 @@ export default function CheckoutClient() {
                       </p>
                     </div>
                     <p className="text-[10px] leading-relaxed text-textMuted">
-                      Planning fee is billed separately from vendor payments. GST/tax is not
-                      configured on Eventalogy orders yet, so no tax is added.
+                      Planning fee is billed separately from vendor payments. Your order receipt
+                      shows the tax status returned by Eventalogy; the website never invents a tax
+                      amount.
                     </p>
                   </div>
 
@@ -1490,7 +1967,9 @@ export default function CheckoutClient() {
                 <button
                   type="button"
                   onClick={() => void onCreateOrder()}
-                  disabled={orderBusy || quoteLoading || !quote || !selectedMilestone || !user}
+                  disabled={
+                    orderBusy || planningFeeBusy || quoteLoading || !quote || !selectedMilestone || !user
+                  }
                   className="gradient-cta inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-bold text-white shadow-glow transition disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {orderBusy ? (
@@ -1506,7 +1985,7 @@ export default function CheckoutClient() {
                   ) : (
                     <>
                       <CreditCard className="h-4 w-4" />
-                      Create order &amp; pay securely
+                      Create order &amp; pay package instalment
                     </>
                   )}
                 </button>
@@ -1515,6 +1994,91 @@ export default function CheckoutClient() {
                   is marked verified only after Eventalogy confirms it on the server — otherwise
                   your order stays pending with its reference.
                 </p>
+
+                {/* Separate one-time planning fee order */}
+                <div className="rounded-2xl border border-accent/40 bg-brand-goldLight/50 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-accent-dark">
+                    Planning fee — separate order
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-textSecondary">
+                    Pay the one-time Eventalogy planning fee on its own. This creates a separate
+                    order and does not pay any package instalment.
+                  </p>
+                  {quote && (
+                    <p className="mt-2 text-[11px] font-semibold text-textPrimary">
+                      {formatInr(quote.planningFee)} · {tierShortLabel(quote.planningTier)} ·{" "}
+                      {threeDModeLabel(quote.threeDMode)}
+                    </p>
+                  )}
+
+                  {planningFeeError && (
+                    <div
+                      role="alert"
+                      className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-700"
+                    >
+                      {planningFeeError}
+                    </div>
+                  )}
+                  {planningFeeNotice && (
+                    <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+                      {planningFeeNotice}
+                    </div>
+                  )}
+
+                  {receipts.planningFeeOrder && (
+                    <div className="mt-2 rounded-xl border border-borderLight bg-white px-3 py-2 text-[11px] leading-relaxed text-textSecondary">
+                      <span className="font-semibold text-textPrimary">
+                        Latest planning-fee order:
+                      </span>{" "}
+                      <span className="break-all">
+                        {receipts.planningFeeOrder.orderId ||
+                          receipts.planningFeeOrder.paymentId}
+                      </span>{" "}
+                      · {formatInr(receipts.planningFeeOrder.amount)} ·{" "}
+                      {tierShortLabel(receipts.planningFeeOrder.tier)} ·{" "}
+                      {receipts.planningFeeOrder.status === "paid"
+                        ? "Payment verified"
+                        : receipts.planningFeeOrder.status === "verify_failed"
+                          ? "Verification failed"
+                          : "Pending payment"}
+                      {receipts.planningFeeOrder.invoiceNumber
+                        ? ` · ${receipts.planningFeeOrder.invoiceNumber}`
+                        : ""}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void onPayPlanningFee()}
+                    disabled={
+                      planningFeeBusy || orderBusy || quoteLoading || !quote || !user
+                    }
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-accent bg-white px-5 py-3 text-sm font-bold text-accent-dark transition hover:bg-brand-goldCream disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {planningFeeBusy ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Creating planning fee order…
+                      </>
+                    ) : !user ? (
+                      <>
+                        <Lock className="h-4 w-4" />
+                        Sign in to pay planning fee separately
+                      </>
+                    ) : (
+                      <>
+                        <ReceiptText className="h-4 w-4" />
+                        Pay planning fee separately
+                      </>
+                    )}
+                  </button>
+                  <p className="mt-2 text-[10px] leading-relaxed text-textMuted">
+                    Uses the current event value or package price. Razorpay opens only when the
+                    server returns a public key; otherwise the order stays pending with its
+                    reference and no payment is taken. The planning fee is never mixed into package
+                    instalments.
+                  </p>
+                </div>
               </div>
             </section>
 
@@ -1541,7 +2105,7 @@ export default function CheckoutClient() {
         </div>
 
         {/* Invoice panel */}
-        {invoice && (
+        {(receipts.packageOrder || receipts.planningFeeOrder) && (
           <section id="checkout-invoice" className="scroll-mt-24 space-y-4">
             <div className="no-print flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -1549,11 +2113,13 @@ export default function CheckoutClient() {
                   Invoice &amp; receipt
                 </p>
                 <h2 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-textPrimary">
-                  Your order receipt
+                  {receipts.packageOrder && receipts.planningFeeOrder
+                    ? "Your order receipts"
+                    : "Your order receipt"}
                 </h2>
                 <p className="mt-1 text-xs text-textSecondary">
-                  Printable receipt for this order. It updates to “Payment verified” only after
-                  server verification.
+                  Printable receipt for orders created here. Each order updates to “Payment
+                  verified” only after server verification.
                 </p>
               </div>
               <Link
@@ -1564,7 +2130,15 @@ export default function CheckoutClient() {
                 <span>Open printable invoice page</span>
               </Link>
             </div>
-            <InvoiceCard invoice={invoice} showPrintButton />
+            {receipts.packageOrder ? (
+              <InvoiceCard
+                invoice={receipts.packageOrder}
+                planningFeeOrder={receipts.planningFeeOrder}
+                showPrintButton
+              />
+            ) : receipts.planningFeeOrder ? (
+              <PlanningFeeReceiptCard record={receipts.planningFeeOrder} showPrintButton />
+            ) : null}
           </section>
         )}
       </div>

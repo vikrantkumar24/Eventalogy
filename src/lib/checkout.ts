@@ -135,6 +135,52 @@ export interface CheckoutInvoice {
   verifiedAt?: string;
   isExisting?: boolean;
   isTestMode?: boolean;
+  taxConfigured?: boolean;
+  taxStatus?: string;
+  taxNote?: string;
+  taxAmount?: number | null;
+}
+
+export interface ExtractedTaxInfo {
+  taxConfigured: boolean;
+  taxStatus: string;
+  taxNote: string;
+  taxAmount: number | null;
+}
+
+/** Separate one-time planning-fee payment order (billed apart from package instalments). */
+export interface PlanningFeeOrderRecord {
+  orderId: string;
+  paymentId: string;
+  invoiceNumber: string;
+  createdAt: string;
+  amount: number;
+  currency: string;
+  eventValue?: number | null;
+  tier: string;
+  tierName?: string;
+  tierLabel?: string;
+  threeDMode: ThreeDMode;
+  status: InvoiceStatus;
+  statusMessage?: string;
+  razorpayPaymentId?: string;
+  verifiedAt?: string;
+  isExisting?: boolean;
+  isTestMode?: boolean;
+  packageId?: string | null;
+  packageName?: string | null;
+  bookingId?: string | null;
+  client?: InvoiceClientDetails;
+  taxConfigured?: boolean;
+  taxStatus?: string;
+  taxNote?: string;
+  taxAmount?: number | null;
+}
+
+/** Everything created in this browser tab's checkout session. */
+export interface CheckoutReceipts {
+  packageOrder: CheckoutInvoice | null;
+  planningFeeOrder: PlanningFeeOrderRecord | null;
 }
 
 export interface RazorpaySuccessResponse {
@@ -509,27 +555,89 @@ export function loadRazorpayScript(): Promise<boolean> {
 }
 
 export const INVOICE_STORAGE_KEY = "eventalogy:checkoutInvoice:v1";
+export const RECEIPTS_STORAGE_KEY = "eventalogy:checkoutReceipts:v2";
 
-export function saveCheckoutInvoice(invoice: CheckoutInvoice): void {
+export function emptyCheckoutReceipts(): CheckoutReceipts {
+  return { packageOrder: null, planningFeeOrder: null };
+}
+
+export function loadCheckoutReceipts(): CheckoutReceipts {
+  try {
+    if (typeof window === "undefined") return emptyCheckoutReceipts();
+    const raw = window.sessionStorage.getItem(RECEIPTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const receipts = emptyCheckoutReceipts();
+      if (parsed && typeof parsed === "object") {
+        if (parsed.packageOrder && typeof parsed.packageOrder === "object" && parsed.packageOrder.orderId) {
+          receipts.packageOrder = parsed.packageOrder as CheckoutInvoice;
+        }
+        if (
+          parsed.planningFeeOrder &&
+          typeof parsed.planningFeeOrder === "object" &&
+          (parsed.planningFeeOrder.orderId || parsed.planningFeeOrder.paymentId)
+        ) {
+          receipts.planningFeeOrder = parsed.planningFeeOrder as PlanningFeeOrderRecord;
+        }
+      }
+      return receipts;
+    }
+    // Backward compatibility with the earlier v1 single-invoice session key.
+    const legacyRaw = window.sessionStorage.getItem(INVOICE_STORAGE_KEY);
+    if (!legacyRaw) return emptyCheckoutReceipts();
+    const legacy = JSON.parse(legacyRaw);
+    if (legacy && typeof legacy === "object" && legacy.orderId) {
+      return { packageOrder: legacy as CheckoutInvoice, planningFeeOrder: null };
+    }
+    return emptyCheckoutReceipts();
+  } catch {
+    return emptyCheckoutReceipts();
+  }
+}
+
+export function saveCheckoutReceipts(receipts: CheckoutReceipts): void {
   try {
     if (typeof window === "undefined") return;
-    window.sessionStorage.setItem(INVOICE_STORAGE_KEY, JSON.stringify(invoice));
+    window.sessionStorage.setItem(RECEIPTS_STORAGE_KEY, JSON.stringify(receipts));
   } catch {
     // Storage can be blocked in private browsing; the inline invoice still works.
   }
 }
 
-export function loadCheckoutInvoice(): CheckoutInvoice | null {
-  try {
-    if (typeof window === "undefined") return null;
-    const raw = window.sessionStorage.getItem(INVOICE_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || !parsed.orderId) return null;
-    return parsed as CheckoutInvoice;
-  } catch {
-    return null;
+/**
+ * Backend order responses expose tax fields as `tax` object + `taxStatus` /
+ * `taxNote`. Never invent a GST amount when the server reports not_configured.
+ */
+export function extractTaxInfo(raw: any): ExtractedTaxInfo {
+  const tax = raw?.tax && typeof raw.tax === "object" ? raw.tax : {};
+  const taxStatusRaw = tax.taxStatus ?? raw?.taxStatus;
+  const taxNoteRaw = tax.taxNote ?? tax.note ?? raw?.taxNote;
+  const gstRaw = tax.gstAmount;
+  const taxAmount = typeof gstRaw === "number" && Number.isFinite(gstRaw) ? gstRaw : null;
+  const taxStatus =
+    typeof taxStatusRaw === "string" && taxStatusRaw.trim()
+      ? taxStatusRaw.trim()
+      : "not_configured";
+  const configured =
+    tax.configured === true ||
+    (taxAmount !== null && taxStatus !== "not_configured");
+  return {
+    taxConfigured: configured,
+    taxStatus,
+    taxNote:
+      typeof taxNoteRaw === "string" && taxNoteRaw.trim()
+        ? taxNoteRaw.trim()
+        : "GST/tax not configured",
+    taxAmount,
+  };
+}
+
+export function normalizeIsoDate(value: unknown, fallbackIso: string): string {
+  if (typeof value === "string" && value.trim()) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
   }
+  return fallbackIso;
 }
 
 export function buildInvoiceNumber(

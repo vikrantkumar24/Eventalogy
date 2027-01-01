@@ -4,14 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, ReceiptText } from "lucide-react";
 import InvoiceCard from "@/components/checkout/InvoiceCard";
-import { loadCheckoutInvoice, type CheckoutInvoice } from "@/lib/checkout";
+import PlanningFeeReceiptCard from "@/components/checkout/PlanningFeeReceiptCard";
+import {
+  emptyCheckoutReceipts,
+  loadCheckoutReceipts,
+  type CheckoutReceipts,
+} from "@/lib/checkout";
 
 export default function InvoiceClient() {
-  const [invoice, setInvoice] = useState<CheckoutInvoice | null>(null);
+  const [receipts, setReceipts] = useState<CheckoutReceipts>(() => emptyCheckoutReceipts());
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setInvoice(loadCheckoutInvoice());
+    setReceipts(loadCheckoutReceipts());
     setReady(true);
   }, []);
 
@@ -24,7 +29,10 @@ export default function InvoiceClient() {
     );
   }
 
-  if (!invoice) {
+  const { packageOrder, planningFeeOrder } = receipts;
+  const hasBoth = Boolean(packageOrder && planningFeeOrder);
+
+  if (!packageOrder && !planningFeeOrder) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="rounded-3xl border border-dashed border-borderLight bg-white p-8 text-center shadow-soft">
@@ -33,9 +41,9 @@ export default function InvoiceClient() {
             No invoice to show yet
           </h1>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-textSecondary">
-            Create an order from checkout and your printable invoice will appear here. Invoices
-            are kept in this browser tab for this session, so open this page from checkout after
-            creating your order.
+            Create a package order or a separate planning-fee order from checkout and your
+            printable invoice will appear here. Receipts are kept in this browser tab for this
+            session, so open this page from checkout after creating an order.
           </p>
           <Link
             href="/checkout"
@@ -57,11 +65,12 @@ export default function InvoiceClient() {
             Invoice &amp; receipt
           </p>
           <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-textPrimary">
-            Your Eventalogy receipt
+            {hasBoth ? "Your Eventalogy receipts" : "Your Eventalogy receipt"}
           </h1>
           <p className="mt-1 text-xs text-textSecondary">
-            Use “Print / Save PDF” to print this receipt or save it as a PDF from your browser’s
-            print dialog.
+            {hasBoth
+              ? "Your package order and separate planning-fee order are shown together on one printable invoice."
+              : "Use “Print / Save PDF” to print this receipt or save it as a PDF from your browser’s print dialog."}
           </p>
         </div>
         <Link
@@ -72,7 +81,16 @@ export default function InvoiceClient() {
           <span>Back to checkout</span>
         </Link>
       </div>
-      <InvoiceCard invoice={invoice} backHref="/checkout" showPrintButton />
+      {packageOrder ? (
+        <InvoiceCard
+          invoice={packageOrder}
+          planningFeeOrder={planningFeeOrder}
+          backHref="/checkout"
+          showPrintButton
+        />
+      ) : planningFeeOrder ? (
+        <PlanningFeeReceiptCard record={planningFeeOrder} backHref="/checkout" showPrintButton />
+      ) : null}
     </div>
   );
 }
