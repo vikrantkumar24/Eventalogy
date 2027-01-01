@@ -12,3 +12,4 @@ export * from "./design_planner";
 export * from "./design_renderer";
 export * from "./design_exporters";
 export * from "./design_service";
+export * from "./plan_quality_advisor_service";
