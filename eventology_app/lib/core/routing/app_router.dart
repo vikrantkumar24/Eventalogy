@@ -18,6 +18,7 @@ import '../../features/user/catalog/screens/venue_listing_screen.dart';
 import '../../features/user/catalog/screens/vendor_detail_screen.dart';
 import '../../features/user/catalog/screens/venue_detail_screen.dart';
 import '../../features/admin/admin_dashboard_screen.dart';
+import '../../features/auth/admin_web_only_screen.dart';
 import '../../features/vendor/shell/vendor_shell_screen.dart';
 import '../../features/vendor/vendor_session.dart';
 import '../../features/vendor/dashboard/vendor_dashboard_view.dart';
@@ -68,6 +69,7 @@ String? routeGuard({
   required bool isLoggedIn,
   required String role,
   required bool isPartner,
+  bool isWeb = kIsWeb,
 }) {
   if (isLoading) {
     final loadingAllowed =
@@ -100,20 +102,28 @@ String? routeGuard({
   }
 
   if (isAuthPage || location == '/loading') {
-    return role == 'admin' ? '/admin' : '/home';
+    if (role == 'admin') return isWeb ? '/admin' : '/admin-web-only';
+    return '/home';
   }
 
   // Shared plan links stay accessible for signed-in users of any role.
   if (location.startsWith('/shared-plan/')) return null;
 
   if (role == 'admin') {
+    // Admin console is web-only. On native mobile the admin account is sent to
+    // a notice screen pointing to the web Studio.
+    if (!isWeb) {
+      return location == '/admin-web-only' ? null : '/admin-web-only';
+    }
     // Admins work in the admin console and can also open the 2D Space Planner
     // (the web 3D Wedding Studio links back to it for the same design).
-    return location.startsWith('/admin') || location == '/design-studio'
+    return location == '/admin' ||
+            location.startsWith('/admin/') ||
+            location == '/design-studio'
         ? null
         : '/admin';
   }
-  if (location.startsWith('/admin')) return '/home';
+  if (location == '/admin' || location.startsWith('/admin/')) return '/home';
   if (location == '/vendor' || location.startsWith('/vendor/')) {
     return '/become-vendor';
   }
@@ -168,9 +178,16 @@ final appRouter = GoRouter(
       path: '/partner-required',
       builder: (context, state) => const PartnerRequiredScreen(),
     ),
+    // Admin console is web-only (Flutter web Studio). Native mobile builds
+    // (Partner app) never render the admin dashboard.
     GoRoute(
       path: '/admin',
-      builder: (context, state) => const AdminDashboardScreen(),
+      builder: (context, state) =>
+          kIsWeb ? const AdminDashboardScreen() : const AdminWebOnlyScreen(),
+    ),
+    GoRoute(
+      path: '/admin-web-only',
+      builder: (context, state) => const AdminWebOnlyScreen(),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {

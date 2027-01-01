@@ -41,8 +41,8 @@ class PartnerRequiredScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   partnerBuild
-                      ? 'This is the Eventalogy Partner Android app for vendors and venues. Client and admin accounts plan on the Eventalogy web Studio instead.'
-                      : 'Vendor and venue accounts use the Eventalogy Partner Android app for onboarding and bookings. Client and admin accounts plan in the web Studio.',
+                      ? 'This is the Eventalogy Partner app for vendors and venues on Android and iOS. Client and admin accounts plan on the Eventalogy web Studio instead.'
+                      : 'Vendor and venue accounts use the Eventalogy Partner app for onboarding and bookings. Client and admin accounts plan in the web Studio.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.textSecondary,

@@ -108,38 +108,57 @@ void main() {
       );
     });
 
-    test('admin accounts can open the admin console and 2D Space Planner', () {
-      expect(
-        routeGuard(
-          location: '/admin',
-          isLoading: false,
-          isLoggedIn: true,
-          role: 'admin',
-          isPartner: false,
-        ),
-        isNull,
-      );
-      expect(
-        routeGuard(
-          location: '/design-studio',
-          isLoading: false,
-          isLoggedIn: true,
-          role: 'admin',
-          isPartner: false,
-        ),
-        isNull,
-      );
-      expect(
-        routeGuard(
-          location: '/home',
-          isLoading: false,
-          isLoggedIn: true,
-          role: 'admin',
-          isPartner: false,
-        ),
-        '/admin',
-      );
-    });
+    test(
+      'admin accounts can open the admin console and 2D Space Planner on web',
+      () {
+        expect(
+          routeGuard(
+            location: '/admin',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'admin',
+            isPartner: false,
+            isWeb: true,
+          ),
+          isNull,
+        );
+        expect(
+          routeGuard(
+            location: '/design-studio',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'admin',
+            isPartner: false,
+            isWeb: true,
+          ),
+          isNull,
+        );
+        expect(
+          routeGuard(
+            location: '/home',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'admin',
+            isPartner: false,
+            isWeb: true,
+          ),
+          '/admin',
+        );
+        // Native builds do not expose the admin console; admins see a
+        // web-only notice screen instead.
+        expect(
+          routeGuard(
+            location: '/admin',
+            isLoading: false,
+            isLoggedIn: true,
+            role: 'admin',
+            isPartner: false,
+            isWeb: false,
+          ),
+          '/admin-web-only',
+        );
+      },
+    );
 
     test(
       'vendor accounts are redirected to the Partner app in the customer build',

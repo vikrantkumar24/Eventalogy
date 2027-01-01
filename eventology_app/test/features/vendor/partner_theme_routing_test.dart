@@ -108,5 +108,44 @@ void main() {
         '/become-vendor',
       );
     });
+
+    test('admin console is web-only and blocked in native apps', () {
+      // Native (Android/iOS) admin accounts land on the web-only notice.
+      expect(
+        routeGuard(
+          location: '/admin',
+          isLoading: false,
+          isLoggedIn: true,
+          role: 'admin',
+          isPartner: false,
+          isWeb: false,
+        ),
+        '/admin-web-only',
+      );
+      // Web Studio keeps the admin dashboard.
+      expect(
+        routeGuard(
+          location: '/admin',
+          isLoading: false,
+          isLoggedIn: true,
+          role: 'admin',
+          isPartner: false,
+          isWeb: true,
+        ),
+        isNull,
+      );
+      // Partner app never lets an admin into vendor routes.
+      expect(
+        routeGuard(
+          location: '/vendor',
+          isLoading: false,
+          isLoggedIn: true,
+          role: 'admin',
+          isPartner: true,
+          isWeb: false,
+        ),
+        '/partner-required',
+      );
+    });
   });
 }

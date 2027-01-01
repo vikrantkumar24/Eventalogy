@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -329,7 +330,7 @@ class _AccountMenuButton extends StatelessWidget {
             context.push('/plan-approvals');
             break;
           case 'admin':
-            context.push('/admin');
+            if (kIsWeb) context.push('/admin');
             break;
           case 'vendor':
             context.push('/vendor');
@@ -382,7 +383,7 @@ class _AccountMenuButton extends StatelessWidget {
             label: 'Shortlist',
           ),
         ),
-        if (role == 'admin')
+        if (kIsWeb && role == 'admin')
           const PopupMenuItem(
             value: 'admin',
             child: _MenuItemLabel(

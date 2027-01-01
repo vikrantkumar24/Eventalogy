@@ -41,6 +41,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '605358096794',
     projectId: 'eventalogy-p1',
     storageBucket: 'eventalogy-p1.firebasestorage.app',
-    iosBundleId: 'com.eventology_app',
+    iosBundleId: 'com.eventologyapp.partner',
   );
 }
