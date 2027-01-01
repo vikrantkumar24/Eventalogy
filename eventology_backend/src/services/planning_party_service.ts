@@ -10,6 +10,11 @@ import crypto from "crypto";
 import { db } from "../config/firebase";
 import { DesignService, redactDesignPreviewShare } from "./design/design_service";
 import {
+  PAID_PARTY_MAX_MEMBERS,
+  UNPAID_PARTY_MAX_MEMBERS,
+  resolvePlanningPartyEntitlement,
+} from "./planning_party_entitlement";
+import {
   asRecord,
   cleanString,
   platformError,
@@ -22,7 +27,9 @@ export type PlanningPartyRole = "owner" | "editor" | "viewer";
 export type PlanningPartyStatus = "open" | "locked" | "completed";
 
 /** One paid event plan includes up to 6 collaborators (owner + 5). */
-export const MAX_PARTY_MEMBERS = 6;
+export const MAX_PARTY_MEMBERS = PAID_PARTY_MAX_MEMBERS;
+/** Unpaid parties are limited to 2 collaborators (owner + 1). */
+export const UNPAID_MAX_PARTY_MEMBERS = UNPAID_PARTY_MAX_MEMBERS;
 
 export interface PlanningPartyMember {
   uid: string;
@@ -40,6 +47,8 @@ export interface PlanningPartyRecord {
   designId?: string | null;
   eventId?: string | null;
   status: PlanningPartyStatus;
+  /** True when a paid/captured/confirmed payment is linked to the event/owner. */
+  planPaid: boolean;
   maxMembers: number;
   seatLimit: number;
   members: PlanningPartyMember[];
@@ -97,14 +106,18 @@ function normalizeParty(id: string, data: Record<string, any>): PlanningPartyRec
     : [];
   const status: PlanningPartyStatus =
     data.status === "locked" || data.status === "completed" ? data.status : "open";
+  const planPaid = data.planPaid === true;
+  const seatCap = planPaid ? PAID_PARTY_MAX_MEMBERS : UNPAID_PARTY_MAX_MEMBERS;
+  const storedMax = Number(data.maxMembers);
   const maxMembers =
-    Number.isFinite(Number(data.maxMembers)) && Number(data.maxMembers) > 0
-      ? Math.min(MAX_PARTY_MEMBERS, Math.max(1, Math.round(Number(data.maxMembers))))
-      : MAX_PARTY_MEMBERS;
+    Number.isFinite(storedMax) && storedMax > 0
+      ? Math.min(seatCap, Math.max(1, Math.round(storedMax)))
+      : seatCap;
   return {
     ...data,
     partyId: String(data.partyId || id),
     status,
+    planPaid,
     maxMembers,
     seatLimit: maxMembers,
     members,
@@ -169,6 +182,44 @@ export class PlanningPartyService {
     return member;
   }
 
+  /**
+   * Re-evaluate paid-plan seat entitlement from linked event/payment records.
+   * Persists planPaid/maxMembers/seatLimit only when they changed.
+   */
+  private static async refreshEntitlement(
+    party: PlanningPartyRecord
+  ): Promise<PlanningPartyRecord> {
+    const entitlement = await resolvePlanningPartyEntitlement({
+      ownerId: party.ownerId,
+      eventId: party.eventId || null,
+    });
+    if (
+      party.planPaid === entitlement.planPaid &&
+      party.maxMembers === entitlement.maxMembers &&
+      party.seatLimit === entitlement.seatLimit
+    ) {
+      return party;
+    }
+    const updated: PlanningPartyRecord = {
+      ...party,
+      planPaid: entitlement.planPaid,
+      maxMembers: entitlement.maxMembers,
+      seatLimit: entitlement.seatLimit,
+      updatedAt: new Date().toISOString(),
+    };
+    return this.saveParty(updated);
+  }
+
+  /** Member-only loader used by party chat/AI endpoints. */
+  static async requireMember(
+    user: any,
+    partyId: string
+  ): Promise<{ party: PlanningPartyRecord; member: PlanningPartyMember }> {
+    const party = await this.readParty(partyId);
+    const member = this.assertMember(party, user);
+    return { party, member };
+  }
+
   static async createParty(
     user: any,
     body: Record<string, any>
@@ -182,17 +233,23 @@ export class PlanningPartyService {
     if (!uid) throw platformError("Authentication required.", 401, "UNAUTHENTICATED");
     const now = new Date().toISOString();
     const code = await this.generateUniqueCode();
+    const designId = cleanString(input.designId, 200) || null;
+    const eventId = cleanString(input.eventId, 200) || null;
+    // Paid status is derived strictly from server-side payment/booking/event
+    // records; any client-supplied planPaid flag is ignored.
+    const entitlement = await resolvePlanningPartyEntitlement({ ownerId: uid, eventId });
     const ref = db.collection(PLANNING_PARTIES_COLLECTION).doc();
     const party: PlanningPartyRecord = {
       partyId: String(ref.id),
       code,
       ownerId: uid,
       name,
-      designId: cleanString(input.designId, 200) || null,
-      eventId: cleanString(input.eventId, 200) || null,
+      designId,
+      eventId,
       status: "open",
-      maxMembers: MAX_PARTY_MEMBERS,
-      seatLimit: MAX_PARTY_MEMBERS,
+      planPaid: entitlement.planPaid,
+      maxMembers: entitlement.maxMembers,
+      seatLimit: entitlement.seatLimit,
       members: [
         {
           uid,
@@ -223,16 +280,20 @@ export class PlanningPartyService {
     } catch {
       snap = await db.collection(PLANNING_PARTIES_COLLECTION).limit(100).get();
     }
-    return mapDocs(snap)
+    const normalized = mapDocs(snap)
       .map(({ id, data }) => normalizeParty(id, data))
-      .filter((p) => p.memberUids.includes(uid))
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      .filter((p) => p.memberUids.includes(uid));
+    const refreshed: PlanningPartyRecord[] = [];
+    for (const party of normalized) {
+      refreshed.push(await this.refreshEntitlement(party));
+    }
+    return refreshed.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   }
 
   static async getParty(user: any, partyId: string): Promise<{ party: PlanningPartyRecord }> {
     const party = await this.readParty(partyId);
     this.assertMember(party, user);
-    return { party };
+    return { party: await this.refreshEntitlement(party) };
   }
 
   static async joinParty(
@@ -261,7 +322,7 @@ export class PlanningPartyService {
     if (docs.length === 0) {
       throw platformError("Invalid invite code.", 404, "PARTY_CODE_NOT_FOUND");
     }
-    const party = normalizeParty(docs[0].id, docs[0].data);
+    let party = normalizeParty(docs[0].id, docs[0].data);
     const uid = cleanString(user?.uid, 200);
     if (!uid) throw platformError("Authentication required.", 401, "UNAUTHENTICATED");
     if (party.status === "completed") {
@@ -270,15 +331,16 @@ export class PlanningPartyService {
     if (party.status === "locked") {
       throw platformError("This party is locked and cannot accept new members.", 409, "PARTY_LOCKED");
     }
+    // Re-evaluate paid-plan seats in case the linked event/payment changed.
+    party = await this.refreshEntitlement(party);
     if (this.findMember(party, uid)) {
       return { party, alreadyMember: true };
     }
     if (party.members.length >= party.maxMembers) {
-      throw platformError(
-        `This party is full. One paid event plan includes up to ${party.maxMembers} people.`,
-        409,
-        "PARTY_FULL"
-      );
+      const message = party.planPaid
+        ? `This party is full. One paid event plan includes up to ${party.maxMembers} people.`
+        : `This party is full. Unpaid parties include up to ${party.maxMembers} people (owner + 1). Upgrade to a paid event plan for up to ${MAX_PARTY_MEMBERS} collaborators.`;
+      throw platformError(message, 409, "PARTY_FULL");
     }
     const now = new Date().toISOString();
     party.members.push({

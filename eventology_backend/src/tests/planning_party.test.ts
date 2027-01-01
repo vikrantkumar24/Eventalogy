@@ -71,6 +71,17 @@ function seedDesign() {
   });
 }
 
+function seedPaidPayment(eventId = "evt_family_1", userId = "owner_1") {
+  mockFs.seed("payments", `pay_${eventId}_${userId}`, {
+    paymentId: `pay_${eventId}_${userId}`,
+    userId,
+    customerId: userId,
+    eventId,
+    status: "paid",
+    amount: 5000,
+  });
+}
+
 async function createParty() {
   const { party } = await PlanningPartyService.createParty(OWNER, {
     name: "Sharma Family Wedding",
@@ -84,6 +95,7 @@ describe("PlanningPartyService", () => {
   beforeEach(() => {
     mockFs.reset();
     seedDesign();
+    seedPaidPayment();
   });
 
   it("creates a party with an 8-character alphanumeric code and owner membership; lists mine by membership", async () => {
@@ -176,7 +188,7 @@ describe("PlanningPartyService", () => {
 
   it("enforces the 6-person seat limit per paid plan and supports completing the party", async () => {
     const party = await createParty();
-    expect(party.maxMembers).toBe(6);
+    expect(party).toMatchObject({ planPaid: true, maxMembers: 6, seatLimit: 6 });
     for (let i = 2; i <= 6; i++) {
       await PlanningPartyService.joinParty({ uid: `member_${i}`, email: `m${i}@example.com`, name: `Member ${i}` }, { code: party.code });
     }
@@ -187,6 +199,116 @@ describe("PlanningPartyService", () => {
     await expect(
       PlanningPartyService.revisePartyDesign(OWNER, party.partyId, { operations: [{ op: "set_style", style: { paletteId: "x" } }] })
     ).rejects.toMatchObject({ status: 409, code: "PARTY_COMPLETED" });
+  });
+
+  it("limits unpaid parties to 2 members (owner + 1) and stores planPaid/maxMembers/seatLimit", async () => {
+    mockFs.store.payments = {};
+    const party = await createParty();
+    expect(party).toMatchObject({ planPaid: false, maxMembers: 2, seatLimit: 2 });
+    expect(mockFs.get("planning_parties", party.partyId)).toMatchObject({
+      planPaid: false,
+      maxMembers: 2,
+      seatLimit: 2,
+    });
+
+    // Owner + 1 collaborator is allowed.
+    const joined = await PlanningPartyService.joinParty(EDITOR, { code: party.code });
+    expect(joined.alreadyMember).toBe(false);
+    expect(joined.party.members).toHaveLength(2);
+
+    // A second collaborator hits the unpaid seat limit.
+    const full = await PlanningPartyService.joinParty(VIEWER, { code: party.code }).catch((e) => e);
+    expect(full).toMatchObject({ status: 409, code: "PARTY_FULL" });
+    expect(String(full.message)).toMatch(/Unpaid parties include up to 2 people/);
+
+    // Client cannot spoof a paid plan via create body.
+    const spoofed = await PlanningPartyService.createParty(OWNER, {
+      name: "Spoof Party",
+      eventId: "evt_unpaid_spoof",
+      planPaid: true,
+      maxMembers: 6,
+    });
+    expect(spoofed.party).toMatchObject({ planPaid: false, maxMembers: 2, seatLimit: 2 });
+  });
+
+  it("derives paid status tolerantly from events/payments/bookings/payment_orders and re-evaluates seats", async () => {
+    // Unpaid: confirmed booking with unpaid paymentStatus must not count.
+    mockFs.store.payments = {};
+    mockFs.seed("bookings", "bk_unpaid", {
+      bookingId: "bk_unpaid",
+      customerId: "owner_1",
+      eventId: "evt_family_1",
+      status: "confirmed",
+      paymentStatus: "unpaid",
+    });
+    const party = await createParty();
+    expect(party).toMatchObject({ planPaid: false, maxMembers: 2, seatLimit: 2 });
+
+    // Another user's paid payment for the same event must not unlock this party.
+    seedPaidPayment("evt_family_1", "someone_else");
+    expect((await PlanningPartyService.getParty(OWNER, party.partyId)).party.planPaid).toBe(false);
+
+    // Paid event document unlock + re-evaluate on get/list.
+    mockFs.seed("events", "evt_family_1", {
+      eventId: "evt_family_1",
+      userId: "owner_1",
+      paymentStatus: "paid",
+    });
+    const got = await PlanningPartyService.getParty(OWNER, party.partyId);
+    expect(got.party).toMatchObject({ planPaid: true, maxMembers: 6, seatLimit: 6 });
+    expect(mockFs.get("planning_parties", party.partyId)).toMatchObject({
+      planPaid: true,
+      maxMembers: 6,
+      seatLimit: 6,
+    });
+    const listed = await PlanningPartyService.listMine(OWNER);
+    expect(listed.find((p) => p.partyId === party.partyId)).toMatchObject({
+      planPaid: true,
+      maxMembers: 6,
+      seatLimit: 6,
+    });
+
+    // Paid payment record (captured) also unlocks; join re-evaluates on the fly.
+    mockFs.reset();
+    seedDesign();
+    const joinParty = await createParty();
+    expect(joinParty.maxMembers).toBe(2);
+    await PlanningPartyService.joinParty(EDITOR, { code: joinParty.code });
+    const blocked = await PlanningPartyService.joinParty(VIEWER, { code: joinParty.code }).catch((e) => e);
+    expect(blocked).toMatchObject({ status: 409, code: "PARTY_FULL" });
+    mockFs.seed("payments", "pay_captured", {
+      paymentId: "pay_captured",
+      customerId: "owner_1",
+      eventId: "evt_family_1",
+      status: "captured",
+    });
+    const unlocked = await PlanningPartyService.joinParty(VIEWER, { code: joinParty.code });
+    expect(unlocked.party).toMatchObject({ planPaid: true, maxMembers: 6, seatLimit: 6 });
+    expect(unlocked.party.members).toHaveLength(3);
+
+    // payment_orders captured/paid record with owner link (no eventId) unlocks.
+    mockFs.reset();
+    seedDesign();
+    mockFs.seed("payment_orders", "po_1", {
+      orderId: "po_1",
+      userId: "owner_1",
+      status: "captured",
+    });
+    const orderParty = await createParty();
+    expect(orderParty).toMatchObject({ planPaid: true, maxMembers: 6, seatLimit: 6 });
+
+    // Bookings with partial/paid paymentStatus unlock too.
+    mockFs.reset();
+    seedDesign();
+    mockFs.seed("bookings", "bk_partial", {
+      bookingId: "bk_partial",
+      customerId: "owner_1",
+      eventId: "evt_family_1",
+      status: "confirmed",
+      paymentStatus: "partial",
+    });
+    const bookingParty = await createParty();
+    expect(bookingParty).toMatchObject({ planPaid: true, maxMembers: 6, seatLimit: 6 });
   });
 
   it("lets members read the linked design and lets owner/editor revise it via existing DesignService; blocks viewer", async () => {
@@ -322,6 +444,7 @@ describe("Party HTTP routes (/api/party)", () => {
   beforeEach(() => {
     mockFs.reset();
     seedDesign();
+    seedPaidPayment();
     mockUser = OWNER;
   });
 

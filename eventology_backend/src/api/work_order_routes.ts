@@ -6,6 +6,7 @@
 import { Router, Request, Response } from "express";
 import { verifyFirebaseToken } from "../middleware/auth";
 import { WorkOrderService } from "../services/work_order_service";
+import { createWorkOrderPaymentOrder } from "../services/work_order_payment_service";
 import { isAdminUser, sendPlatformError } from "../services/platform_v2_common";
 
 export const workOrderRouter = Router();
@@ -99,6 +100,23 @@ workOrderRouter.get("/:id", async (req: Request, res: Response) => {
     res.status(200).json({ success: true, workOrder: await attachChanges(userOf(req), workOrder) });
   } catch (err: any) {
     sendPlatformError(res, err, "Could not load work order.");
+  }
+});
+
+/**
+ * Owner-only payment order for a work order. Requires status `accepted` or
+ * `change_approved`; otherwise 409 WORK_ORDER_NOT_ACCEPTED.
+ */
+workOrderRouter.post("/:id/payment-order", async (req: Request, res: Response) => {
+  try {
+    const result = await createWorkOrderPaymentOrder(
+      userOf(req),
+      String(req.params.id),
+      req.body || {}
+    );
+    res.status(200).json(result);
+  } catch (err: any) {
+    sendPlatformError(res, err, "Could not create work order payment order.");
   }
 });
 
