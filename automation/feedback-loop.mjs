@@ -176,6 +176,63 @@ function integrationFaultsFromReport(report) {
   return faults;
 }
 
+function normalizePlanAuditFault(raw, index = 0) {
+  const code = codeFromId(raw.code || `PLAN_AUDIT_FAULT_${index + 1}`, "PLAN_AUDIT_FAULT");
+  const message =
+    raw.message ||
+    raw.sampleMessages?.[0] ||
+    raw.title ||
+    `${code} failed on saved plan(s)`;
+  return {
+    code,
+    severity: raw.severity === "warning" ? "warning" : "error",
+    category: "planAudit",
+    count: Number(raw.count || 1),
+    benchmarks: raw.plans || raw.benchmarks || raw.affected || [],
+    sampleMessages:
+      Array.isArray(raw.sampleMessages) && raw.sampleMessages.length ? raw.sampleMessages : [String(message)],
+    recommendation:
+      raw.recommendation ||
+      "Fix the saved-plan audit finding in the design planner or audit rules, then re-run `node automation/run-plan-audit.mjs` (or `--fixtures` offline) and keep a regression fixture.",
+    files:
+      Array.isArray(raw.files) && raw.files.length
+        ? raw.files
+        : ["automation/run-plan-audit.mjs", "automation/lib/plan-audit.mjs"],
+  };
+}
+
+function planAuditFaultsFromReport(report) {
+  const pa = report?.planAudit;
+  if (!pa || pa.skipped) return [];
+  if (Array.isArray(pa.faults) && pa.faults.length) {
+    return pa.faults.map((f, i) => normalizePlanAuditFault(f, i));
+  }
+  const failed = Number(pa.summary?.fail ?? report?.planAuditFailures ?? 0);
+  if (failed > 0) {
+    const ids = (pa.plans || [])
+      .filter((p) => p && p.status === "fail")
+      .slice(0, 20)
+      .map((p) => p.designId)
+      .filter(Boolean);
+    return [
+      {
+        code: "PLAN_AUDIT_FAILED",
+        severity: "error",
+        category: "planAudit",
+        count: failed,
+        benchmarks: ids,
+        sampleMessages: [
+          `Existing-plan audit reported ${failed} failing saved plan(s)${ids.length ? ` (${ids.slice(0, 8).join(", ")})` : ""}${pa.reportFile ? ` — see ${pa.reportFile}` : ""}.`,
+        ],
+        recommendation:
+          "Fix the failing saved-plan findings described in automation/reports/LATEST_PLAN_AUDIT.md, then re-run `node automation/run-plan-audit.mjs` and keep regression fixtures.",
+        files: ["automation/run-plan-audit.mjs", "automation/lib/plan-audit.mjs"],
+      },
+    ];
+  }
+  return [];
+}
+
 function orchestratorFaultsFromReport(report) {
   const errors = report?.orchestratorErrors || [];
   if (!errors.length) return [];
@@ -197,6 +254,7 @@ function orchestratorFaultsFromReport(report) {
 export function collectFixFaults(report) {
   const qaFaults = qaFaultsFromReport(report);
   const integrationFaults = integrationFaultsFromReport(report);
+  const planAuditFaults = planAuditFaultsFromReport(report);
   const benchFaults = (report?.benchmark?.topFaults || []).map((f) => ({
     code: f.code,
     severity: f.severity,
@@ -208,7 +266,7 @@ export function collectFixFaults(report) {
     files: f.files || [],
   }));
   const orchestratorFaults = orchestratorFaultsFromReport(report);
-  return [...qaFaults, ...integrationFaults, ...benchFaults, ...orchestratorFaults];
+  return [...qaFaults, ...integrationFaults, ...planAuditFaults, ...benchFaults, ...orchestratorFaults];
 }
 
 export function buildFixPrompt(report, meta = {}) {
@@ -222,7 +280,7 @@ export function buildFixPrompt(report, meta = {}) {
   lines.push(`Generated: ${new Date().toISOString()}`);
   lines.push(`Run ID: ${report?.generatedAt || "unknown"}`);
   lines.push(
-    `Failure count: ${report?.failureCount ?? "unknown"} (QA failures ${report?.qa?.summary?.fail ?? 0}, integration failures ${report?.integration?.summary?.fail ?? report?.integrationFailures ?? 0}, benchmark failed plans ${report?.benchmark?.summary?.failedCount ?? 0})`
+    `Failure count: ${report?.failureCount ?? "unknown"} (QA failures ${report?.qa?.summary?.fail ?? 0}, integration failures ${report?.integration?.summary?.fail ?? report?.integrationFailures ?? 0}, plan audit failed plans ${report?.planAudit && !report.planAudit.skipped ? report.planAudit.summary?.fail ?? 0 : report?.planAuditFailures ?? 0}, benchmark failed plans ${report?.benchmark?.summary?.failedCount ?? 0})`
   );
   lines.push("");
   lines.push("## Workspace and scope");
@@ -253,6 +311,7 @@ export function buildFixPrompt(report, meta = {}) {
   lines.push("- Add or update regression fixtures/tests for each bug before calling it fixed.");
   lines.push("- Re-run the tests listed at the end. If a fix needs product decisions, write the question in your final notes instead of guessing.");
   lines.push("- Keep the passing benchmark fixture (automation/fixtures/plans/wr-200-pass.json) at 100/100 with zero error faults.");
+  lines.push("- Keep the plan-audit fixtures honest: automation/fixtures/plans/audit-good-wedding-300-pass.json must PASS with 100/100 and automation/fixtures/plans/audit-grand-wedding-5000-fail.json must FAIL with actionable egress/stage/dance-floor/toilet/budget suggestions.");
   lines.push("");
   lines.push("## Exact faults");
   lines.push("");
@@ -283,6 +342,38 @@ export function buildFixPrompt(report, meta = {}) {
       lines.push(`- ${r.benchmarkId} (${r.source}, score ${r.score}/100): ${codes.join(", ")}`);
     }
     lines.push("");
+  }
+
+  // Existing saved-plan audit detail (highlighted 5,000-guest wedding plans + failing plans).
+  const planAudit = report?.planAudit;
+  if (planAudit && !planAudit.skipped) {
+    const paLines = [];
+    if (planAudit.summary) {
+      paLines.push(
+        `- Summary: ${planAudit.summary.total} saved plan(s) audited — pass ${planAudit.summary.pass}, warning ${planAudit.summary.warning}, fail ${planAudit.summary.fail}; avg score ${planAudit.summary.averageScore ?? "n/a"}/100`
+      );
+    }
+    for (const h of (planAudit.highlightedPlans || []).slice(0, 8)) {
+      paLines.push(
+        `- Highlighted 5,000-guest wedding ${h.designId} (${h.title}): ${String(h.status || "").toUpperCase()} ${h.score}/100 — errors: ${(h.keyFindings || []).join(", ") || "none"}`
+      );
+    }
+    const failingAudit = (planAudit.plans || []).filter((p) => p && p.status === "fail").slice(0, 15);
+    for (const p of failingAudit) {
+      const codes = (p.findings || []).filter((f) => f.severity === "error").map((f) => f.code);
+      paLines.push(`- ${p.designId} (${p.title}, ${p.eventType}, ${p.guestCount} guests): ${codes.join(", ")}`);
+    }
+    const highlightPlan = (planAudit.plans || []).find((p) => p && p.highlighted && p.suggestions?.length);
+    if (highlightPlan) {
+      const topSugs = highlightPlan.suggestions.slice(0, 5).map((s) => `${s.title}: ${s.message}`);
+      for (const s of topSugs) paLines.push(`- Suggested improvement: ${s}`);
+    }
+    if (paLines.length) {
+      lines.push("## Plan audit detail (existing saved plans)");
+      lines.push("");
+      lines.push(...paLines);
+      lines.push("");
+    }
   }
 
   const integration = report?.integration;
@@ -318,6 +409,7 @@ export function buildFixPrompt(report, meta = {}) {
   );
   lines.push("- Add a fixture plan under `automation/fixtures/plans/` for every new layout bug found, and reference it in `automation/tests/scoring.test.mjs`.");
   lines.push("- Live-captured reference plans are in `automation/fixtures/plans/live-<BENCHMARK-ID>.json` (source labelled).");
+  lines.push("- Plan-audit regressions: `automation/fixtures/plans/audit-good-wedding-300-pass.json` (must PASS 100/100) and `automation/fixtures/plans/audit-grand-wedding-5000-fail.json` (must FAIL with actionable findings/suggestions). Add new saved-plan bugs there and cover them in `automation/tests/plan-audit.test.mjs`.");
   lines.push("");
   lines.push("## Tests to run after fixing");
   lines.push("");
@@ -325,7 +417,10 @@ export function buildFixPrompt(report, meta = {}) {
   lines.push("cd automation; npm test");
   lines.push("node automation/run-platform-qa.mjs --no-browser");
   lines.push("node automation/run-architect-benchmark.mjs --offline");
+  lines.push("node automation/run-plan-audit.mjs --fixtures");
+  lines.push("node automation/run-plan-audit.mjs --fixtures --only=audit-good-wedding-300,audit-grand-wedding-5000-fail");
   lines.push("# Full network checks when available:");
+  lines.push("node automation/run-plan-audit.mjs");
   lines.push("node automation/run-platform-qa.mjs");
   lines.push("node automation/run-architect-benchmark.mjs");
   lines.push("# If backend design planner changed:");
@@ -340,6 +435,8 @@ export function buildFixPrompt(report, meta = {}) {
   lines.push("");
   lines.push("- `automation/reports/LATEST_QA.md` has zero failed checks (skips/warnings explained).");
   lines.push("- `automation/reports/LATEST_BENCHMARK.md` shows zero error faults for evaluated plans; fixture `wr-200-pass` still scores 100.");
+  lines.push("- `automation/reports/LATEST_PLAN_AUDIT.md` shows zero failing saved plans (pass/warning only); highlighted 5,000-guest wedding plans have concrete egress/stage/dance-floor/toilets/budget improvements.");
+  lines.push("- Plan-audit fixtures behave as expected: `audit-good-wedding-300-pass` PASS 100/100, `audit-grand-wedding-5000-fail` FAIL with actionable suggestions.");
   lines.push("- Integration QA (when present) reports zero failures.");
   lines.push("- `npm test` in `automation/` passes all unit tests.");
   if (inPlace) {
@@ -349,7 +446,8 @@ export function buildFixPrompt(report, meta = {}) {
   }
   lines.push("");
   const text = lines.join("\n");
-  return text.length > 30000 ? `${text.slice(0, 29800)}\n\n...(truncated; see reports/latest-report.json for full details)\n` : text;
+  // Larger cap so plan-audit detail + acceptance criteria stay readable together.
+  return text.length > 48000 ? `${text.slice(0, 47800)}\n\n...(truncated; see reports/latest-report.json for full details)\n` : text;
 }
 
 /**

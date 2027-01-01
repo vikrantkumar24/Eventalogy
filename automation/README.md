@@ -5,7 +5,8 @@ This folder is a self-contained Node 22 (ESM) harness that:
 1. **Visits every platform** — public website, client Studio, partner/vendor app, admin API gates — and runs HTTP + headless Chrome smoke tests (`run-platform-qa.mjs`).
 2. **Tests every live integration end-to-end** — planning-fee tiers, auth gates, demo admin access, website/Studio/vendor-app deployment state, optional DigiLocker/WhatsApp/Resend config status — with a dedicated breakpoint report (`run-integration-qa.mjs`).
 3. **Benchmarks AI event plans** from the design API (or saved fixtures) against architect / event-planner standards for large events (`run-architect-benchmark.mjs`).
-4. **Records faults** as JSON + Markdown and **supports a recurring self-improvement loop** (`run-automation.mjs` + `feedback-loop.mjs`) that runs multiple times a day, re-tests, and can prepare (and optionally ask `opencode` to apply) fixes in a dedicated worktree/branch.
+4. **Audits existing saved plans** in Firestore `event_designs` (or offline fixtures) for quality/requirement mismatches, highlights the saved 5,000-guest wedding plans, checks 3D rebuild readiness and suggests improvements (`run-plan-audit.mjs`).
+5. **Records faults** as JSON + Markdown and **supports a recurring self-improvement loop** (`run-automation.mjs` + `feedback-loop.mjs`) that runs multiple times a day, re-tests, and can prepare (and optionally ask `opencode` to apply) fixes in a dedicated worktree/branch.
 
 > **Not LLM weight training.** This is continuous evaluation + fix automation. The benchmark never trains or fine-tunes a model. When a plan fails, the failing plan is kept as a fixture and becomes a regression test over time.
 
@@ -15,14 +16,14 @@ This folder is a self-contained Node 22 (ESM) harness that:
 
 - Node.js 22+ (uses global `fetch`, `node --test`, ESM)
 - Google Chrome installed at the standard path, or set `CHROME_PATH`
-- Install the single dependency (`playwright-core`) **inside `automation/` only**:
+- Install dependencies (`playwright-core` for browser QA and `firebase-admin` for the read-only saved-plan audit) **inside `automation/` only**:
 
 ```powershell
 cd automation
 npm install
 ```
 
-`backend` / website / Flutter dependencies are not touched. `node_modules/` and `reports/` are gitignored.
+`backend` / website / Flutter dependencies are not touched. `node_modules/` and `reports/` are gitignored. If `firebase-admin` is not installed, the plan audit records `skipped` with a clear reason instead of crashing; offline `--fixtures` still works without it.
 
 ---
 
@@ -35,7 +36,9 @@ npm test                              # unit tests (scoring + integration helper
 npm run qa                            # platform smoke tests  -> reports/LATEST_QA.md
 npm run integration-qa                # integration QA suite -> reports/LATEST_INTEGRATION_QA.md
 npm run benchmark                     # architect benchmark  -> reports/LATEST_BENCHMARK.md
-npm run all                           # all three + merged report -> reports/LATEST_REPORT.md
+npm run plan-audit                    # saved-plan audit (Firestore read-only) -> reports/LATEST_PLAN_AUDIT.md
+node automation/run-plan-audit.mjs --fixtures   # saved-plan audit offline fixtures
+npm run all                           # QA + integration QA + plan audit + benchmark -> reports/LATEST_REPORT.md
 npm run auto-fix                      # merged report + FIX_PROMPT.md (+ optional opencode in auto/fix worktree)
 npm run daily-summary                 # regenerate reports/DAILY_SUMMARY.md from history
 node run-automation.mjs               # merged report + history + daily summary (same as npm run all)
@@ -48,10 +51,11 @@ Useful flags:
 | `run-platform-qa.mjs` | `--no-browser` (skip Chrome, API checks only) |
 | `run-integration-qa.mjs` | `--no-browser` (skip Chrome, HTTP checks only), `--include-ai` (also call live planner-help LLM; off by default to save AI quota), `--offline` (force offline skip) |
 | `run-architect-benchmark.mjs` | `--offline` (no network, fixtures only), `--ids=WR-200-HALL,SAN-250` (subset), `--live-ids=...` (override live briefs), `--all-live` (generate all briefs through API) |
-| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-integration`, `--skip-integration-qa`, `--skip-benchmark`, `--no-browser`, `--daily-summary` |
+| `run-plan-audit.mjs` | `--limit=100` (latest Firestore plans; default 100, highlight IDs always fetched if present), `--fixtures` (audit `automation/fixtures/plans/*.json` offline; optional `--fixtures=<dir>`), `--json-only` (stdout JSON; reports still written), `--skip-expected-fail` (drop fixtures marked expected fail / `*-fail.json` for scheduled offline runs), `--only=id1,id2` (limit to specific fixture/design IDs) |
+| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-integration`, `--skip-integration-qa`, `--skip-plan-audit`, `--skip-benchmark`, `--no-browser`, `--daily-summary` |
 | `feedback-loop.mjs` | `--no-invoke`, `--in-place` / `--no-worktree` (legacy: edit repo directly instead of a temporary worktree), `--timeout-ms=900000` |
 
-Exit codes are meaningful: `0` = all checks passed / no error faults (also used when a run is skipped because another run holds the lock, or for `--daily-summary`), `1` = failures found (reported, not thrown), `2` = harness/config crash or orchestrator error, `124` = wrapper hard timeout (node killed and reported).
+Exit codes are meaningful: `0` = all checks passed / no error faults (also used when a run is skipped because another run holds the lock, when the plan audit is skipped because Firestore/credentials are unavailable, or for `--daily-summary`), `1` = failures found (reported, not thrown; for `run-plan-audit.mjs` = at least one audited plan has status `fail`), `2` = harness/config crash or orchestrator error, `124` = wrapper hard timeout (node killed and reported).
 
 ---
 
@@ -91,8 +95,16 @@ All variables are optional. Missing URLs fall back to production defaults; missi
 | `EVENTOLOGY_AUTO_FIX_WORKTREE_ROOT` | where auto-fix worktrees are created (default `%TEMP%\opencode` -> `C:\Users\<you>\AppData\Local\Temp\opencode`) |
 | `EVENTOLOGY_OPENCODE_BIN` | override the `opencode` executable name/path (default `opencode`) |
 | `EVENTOLOGY_SKIP_INTEGRATION` | `1` = skip optional integration QA even if `automation/run-integration-qa.mjs` exists |
+| `EVENTOLOGY_SKIP_PLAN_AUDIT` | `1` = same as `--skip-plan-audit` for the orchestrator |
+| `GOOGLE_APPLICATION_CREDENTIALS` | service-account JSON path for read-only Firestore plan audit. Read from env or `EVENTOLOGY_BACKEND_ENV_FILE` (default `D:\Projects\Eventology\eventology_backend\.env`); path may be relative. Never printed or written to reports. `FIREBASE_SERVICE_ACCOUNT` JSON is also accepted if already set |
+| `EVENTOLOGY_PLAN_AUDIT_LIMIT` | default `100` (latest saved plans by `updatedAt`; highlighted 5,000-guest wedding IDs are always fetched if present) |
+| `EVENTOLOGY_PLAN_AUDIT_FIXTURES` | `1` = same as `--fixtures` (offline fixtures, no Firestore) |
+| `EVENTOLOGY_PLAN_AUDIT_SKIP_EXPECTED_FAIL` | `1` = skip fixtures marked `expectedAuditStatus: "fail"` / `*-fail.json` (used by orchestrator `--offline`) |
+| `EVENTOLOGY_PLAN_AUDIT_JSON_ONLY` | `1` = same as `--json-only` |
+| `EVENTOLOGY_PLAN_AUDIT_TIMEOUT_MS` | Firestore read timeout for the plan audit (default `45000`) |
+| `EVENTOLOGY_FIRESTORE_DB` / `EVENTOLOGY_DESIGNS_COLLECTION` | defaults `user-data` / `event_designs` (named Firestore database; `(default)` is empty) |
 
-Use `EVENTOLOGY_BACKEND_ENV_FILE=D:\Projects\Eventology\eventology_backend\.env` when running from a worktree that has no `.env`.
+Use `EVENTOLOGY_BACKEND_ENV_FILE=D:\Projects\Eventology\eventology_backend\.env` when running from a worktree that has no `.env` (the plan audit also falls back to this default path automatically).
 
 ---
 
@@ -211,12 +223,76 @@ To add a regression: drop a failing plan JSON in `fixtures/plans/`, add an asser
 
 ---
 
-## 4. Self-improvement loop (`run-automation.mjs` + `feedback-loop.mjs`)
+## 4. Existing-plans audit (`run-plan-audit.mjs`)
+
+Audits **existing saved plans** (not just fresh benchmark briefs) for small-to-grand events, including the three saved 5,000-guest wedding plans, and reports actionable improvements.
+
+### Where plans come from
+
+- **Live (default):** reads `event_designs` in the named Firestore database `user-data` (project `eventalogy-p1`) **read-only**, latest `--limit` (default 100) by `updatedAt`; the highlighted 5,000-guest wedding IDs (`uxepKnVsKC7EcJJL6pgK`, `XJxPkMwfYikWkiFSY2jG`, `Ux5vGccEgKbLK9yFiwO`) are always fetched too if present. Credentials come from `GOOGLE_APPLICATION_CREDENTIALS` (env or `EVENTOLOGY_BACKEND_ENV_FILE` / default `D:\Projects\Eventology\eventology_backend\.env`); secrets are never printed or written.
+- **Offline fixtures:** `--fixtures` audits `automation/fixtures/plans/*.json` (handles both `{fixture, plan}` wrappers and plain plan JSON; labels source `fixture`).
+- **Firestore unavailable:** missing `firebase-admin`, missing credentials, timeout or network error never crashes: the report is written with `skipped: true` and `skipReason`, exit code `0`, and the orchestrator counts no plan-audit failures and shows the skip reason.
+
+### `event_designs` collection shape (revealed 1 Jan 2027, 81 docs)
+
+Each document is a `StoredDesign` (`DesignPlan` + `designId` + `ownerId`):
+
+- Identity/meta: `designId`, `ownerId`, `schemaVersion: "EVENT-DESIGN-2026-V1"`, `eventTitle`, `eventType` (`wedding`, `corporate_conference`, `birthday`, `concert_festival`, `campus_event`), `eventTypeLabel`, `layoutMode`, `guestCount`, `seatedCapacity`, `style`, `units: "m"`, `origin: "top_left"`, `version`, `revision`, `requiresReview`, `downstreamStale`, `staleArtifacts`, `createdAt`, `updatedAt`, `generatedBy`, optional `workflowId`/`eventId`/`venueId`/`venueName`/`aiBrief`, and server-only `previewShare` (dropped by the audit).
+- Geometry: `room` (`lengthM`, `widthM`, `ceilingHeightM`, `openSky`, `areaM2`, `source`, optional `shape: "rect"|"l_shape"|"custom"`, `notch`, `spaces[]`, photos — photos stripped), `objects[]` (`id`, `type`, `label`, `layer`, `shape`, `x`, `y`, `width`, `depth`, `rotation`, `heightM`, `source`, `metadata` incl. `seats`, `billable`, `bomItemType`, `bomQuantity`, `overhead`), `exits[]` (`id`, `label`, `wall`, `positionM`, `widthM`, `clearanceZone`, `source: "venue"|"assumed"`), `aisles[]` (`type: center_aisle|side_aisle|perimeter_aisle|cross_aisle`, `widthM`, rect).
+- Checks/cost: `validation` (`passed`, `issues[]`, `errorCount`, `warningCount`), `bom[]` (`itemType`, `quantity`, `unit`, `unitPricePaise`, `lineTotalPaise`, `pricingStatus`, `source`), `assumptions[]`, `warnings[]`, `disclaimer`.
+- **Budget/event value:** current saved docs do **not** store `eventValue`/`budget`/`tier`/`threeDMode` (all 81 live docs had none; most BOM lines are `solver_estimate_not_priced`). The audit reads `eventValue`, `budget`, `eventBudget`, `budgetInr`, `budgetPaise`, `tier`/`planningTier`, `threeDMode` when present (fixtures/future docs) and derives the fee tier from event value (`<2L` tier_1/`none`, `2–5L` tier_2/`optional`, `≥5L` tier_3/`included`).
+
+### Audit rules
+
+| Area | What is checked | Finding codes (examples) |
+|---|---|---|
+| Area & capacity | m²/guest vs layout minimum/recommended (banquet 2.2/2.7, cabaret 1.8/2.2, theatre 1.0/1.2, classroom 1.8/2.2, cocktail 1.4/1.7, standing 0.75/1.0, exhibition 0.8/1.1); cramped vs sparse; seated capacity vs guest count (standing capacity for standing/exhibition; low seating for cocktail); table seats with **10-seat fallback** for large tables without `metadata.seats` | `ROOM_TOO_SMALL`, `ROOM_TIGHT`, `ROOM_SPARSE`, `CAPACITY_SHORTFALL`, `SEATED_CAPACITY_OPTIMISTIC`, `SEATING_LOW_FOR_COCKTAIL` |
+| Egress (IBC 2021) | exit count thresholds (>500→3, >1000→4, ≥50→2), total clear width at **5.08 mm/person** (5,000 guests → **25.4 m**), leave-one-out ≥50%, min door width, assumed exits, single-wall exits | `EGRESS_EXIT_COUNT_LOW`, `EGRESS_WIDTH_SHORTFALL`, `EGRESS_LEAVE_ONE_OUT_FAIL`, `EGRESS_EXIT_TOO_NARROW`, `EXITS_ASSUMED`, `EXITS_SINGLE_WALL` |
+| Composition & scale | stage area vs guests (`12 + 0.035×guests` min, `15 + 0.055×guests` recommended; stage height for standing concerts), dance floor (`0.08/0.14 m²/guest`, capped 300/450 m²), food counters (1/200 seated, 1/500 standing), bars (1/800 wedding seated, 1/1250 otherwise), toilets (1/75 wedding & seated, 1/150 standing, only required from 250 guests), generators, tents/open-sky cover, interior **cross aisles** for large seated plans (~1 per 1,500 guests), aisle widths | `STAGE_TOO_SMALL`, `STAGE_TOO_LOW`, `DANCE_FLOOR_TOO_SMALL`, `MISSING_DANCE_FLOOR`, `FOOD_COUNTERS_BELOW_RATIO`, `BARS_BELOW_RATIO`, `TOILETS_SHORTFALL`, `CROSS_AISLES_LOW`, `OPEN_SKY_NO_TENT`, `TENT_COVERAGE_LOW`, `MISSING_GENERATOR` |
+| Event-type essentials | wedding: stage/mandap, dance floor, food, bars, toilets, decor, entry/welcome, registration, green room ≥400, security ≥400; corporate/exhibition: booths (1/20 visitors), registration, first aid, LED/screen, food, toilets; concert/festival: stage, FOH, food stalls, bars, toilets, first aid, LED, security, generator, green room; birthday & campus rules (booths 1/22 visitors, registration, first aid) | `MISSING_STAGE`, `MISSING_DECOR`, `MISSING_ENTRY`, `MISSING_GREEN_ROOM`, `MISSING_SECURITY`, `BOOTHS_BELOW_RATIO`, `MISSING_FOH`, `MISSING_FIRST_AID`, … |
+| Consistency | stored planner validation errors/warnings, BOM vs billable objects/seats/line totals, independent geometry check (overlaps, out-of-bounds, blocked aisles/exit clearance) | `PLANNER_VALIDATION_ERROR`, `BOM_COUNT_MISMATCH`, `SEATED_CAPACITY_MISMATCH`, `GEOMETRY_OBJECT_OVERLAP`, … |
+| Budget / requirement mismatch | if event value/budget exists: realistic per-guest planning range (wedding ₹2,500–5,000; birthday ₹1,200–2,500; corporate ₹1,500–3,000; festival ₹600–1,500; campus ₹500–1,200), priced-BOM total vs budget, tier/3D-mode mismatch; always suggests scaling guests/scope down or raising budget; **if no budget, only structural advice** (plus price-the-BOM suggestion) | `BUDGET_TOO_LOW`, `PLAN_EXCEEDS_BUDGET`, `TIER_MISMATCH`, `THREED_MODE_MISMATCH` |
+| 3D readiness (separate) | every object needs positive `width/depth/heightM`, supported 3D object type, valid position; count/performance risk >500 objects (high >1,500); tier/3D mode when event value exists; reported separately per plan (`threeD`) and in its own report section | `3D_MISSING_HEIGHT`, `3D_UNSUPPORTED_OBJECT_TYPES`, `3D_INVALID_GEOMETRY`, `3D_PERFORMANCE_RISK` |
+
+### Output & scoring
+
+Per plan in `reports/plan-audit.json`:
+
+```json
+{
+  "designId": "…", "ownerId": "…", "title": "…", "eventType": "wedding",
+  "guestCount": 5000, "layoutMode": "banquet", "areaM2": 14160,
+  "dims": { "widthM": 120, "lengthM": 118, "ceilingHeightM": null, "openSky": true },
+  "objectCount": 704, "status": "fail", "score": 26,
+  "findings": [{ "code": "EGRESS_WIDTH_SHORTFALL", "severity": "error", "title": "…", "message": "…" }],
+  "suggestions": [{ "type": "egress", "title": "Widen or add exits to meet egress width", "message": "…", "action": "…" }],
+  "budget": { "eventValue": 5000000, "currency": "INR", "status": "low", "tier": "tier_3", "threeDMode": "included", "planningRange": { "lowTotal": 12500000, "comfortableTotal": 25000000 } },
+  "threeD": { "ready": true, "score": 85, "missingHeightCount": 0, "unsupportedTypeCount": 0, "performanceRisk": true, "objectCount": 704 }
+}
+```
+
+- `score = 100 − 10×errors − 3×warnings` (clamped 0–100); `status`: `fail` if any error finding, `warning` if only warnings, `pass` if none.
+- Top-level report groups findings by severity (`faults` errors, `warningGroups` warnings), lists `highlightedPlans` (the three 5,000-guest wedding IDs + any 5,000-guest wedding), a separate `threeD` summary, and all plans sorted highlighted first then fail → warning → pass by score.
+- Suggestions always give concrete numbers (required exit width, target stage/dance-floor dimensions, missing counters/toilets, scaled-down guest count or realistic budget range, bigger room width×length, layout alternatives).
+- **Privacy:** only `designId`/`ownerId` IDs and plan geometry/title are output; `previewShare` tokens, room photos and contact fields are never copied; e-mail/phone-like text in titles/messages is redacted; secrets are redacted.
+- Outputs: `automation/reports/plan-audit.json` + `automation/reports/LATEST_PLAN_AUDIT.md` (highlighted 5,000-guest wedding plans first, findings grouped by severity, 3D readiness section, all-plans table, per-plan detail for fail/warning plans).
+- **Exit codes:** `1` if any audited plan has status `fail`; `0` if pass/warning only or if the run was skipped (Firestore/credentials unavailable, reason recorded); `2` harness crash.
+
+### Fixtures & tests
+
+- `fixtures/plans/audit-good-wedding-300-pass.json` — 300-guest banquet wedding with complete capacity/egress/services/decor/security/3D data; **must pass 100/100 with zero findings**.
+- `fixtures/plans/audit-grand-wedding-5000-fail.json` — mirrors the saved 5,000-guest wedding plans (704 objects, 120×118 m open ground, 4 assumed exits 8.4 m total, 12×5.5 m stage, 10×10 m dance floor, 34 toilets, 4 bars, one cross aisle, ₹50L event value); **must fail** with egress/stage/dance-floor/toilets/bars/decor/entry/green-room/security/cross-aisle/3D/budget findings and actionable suggestions.
+- `--fixtures` audits every JSON in `fixtures/plans/` (18 fixtures: 14 benchmark captures + `wr-200-pass`/`wr-200-fail` + 2 audit fixtures). Use `--skip-expected-fail` (or `--only=…`) to skip regression fixtures marked expected-fail in scheduled/offline runs.
+- `tests/plan-audit.test.mjs` — 17 `node --test` tests covering pass/fail fixtures, IBC egress math (25.4 m for 5,000), cramped/sparse rooms, 10-seat table fallback, event-type essentials, 3D readiness, budget mismatch/no-budget behaviour, BOM/validation/geometry, report aggregation, CLI fixture/exit codes, Firestore-skip behaviour, privacy redaction, and feedback-loop/FIX_PROMPT integration.
+
+---
+
+## 5. Self-improvement loop (`run-automation.mjs` + `feedback-loop.mjs`)
 
 `run-automation.mjs`:
 
-1. Runs platform QA, integration QA (`automation/run-integration-qa.mjs`; reads `reports/integration-qa.json` / `LATEST_INTEGRATION_QA.md`, with generic fallback), and the benchmark as child processes with budget-aware timeouts.
-2. Merges results into `reports/latest-report.json` and `reports/LATEST_REPORT.md` with failure count, merged top faults, recommended code areas, regression fixtures, a **What changed since last run** delta section and a **Needs attention** section. Also writes `reports/DAILY_SUMMARY.md` (last 24 h runs, auto-fix branches/patches, handoffs).
+1. Runs platform QA, integration QA (`automation/run-integration-qa.mjs`; reads `reports/integration-qa.json` / `LATEST_INTEGRATION_QA.md`, with generic fallback), the **plan audit** (`run-plan-audit.mjs`, after integration QA and before the benchmark; `--skip-plan-audit` / `EVENTOLOGY_SKIP_PLAN_AUDIT=1` skips it; offline runs use `--fixtures --skip-expected-fail`), and the benchmark as child processes with budget-aware timeouts.
+2. Merges results into `reports/latest-report.json` and `reports/LATEST_REPORT.md` with failure count, merged top faults (including plan-audit error faults), recommended code areas, regression fixtures, a **What changed since last run** delta section, a **Plan audit** section (summary + highlighted 5,000-guest wedding plans table + error groups) and a **Needs attention** section. Also writes `reports/DAILY_SUMMARY.md` (last 24 h runs including a Plan audit fail column, auto-fix branches/patches, handoffs).
 3. Saves history to `reports/history/YYYYMMDD-HHmmss.json` (gitignored).
 4. Holds `reports/.automation.lock` for the whole run so overlapping runs exit `0` with a skip message instead of stacking.
 5. When failures exist **and** `--auto-fix` / `EVENTOLOGY_AUTO_FIX=1`:
@@ -234,11 +310,13 @@ To add a regression: drop a failing plan JSON in `fixtures/plans/`, add an asser
 
 **Integration QA:** `automation/run-integration-qa.mjs` is part of this repo. `run-automation.mjs` runs it automatically (passing `--no-browser` when requested; `--skip-integration` / `EVENTOLOGY_SKIP_INTEGRATION=1` skips it) and its faults (JSON `faults` array, `checks` with `fail`/`warn`, or summary-only fallback) flow into the merged report, `FIX_PROMPT.md` and auto-fix, with integration-specific recommended files and handoff notes. If the script is ever absent, the report notes it as optional.
 
+**Plan audit in automation:** `run-plan-audit.mjs` runs after integration QA. Failing saved plans count toward `failureCount` and their error findings flow into merged top faults, `FIX_PROMPT.md` (with a "Plan audit detail" section listing highlighted 5,000-guest wedding plans, failing plans and top suggested improvements), recommended code areas and auto-fix; the prompt also requires keeping the plan-audit pass/fail fixtures honest. If Firestore or credentials are unavailable (or `firebase-admin` is missing), the runner writes a skipped report with the reason, exits `0`, and the merged report/DAILY_SUMMARY show "Plan audit skipped: reason" without failing the run. In `--offline` mode the orchestrator runs `run-plan-audit.mjs --fixtures --skip-expected-fail`.
+
 `feedback-loop.mjs` can also be run standalone after an orchestrator run: `node automation/feedback-loop.mjs [--no-invoke]` (default worktree mode).
 
 ---
 
-## 5. Recurring schedule (6×/day)
+## 6. Recurring schedule (6×/day)
 
 ### Windows (Task Scheduler)
 
@@ -294,7 +372,8 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 | `LATEST_QA.md` / `platform-qa.json` | platform check table, failures, warnings/skips, evidence |
 | `LATEST_INTEGRATION_QA.md` / `integration-qa.json` | integration breakpoints, deployment snapshot (old Vercel vs new MilesWeb, cutover flag), integration key status (BLOCKED env names), API contract mismatches, actionable `faults[]`, full check table |
 | `LATEST_BENCHMARK.md` / `benchmark.json` | per-benchmark scores, factor breakdown, top faults, per-plan fault details |
-| `LATEST_REPORT.md` / `latest-report.json` | merged summary for the latest run with delta, needs-attention, integration and auto-fix branch/patch details |
+| `LATEST_PLAN_AUDIT.md` / `plan-audit.json` | existing saved-plan audit: summary, highlighted 5,000-guest wedding plans with actionable suggestions, findings grouped by severity, separate 3D readiness report, all-plans table, skip reason when Firestore unavailable |
+| `LATEST_REPORT.md` / `latest-report.json` | merged summary for the latest run with delta, needs-attention, integration, plan-audit summary/highlighted plans and auto-fix branch/patch details |
 | `DAILY_SUMMARY.md` | last 24 h runs, auto-fix branches/patches awaiting review, latest needs-attention list, wrapper run records |
 | `history/YYYYMMDD-HHmmss.json` | full history of automation runs |
 | `screenshots/` | PNGs of failed browser checks |
@@ -308,9 +387,9 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 
 ## Safety & limits
 
-- No secrets are required in the repo. Credentials come from env or a gitignored `.env`; tokens live in memory only; errors/outputs are redacted for bearer tokens/API keys.
+- No secrets are required in the repo. Credentials come from env or a gitignored `.env`; tokens live in memory only; errors/outputs are redacted for bearer tokens/API keys. The plan audit only **reads** Firestore `event_designs` (never writes/updates/deletes), drops `previewShare` tokens/photos/contact fields, and redacts e-mail/phone-like text in reports; only design/owner IDs are kept.
 - If Chrome or a URL is unreachable, browser checks record `SKIP` instead of crashing; if the API is unreachable, HTTP checks record `SKIP` and the benchmark falls back to fixtures.
 - Automated checks are planning aids, not legal, fire, structural, rigging or electrical certification. Verify with local authorities and licensed professionals.
 - Live plan generation creates design documents in Firestore for the demo account; live briefs default to 2 (`EVENTOLOGY_BENCHMARK_MAX_LIVE=2`), keep it small for frequent scheduled runs or use `EVENTOLOGY_BENCHMARK_OFFLINE=1`.
 - Auto-fix never touches the main checkout, never merges, never pushes and never deploys; it commits only on `auto/fix-*` branches in temporary worktrees and exports a patch. Worktrees with changes are kept for review; delete them with the `cleanupHint` command after merging or discarding the patch.
-- Test: `cd automation; npm test` runs 55 unit tests (scoring, integration QA helpers/fault mapping, locks, delta/integration normalization, git guard, prompt generation, worktree auto-fix with mocked agent, timeout/failure handling, and Windows scheduled-wrapper timeout/tree-kill/lock tests).
+- Test: `cd automation; npm test` runs 72 unit tests (scoring, plan-audit rules/fixtures/CLI/FIX_PROMPT integration, integration QA helpers/fault mapping, locks, delta/integration normalization, git guard, prompt generation, worktree auto-fix with mocked agent, timeout/failure handling, and Windows scheduled-wrapper timeout/tree-kill/lock tests).
