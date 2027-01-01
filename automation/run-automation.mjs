@@ -29,6 +29,7 @@ function parseArgs(argv) {
     noAutoFix: args.has("--no-auto-fix"),
     offline: args.has("--offline") || process.env.EVENTOLOGY_BENCHMARK_OFFLINE === "1",
     skipQa: args.has("--skip-qa"),
+    skipIntegration: args.has("--skip-integration") || args.has("--skip-integration-qa"),
     skipBenchmark: args.has("--skip-benchmark"),
     noBrowser: args.has("--no-browser") || process.env.EVENTOLOGY_QA_NO_BROWSER === "1",
     noInvoke: args.has("--no-invoke") || process.env.EVENTOLOGY_AUTO_FIX_INVOKE === "0",
@@ -95,9 +96,9 @@ function renderMergedMarkdown(report) {
   lines.push("");
   lines.push(`Generated: ${report.generatedAt}`);
   lines.push(`Duration: ${(report.durationMs / 1000).toFixed(1)}s`);
-  lines.push(`**Failure count: ${report.failureCount}** (QA failed checks: ${report.qa?.summary?.fail ?? "n/a"}, benchmark failed plans: ${report.benchmark?.summary?.failedCount ?? "n/a"}, benchmark error faults: ${report.benchmark?.summary?.errorFaults ?? "n/a"})`);
-  lines.push(`Exit codes: platform QA ${report.runs.qa ? report.runs.qa.exitCode : "skipped"}, benchmark ${report.runs.benchmark ? report.runs.benchmark.exitCode : "skipped"}`);
-  lines.push(`Reports: [LATEST_QA.md](LATEST_QA.md) · [LATEST_BENCHMARK.md](LATEST_BENCHMARK.md) · history \`${report.historyFile || "n/a"}\``);
+  lines.push(`**Failure count: ${report.failureCount}** (QA failed checks: ${report.qa?.summary?.fail ?? "n/a"}, integration failed checks: ${report.integration?.summary?.fail ?? "n/a"}, benchmark failed plans: ${report.benchmark?.summary?.failedCount ?? "n/a"}, benchmark error faults: ${report.benchmark?.summary?.errorFaults ?? "n/a"})`);
+  lines.push(`Exit codes: platform QA ${report.runs.qa ? report.runs.qa.exitCode : "skipped"}, integration QA ${report.runs.integration ? report.runs.integration.exitCode : "skipped"}, benchmark ${report.runs.benchmark ? report.runs.benchmark.exitCode : "skipped"}`);
+  lines.push(`Reports: [LATEST_QA.md](LATEST_QA.md) · [LATEST_INTEGRATION_QA.md](LATEST_INTEGRATION_QA.md) · [LATEST_BENCHMARK.md](LATEST_BENCHMARK.md) · history \`${report.historyFile || "n/a"}\``);
   lines.push(`Options: auto-fix ${report.options.autoFix ? "ON" : "off"}, offline ${report.options.offline ? "yes" : "no"}, browser ${report.options.noBrowser ? "disabled" : "enabled"}`);
   lines.push("");
   if (report.orchestratorErrors?.length) {
@@ -129,6 +130,36 @@ function renderMergedMarkdown(report) {
     if (skips.length) {
       lines.push("");
       lines.push(`Skipped checks: ${skips.map((c) => `${c.id} (${c.actual})`).join("; ")}`);
+    }
+  }
+  lines.push("");
+
+  lines.push("## Integration QA");
+  lines.push("");
+  const integ = report.integration;
+  if (!integ || !integ.summary) {
+    lines.push("Integration QA report was not produced.");
+  } else {
+    const si = integ.summary;
+    lines.push(`- Checks: ${si.total} — pass ${si.pass}, fail **${si.fail}**, warn ${si.warn}, skip ${si.skip}, blocked ${si.blocked} (blocked-by-key does not fail the run)`);
+    lines.push(`- Deployment: website ${integ.deployment?.websiteBuild || "n/a"} · studio ${integ.deployment?.studio?.status || "n/a"} · app ${integ.deployment?.app?.classification || "n/a"}`);
+    lines.push(`- Demo sign-in: ${integ.auth?.credentialsAvailable ? (integ.auth.ok ? "ok (token not stored)" : `failed/skipped — ${integ.auth.reason || "unknown"}`) : "not configured"}`);
+    if (integ.integrations?.length) {
+      lines.push(`- Integrations: ${integ.integrations.map((i) => `${i.id}=${i.status === "blocked" ? "BLOCKED" : "configured"}`).join(", ")}`);
+    }
+    const badI = (integ.checks || []).filter((c) => c.status === "fail" || c.status === "warn");
+    if (badI.length) {
+      lines.push("");
+      lines.push("| Check | Status | Expected | Actual | Owner | Detail |");
+      lines.push("|---|---|---|---|---|---|");
+      for (const c of badI) {
+        lines.push(`| ${mdEscape(c.id)} | ${c.status} | ${mdEscape(c.expected)} | ${mdEscape(c.actual)} | ${mdEscape(c.owner || "")} | ${mdEscape(c.detail)} |`);
+      }
+    }
+    const blocked = (integ.checks || []).filter((c) => c.status === "blocked");
+    if (blocked.length) {
+      lines.push("");
+      lines.push(`Blocked by missing keys: ${blocked.map((c) => `${c.id} (${c.actual})`).join("; ")}`);
     }
   }
   lines.push("");
@@ -226,7 +257,7 @@ async function main() {
   ensureDir(PLANS_FIXTURES_DIR);
   const startedAt = Date.now();
   const generatedAt = new Date().toISOString();
-  const runs = { qa: null, benchmark: null };
+  const runs = { qa: null, integration: null, benchmark: null };
   const orchestratorErrors = [];
 
   console.log("== Eventalogy automation ==");
@@ -242,6 +273,18 @@ async function main() {
     console.log("Platform QA skipped (--skip-qa).");
   }
 
+  if (!opts.skipIntegration) {
+    const integArgs = opts.noBrowser ? ["--no-browser"] : [];
+    const run = runChild("run-integration-qa.mjs", integArgs, 15 * 60 * 1000);
+    runs.integration = run;
+    if (run.stdout) console.log(run.stdout.trim());
+    if (run.stderr) console.error(run.stderr.trim());
+    if (run.error) orchestratorErrors.push(`Integration QA failed to start: ${run.error}`);
+    else if (run.exitCode === 2 || run.exitCode === null) orchestratorErrors.push(`Integration QA crashed (exit ${run.exitCode}, signal ${run.signal}).`);
+  } else {
+    console.log("Integration QA skipped (--skip-integration).");
+  }
+
   if (!opts.skipBenchmark) {
     const benchArgs = opts.offline ? ["--offline"] : [];
     const run = runChild("run-architect-benchmark.mjs", benchArgs, 20 * 60 * 1000);
@@ -255,14 +298,17 @@ async function main() {
   }
 
   const qaReport = opts.skipQa ? null : safeReadJson(path.join(REPORTS_DIR, "platform-qa.json"));
+  const integrationReport = opts.skipIntegration ? null : safeReadJson(path.join(REPORTS_DIR, "integration-qa.json"));
   const benchReport = opts.skipBenchmark ? null : safeReadJson(path.join(REPORTS_DIR, "benchmark.json"));
   if (!opts.skipQa && !qaReport) orchestratorErrors.push("platform-qa.json missing or unreadable.");
+  if (!opts.skipIntegration && !integrationReport) orchestratorErrors.push("integration-qa.json missing or unreadable.");
   if (!opts.skipBenchmark && !benchReport) orchestratorErrors.push("benchmark.json missing or unreadable.");
 
   const qaFailures = qaReport?.summary?.fail ?? 0;
+  const integrationFailures = integrationReport?.summary?.fail ?? 0;
   const benchFailures = benchReport?.summary?.failedCount ?? 0;
   const benchmarkErrors = benchReport?.summary?.errorFaults ?? 0;
-  const failureCount = qaFailures + benchFailures + orchestratorErrors.length;
+  const failureCount = qaFailures + integrationFailures + benchFailures + orchestratorErrors.length;
 
   const merged = {
     generatedAt,
@@ -272,9 +318,11 @@ async function main() {
     orchestratorErrors,
     failureCount,
     qaFailures,
+    integrationFailures,
     benchmarkFailures: benchFailures,
     benchmarkErrorFaults: benchmarkErrors,
     qa: qaReport,
+    integration: integrationReport,
     benchmark: benchReport,
     topFaults: [],
     recommendedCodeAreas: [],
@@ -336,7 +384,7 @@ async function main() {
   fs.writeFileSync(path.join(REPORTS_DIR, "LATEST_REPORT.md"), renderMergedMarkdown(merged));
 
   console.log(`== Automation summary ==`);
-  console.log(`Failure count: ${failureCount} (QA failures ${qaFailures}, benchmark failed plans ${benchFailures}, benchmark error faults ${benchmarkErrors}, orchestrator errors ${orchestratorErrors.length})`);
+  console.log(`Failure count: ${failureCount} (QA failures ${qaFailures}, integration failures ${integrationFailures}, benchmark failed plans ${benchFailures}, benchmark error faults ${benchmarkErrors}, orchestrator errors ${orchestratorErrors.length})`);
   console.log(`Report: ${path.relative(process.cwd(), path.join(REPORTS_DIR, "LATEST_REPORT.md"))}`);
   console.log(`History: ${merged.historyFile}`);
   if (orchestratorErrors.length) {

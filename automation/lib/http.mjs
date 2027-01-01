@@ -35,28 +35,33 @@ export async function httpRequest(url, options = {}) {
     } catch {
       json = null;
     }
+    const headers = {};
+    for (const [key, value] of res.headers.entries()) headers[key.toLowerCase()] = value;
     return {
       ok: res.ok,
       status: res.status,
       statusText: res.statusText,
       url: res.url || url,
       contentType: res.headers.get("content-type") || "",
+      headers,
       text,
       json,
       durationMs: Date.now() - started,
       networkError: null,
     };
   } catch (err) {
+    const cause = err?.cause ? ` (${err.cause.code || ""}${err.cause.message ? ` ${err.cause.message}` : ""})` : "";
     return {
       ok: false,
       status: 0,
       statusText: "",
       url,
       contentType: "",
+      headers: {},
       text: "",
       json: null,
       durationMs: Date.now() - started,
-      networkError: redactSecrets(err?.message || String(err)),
+      networkError: redactSecrets(`${err?.message || String(err)}${cause}`),
     };
   }
 }

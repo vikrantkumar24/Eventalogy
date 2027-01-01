@@ -32,6 +32,45 @@ const DEFAULT_FIX_FILES = {
   "app-shell-or-login": ["partner/vendor web app (login/shell)"],
 };
 
+const INTEGRATION_FIX_FILES = {
+  "web-partner": ["public website /partner page source", "hosting/deployment build (old Vercel vs new MilesWeb build)"],
+  "web-workorder-share": ["public website /work-order/[token] viewer", "hosting/deployment routing (or website API proxy)"],
+  "web-studio-3d-redirect": ["public website middleware/next config (/studio/3d redirect)"],
+  "web-studio-3d-no-export-links": ["studio web app 3D route gating", "hosting/deployment (studio host)"],
+  "studio-http": ["hosting/DNS cutover for studio.eventalogy.com (TLS + app serving)"],
+  "studio-login-gate": ["studio web app login gate", "hosting/DNS cutover for studio.eventalogy.com"],
+  "studio-login-page": ["studio web app login page"],
+  "studio-e2e-login": ["studio web app + Firebase auth"],
+  "app-loads": ["partner app Flutter web deployment (app.eventalogy.com)"],
+  "app-bundle-labels": ["partner app Flutter build (main.dart.js) and deployment"],
+  "admin-console": ["admin console deployment / in-app admin tabs"],
+};
+
+function integrationFaultsFromReport(report) {
+  const faults = [];
+  const checks = report?.integration?.checks || [];
+  for (const check of checks) {
+    if (check.status !== "fail" && check.status !== "warn") continue;
+    const isApi = /^(api-|web-proxy-|web-api-)/.test(String(check.id));
+    faults.push({
+      code: `INT_${String(check.id).toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`,
+      severity: check.status === "fail" ? "error" : "warning",
+      category: "integrationQa",
+      count: 1,
+      benchmarks: [check.id],
+      sampleMessages: [
+        `${check.name}: expected ${check.expected}; actual ${check.actual}${check.detail ? ` — ${check.detail}` : ""}`,
+        check.owner ? `Likely owner/component: ${check.owner}` : null,
+      ].filter(Boolean),
+      recommendation: `Fix the failing integration check (${check.id}) — ${check.detail || check.actual}. Likely owner: ${check.owner || "see check"}.`,
+      files: INTEGRATION_FIX_FILES[check.id] || (isApi ? ["eventology_backend/src"] : ["automation/run-integration-qa.mjs"]),
+      url: check.url,
+      screenshot: check.screenshot || null,
+    });
+  }
+  return faults;
+}
+
 function mdEscape(text) {
   return String(text ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 }
@@ -63,6 +102,7 @@ function qaFaultsFromReport(report) {
 
 export function collectFixFaults(report) {
   const qaFaults = qaFaultsFromReport(report);
+  const integrationFaults = integrationFaultsFromReport(report);
   const benchFaults = (report?.benchmark?.topFaults || []).map((f) => ({
     code: f.code,
     severity: f.severity,
@@ -73,7 +113,7 @@ export function collectFixFaults(report) {
     recommendation: f.recommendation,
     files: f.files || [],
   }));
-  return [...qaFaults, ...benchFaults];
+  return [...qaFaults, ...integrationFaults, ...benchFaults];
 }
 
 export function buildFixPrompt(report) {
@@ -83,7 +123,7 @@ export function buildFixPrompt(report) {
   lines.push("");
   lines.push(`Generated: ${new Date().toISOString()}`);
   lines.push(`Run ID: ${report?.generatedAt || "unknown"}`);
-  lines.push(`Failure count: ${report?.failureCount ?? "unknown"} (QA failures ${report?.qa?.summary?.fail ?? 0}, benchmark failed plans ${report?.benchmark?.summary?.failedCount ?? 0})`);
+  lines.push(`Failure count: ${report?.failureCount ?? "unknown"} (QA failures ${report?.qa?.summary?.fail ?? 0}, integration failures ${report?.integration?.summary?.fail ?? 0}, benchmark failed plans ${report?.benchmark?.summary?.failedCount ?? 0})`);
   lines.push("");
   lines.push("## Rules for the fix agent");
   lines.push("");
@@ -145,6 +185,7 @@ export function buildFixPrompt(report) {
   lines.push("```powershell");
   lines.push("cd automation; npm test");
   lines.push("node automation/run-platform-qa.mjs");
+  lines.push("node automation/run-integration-qa.mjs");
   lines.push("node automation/run-architect-benchmark.mjs");
   lines.push("# If backend design planner changed:");
   lines.push("cd eventology_backend; npx jest src/tests/design_routes.test.ts src/tests/design_preview_share.test.ts --runInBand");
@@ -157,6 +198,7 @@ export function buildFixPrompt(report) {
   lines.push("## Acceptance");
   lines.push("");
   lines.push("- `automation/reports/LATEST_QA.md` has zero failed checks (skips/warnings explained).");
+  lines.push("- `automation/reports/LATEST_INTEGRATION_QA.md` has zero failed checks (blocked-by-key and skip entries explained).");
   lines.push("- `automation/reports/LATEST_BENCHMARK.md` shows zero error faults for evaluated plans; fixture `wr-200-pass` still scores 100.");
   lines.push("- `npm test` in `automation/` passes all unit tests.");
   lines.push("");
@@ -240,7 +282,7 @@ export function runFeedbackLoop(report, options = {}) {
   result.invoked = true;
   result.invokedCommand = "opencode run --agent build <FIX_PROMPT.md instruction>";
   const instruction =
-    "Read automation/reports/FIX_PROMPT.md and fix the listed platform QA and benchmark faults. " +
+    "Read automation/reports/FIX_PROMPT.md and fix the listed platform QA, integration QA and benchmark faults. " +
     "Follow every rule in that file: no deploy, no commit, no secrets, add regression tests, and run the listed tests.";
   const timeoutMs = Number(options.timeoutMs || process.env.EVENTOLOGY_AUTO_FIX_TIMEOUT_MS || 900000);
   const started = Date.now();
