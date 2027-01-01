@@ -3,7 +3,8 @@
  * Eventalogy QA + architect benchmark orchestrator.
  *
  * Runs platform QA, optional integration QA (when automation/run-integration-qa.mjs
- * exists) and the plan benchmark, merges them into automation/reports/LATEST_REPORT.md,
+ * exists), existing-plan audit (run-plan-audit.mjs) and the plan benchmark,
+ * merges them into automation/reports/LATEST_REPORT.md,
  * stores history, writes DAILY_SUMMARY.md and (with --auto-fix or
  * EVENTOLOGY_AUTO_FIX=1) writes FIX_PROMPT.md and optionally asks `opencode` to fix
  * faults in a dedicated git worktree/branch (never merged/pushed/deployed).
@@ -34,6 +35,9 @@ const INTEGRATION_JSON_CANDIDATES = [
   "latest-integration-qa.json",
 ];
 const INTEGRATION_MD_CANDIDATES = ["LATEST_INTEGRATION_QA.md"];
+const PLAN_AUDIT_SCRIPT = path.join(AUTOMATION_DIR, "run-plan-audit.mjs");
+const PLAN_AUDIT_JSON_CANDIDATES = ["plan-audit.json"];
+const PLAN_AUDIT_MD_CANDIDATES = ["LATEST_PLAN_AUDIT.md"];
 
 function parseArgs(argv) {
   const args = new Set(argv);
@@ -47,6 +51,9 @@ function parseArgs(argv) {
       args.has("--skip-integration-qa") ||
       process.env.EVENTOLOGY_SKIP_INTEGRATION === "1",
     skipBenchmark: args.has("--skip-benchmark"),
+    skipPlanAudit:
+      args.has("--skip-plan-audit") ||
+      process.env.EVENTOLOGY_SKIP_PLAN_AUDIT === "1",
     noBrowser: args.has("--no-browser") || process.env.EVENTOLOGY_QA_NO_BROWSER === "1",
     noInvoke: args.has("--no-invoke") || process.env.EVENTOLOGY_AUTO_FIX_INVOKE === "0",
     dailySummary: args.has("--daily-summary"),
@@ -220,6 +227,78 @@ export function normalizeIntegrationReport(raw, run, files = {}) {
   };
 }
 
+function readPlanAuditReport() {
+  for (const name of PLAN_AUDIT_JSON_CANDIDATES) {
+    const file = path.join(REPORTS_DIR, name);
+    if (!fs.existsSync(file)) continue;
+    const data = safeReadJson(file);
+    if (data) return { data, reportFile: `automation/reports/${name}` };
+  }
+  let markdownFile = null;
+  for (const name of PLAN_AUDIT_MD_CANDIDATES) {
+    if (fs.existsSync(path.join(REPORTS_DIR, name))) {
+      markdownFile = `automation/reports/${name}`;
+      break;
+    }
+  }
+  return { data: null, reportFile: null, markdownFile };
+}
+
+/**
+ * Normalize the plan-audit report for the merged report. Missing reports are
+ * marked unavailable; Firestore-unavailable runs carry skipped=true + reason
+ * and never count as failures.
+ */
+export function normalizePlanAuditReport(raw, run, files = {}) {
+  if (!raw && !run && !files.markdownFile) return null;
+  if (!raw) {
+    const skippedRun = run && run.exitCode === 0;
+    return {
+      available: true,
+      skipped: Boolean(skippedRun),
+      skipReason: skippedRun
+        ? "Plan audit exited 0 without writing a JSON report (run skipped — see run log)."
+        : "Plan audit report was not produced.",
+      summary: null,
+      faults: [],
+      highlightedPlans: [],
+      plans: [],
+      reportFile: files.reportFile || null,
+      markdownFile: files.markdownFile || null,
+      run: run || null,
+    };
+  }
+  const rawPlans = Array.isArray(raw.plans) ? raw.plans : [];
+  const skipped = Boolean(raw.skipped);
+  const summaryIn = raw.summary || {};
+  const summary = skipped
+    ? null
+    : {
+        total: Number(summaryIn.total ?? rawPlans.length),
+        pass: Number(summaryIn.pass ?? rawPlans.filter((p) => p?.status === "pass").length),
+        warning: Number(summaryIn.warning ?? rawPlans.filter((p) => p?.status === "warning").length),
+        fail: Number(summaryIn.fail ?? rawPlans.filter((p) => p?.status === "fail").length),
+        averageScore: summaryIn.averageScore ?? null,
+        findingsBySeverity: summaryIn.findingsBySeverity || { error: 0, warning: 0 },
+        faultGroups: Number(summaryIn.faultGroups ?? (Array.isArray(raw.faults) ? raw.faults.length : 0)),
+        highlightedPlans: Number(summaryIn.highlightedPlans ?? (Array.isArray(raw.highlightedPlans) ? raw.highlightedPlans.length : 0)),
+      };
+  return {
+    ...raw,
+    available: true,
+    skipped,
+    skipReason: raw.skipReason || null,
+    summary,
+    plans: rawPlans,
+    faults: Array.isArray(raw.faults) ? raw.faults : [],
+    warningGroups: Array.isArray(raw.warningGroups) ? raw.warningGroups : [],
+    highlightedPlans: Array.isArray(raw.highlightedPlans) ? raw.highlightedPlans : [],
+    reportFile: files.reportFile || null,
+    markdownFile: files.markdownFile || null,
+    run: run || null,
+  };
+}
+
 /** Compare current merged report with the previous latest-report.json. */
 export function computeDelta(prev, curr) {
   if (!prev) return null;
@@ -235,6 +314,9 @@ export function computeDelta(prev, curr) {
     integrationFailDelta:
       (curr.integration?.summary?.fail ?? curr.integrationFailures ?? 0) -
       (prev.integration?.summary?.fail ?? prev.integrationFailures ?? 0),
+    planAuditFailedDelta:
+      (curr.planAudit?.skipped ? 0 : curr.planAudit?.summary?.fail ?? curr.planAuditFailures ?? 0) -
+      (prev.planAudit?.skipped ? 0 : prev.planAudit?.summary?.fail ?? prev.planAuditFailures ?? 0),
     benchmarkFailedDelta:
       (curr.benchmark?.summary?.failedCount ?? 0) - (prev.benchmark?.summary?.failedCount ?? 0),
     averageScoreDelta:
@@ -271,6 +353,24 @@ function buildNeedsAttention(report) {
     items.push(
       `Integration QA: ${report.integrationFailures} failure(s)${integFailed.length ? ` (${integFailed.slice(0, 5).map((f) => f.code).join(", ")})` : ""}`
     );
+  }
+  const pa = report.planAudit;
+  if (pa?.skipped) {
+    items.push(`Plan audit skipped: ${pa.skipReason || "Firestore unavailable"} (no plan-audit failures counted).`);
+  } else if (pa?.summary?.fail > 0) {
+    const failedPlans = (pa.plans || []).filter((p) => p && p.status === "fail");
+    const ids = failedPlans.slice(0, 8).map((p) => p.designId).filter(Boolean);
+    items.push(
+      `Plan audit: ${pa.summary.fail} failing saved plan(s)${ids.length ? ` (${ids.join(", ")}${failedPlans.length > ids.length ? ", …" : ""})` : ""}; avg score ${pa.summary.averageScore ?? "n/a"}/100`
+    );
+    const highlightedFails = failedPlans.filter((p) => p.highlighted);
+    if (highlightedFails.length) {
+      items.push(
+        `Plan audit highlighted 5,000-guest wedding plans need attention: ${highlightedFails
+          .map((p) => `${p.designId} → ${(p.findings || []).filter((f) => f.severity === "error").slice(0, 5).map((f) => f.code).join(", ")}`)
+          .join("; ")}`
+      );
+    }
   }
   const bench = report.benchmark?.summary;
   if (bench?.failedCount > 0) {
@@ -311,13 +411,13 @@ function renderMergedMarkdown(report) {
   lines.push(`Generated: ${report.generatedAt}`);
   lines.push(`Duration: ${(report.durationMs / 1000).toFixed(1)}s`);
   lines.push(
-    `**Failure count: ${report.failureCount}** (QA failed checks: ${report.qa?.summary?.fail ?? "n/a"}, integration failed: ${report.integrationFailures ?? 0}, benchmark failed plans: ${report.benchmark?.summary?.failedCount ?? "n/a"}, benchmark error faults: ${report.benchmark?.summary?.errorFaults ?? "n/a"})`
+    `**Failure count: ${report.failureCount}** (QA failed checks: ${report.qa?.summary?.fail ?? "n/a"}, integration failed: ${report.integrationFailures ?? 0}, plan audit failed plans: ${report.planAudit?.skipped ? "skipped" : report.planAuditFailures ?? "n/a"}, benchmark failed plans: ${report.benchmark?.summary?.failedCount ?? "n/a"}, benchmark error faults: ${report.benchmark?.summary?.errorFaults ?? "n/a"})`
   );
   lines.push(
-    `Exit codes: platform QA ${report.runs.qa ? report.runs.qa.exitCode : "skipped"}, integration QA ${report.runs.integration ? report.runs.integration.exitCode : report.integration?.available === false ? "not present" : "skipped"}, benchmark ${report.runs.benchmark ? report.runs.benchmark.exitCode : "skipped"}`
+    `Exit codes: platform QA ${report.runs.qa ? report.runs.qa.exitCode : "skipped"}, integration QA ${report.runs.integration ? report.runs.integration.exitCode : report.integration?.available === false ? "not present" : "skipped"}, plan audit ${report.runs.planAudit ? report.runs.planAudit.exitCode : report.planAudit?.skipped ? "skipped" : "not run"}, benchmark ${report.runs.benchmark ? report.runs.benchmark.exitCode : "skipped"}`
   );
   lines.push(
-    `Reports: [LATEST_QA.md](LATEST_QA.md) - [LATEST_BENCHMARK.md](LATEST_BENCHMARK.md)${report.integration?.markdownFile ? " - [LATEST_INTEGRATION_QA.md](LATEST_INTEGRATION_QA.md)" : ""} - [DAILY_SUMMARY.md](DAILY_SUMMARY.md) - history \`${report.historyFile || "n/a"}\``
+    `Reports: [LATEST_QA.md](LATEST_QA.md)${report.planAudit?.markdownFile ? " - [LATEST_PLAN_AUDIT.md](LATEST_PLAN_AUDIT.md)" : ""} - [LATEST_BENCHMARK.md](LATEST_BENCHMARK.md)${report.integration?.markdownFile ? " - [LATEST_INTEGRATION_QA.md](LATEST_INTEGRATION_QA.md)" : ""} - [DAILY_SUMMARY.md](DAILY_SUMMARY.md) - history \`${report.historyFile || "n/a"}\``
   );
   lines.push(
     `Options: auto-fix ${report.options.autoFix && !report.options.noAutoFix ? "ON" : "off"}, offline ${report.options.offline ? "yes" : "no"}, browser ${report.options.noBrowser ? "disabled" : "enabled"}, invoke ${report.options.noInvoke ? "disabled" : "allowed"}`
@@ -332,7 +432,7 @@ function renderMergedMarkdown(report) {
   } else {
     const d = report.delta;
     lines.push(`- Previous run: ${d.previousGeneratedAt || "unknown"} - failure count ${d.previousFailureCount} -> ${report.failureCount} (${describeSigned(d.failureCountDelta)})`);
-    lines.push(`- QA failed ${describeSigned(d.qaFailDelta)}, integration failed ${describeSigned(d.integrationFailDelta)}, benchmark failed plans ${describeSigned(d.benchmarkFailedDelta)}, average score ${describeSigned(d.averageScoreDelta)}`);
+    lines.push(`- QA failed ${describeSigned(d.qaFailDelta)}, integration failed ${describeSigned(d.integrationFailDelta)}, plan audit failed ${describeSigned(d.planAuditFailedDelta)}, benchmark failed plans ${describeSigned(d.benchmarkFailedDelta)}, average score ${describeSigned(d.averageScoreDelta)}`);
     lines.push(`- Fixed fault codes since last run: ${d.fixedTopFaultCodes.length ? d.fixedTopFaultCodes.join(", ") : "none"}`);
     lines.push(`- New fault codes since last run: ${d.newTopFaultCodes.length ? d.newTopFaultCodes.join(", ") : "none"}`);
     if (d.previousAutoFix) {
@@ -418,6 +518,46 @@ function renderMergedMarkdown(report) {
   }
   lines.push("");
 
+  lines.push("## Plan audit (existing saved plans)");
+  lines.push("");
+  const pa = report.planAudit;
+  if (!pa) {
+    lines.push(
+      report.options.skipPlanAudit
+        ? "Plan audit skipped (--skip-plan-audit)."
+        : "Plan audit report was not produced (script missing or run skipped)."
+    );
+  } else {
+    lines.push(`- Available: ${pa.available === false ? "no" : "yes"}${pa.reportFile ? ` - report \`${pa.reportFile}\`` : ""}${pa.markdownFile ? ` - summary \`${pa.markdownFile}\`` : ""}`);
+    if (pa.skipped) {
+      lines.push(`- **Skipped**: ${mdEscape(pa.skipReason || "Firestore/credentials unavailable")} — no saved-plan failures counted.`);
+    } else if (pa.summary) {
+      const ps = pa.summary;
+      lines.push(`- Plans audited: **${ps.total}** — pass ${ps.pass}, warning ${ps.warning}, fail **${ps.fail}**; average score **${ps.averageScore ?? "n/a"}/100**`);
+      lines.push(`- Findings: ${ps.findingsBySeverity?.error ?? 0} error(s), ${ps.findingsBySeverity?.warning ?? 0} warning(s); highlighted 5,000-guest wedding plans: ${ps.highlightedPlans ?? 0}`);
+    }
+    if (Array.isArray(pa.highlightedPlans) && pa.highlightedPlans.length) {
+      lines.push("");
+      lines.push("### Highlighted 5,000-guest wedding plans");
+      lines.push("");
+      lines.push("| Design ID | Title | Status | Score | Key issues | Top suggestions |");
+      lines.push("|---|---|---|---:|---|---|");
+      for (const h of pa.highlightedPlans.slice(0, 10)) {
+        const sugs = (h.suggestions || []).slice(0, 3).map((s) => s.title).join("; ");
+        lines.push(`| \`${mdEscape(h.designId)}\` | ${mdEscape(h.title)} | ${String(h.status || "").toUpperCase()} | ${h.score} | ${mdEscape((h.keyFindings || []).slice(0, 6).join(", ") || "—")} | ${mdEscape(sugs || "—")} |`);
+      }
+      lines.push("");
+    }
+    if (pa.faults?.length) {
+      lines.push("| Plan-audit error group | Plans | Example |");
+      lines.push("|---|---:|---|");
+      for (const f of pa.faults.slice(0, 15)) {
+        lines.push(`| \`${mdEscape(f.code)}\` | ${f.count} | ${mdEscape((f.sampleMessages?.[0] || "").slice(0, 200))} |`);
+      }
+    }
+  }
+  lines.push("");
+
   lines.push("## Architect benchmark");
   lines.push("");
   const bench = report.benchmark;
@@ -458,7 +598,7 @@ function renderMergedMarkdown(report) {
   lines.push("## Merged priority faults");
   lines.push("");
   if (!report.topFaults.length) {
-    lines.push("No faults across QA, integration QA and benchmark.");
+    lines.push("No faults across QA, integration QA, plan audit and benchmark.");
   } else {
     for (const f of report.topFaults.slice(0, 15)) {
       lines.push(`${f.rank}. **${f.code}** [${f.severity}] x ${f.count} - ${mdEscape(f.recommendation)}`);
@@ -563,8 +703,8 @@ function writeDailySummary({ reportsDir = REPORTS_DIR, historyDir = HISTORY_DIR,
   if (!windowRuns.length) {
     lines.push("No automation runs in history yet.");
   } else {
-    lines.push("| Run (UTC) | Failures | QA fail | Integration fail | Benchmark fail | Avg score | Auto-fix |");
-    lines.push("|---|---:|---:|---:|---:|---:|---|");
+    lines.push("| Run (UTC) | Failures | QA fail | Integration fail | Plan audit fail | Benchmark fail | Avg score | Auto-fix |");
+    lines.push("|---|---:|---:|---:|---:|---:|---:|---|");
     for (const r of windowRuns) {
       const af = r.autoFix;
       let afText = "off";
@@ -572,8 +712,9 @@ function writeDailySummary({ reportsDir = REPORTS_DIR, historyDir = HISTORY_DIR,
         if (af.branch) afText = `${af.branch}${af.commit ? ` @ ${String(af.commit).slice(0, 8)}` : ""}`;
         else afText = af.status || (af.invoked ? `invoked (${af.exitCode ?? "n/a"})` : "prompt only");
       }
+      const paText = r.planAudit?.skipped ? "skipped" : r.planAudit?.summary?.fail ?? r.planAuditFailures ?? "n/a";
       lines.push(
-        `| ${r.generatedAt || r._file} | ${r.failureCount ?? "n/a"} | ${r.qa?.summary?.fail ?? "n/a"} | ${r.integration?.summary?.fail ?? r.integrationFailures ?? 0} | ${r.benchmark?.summary?.failedCount ?? "n/a"} | ${r.benchmark?.summary?.averageScore ?? "n/a"} | ${mdEscape(afText)} |`
+        `| ${r.generatedAt || r._file} | ${r.failureCount ?? "n/a"} | ${r.qa?.summary?.fail ?? "n/a"} | ${r.integration?.summary?.fail ?? r.integrationFailures ?? 0} | ${paText} | ${r.benchmark?.summary?.failedCount ?? "n/a"} | ${r.benchmark?.summary?.averageScore ?? "n/a"} | ${mdEscape(afText)} |`
       );
     }
   }
@@ -674,7 +815,7 @@ async function main() {
     const childBudget = (baseMs, reserveMs = 15000) => Math.max(0, Math.min(baseMs, remainingMs() - reserveMs));
     const generatedAt = new Date().toISOString();
     const prevReport = safeReadJson(path.join(REPORTS_DIR, "latest-report.json"));
-    const runs = { qa: null, integration: null, benchmark: null };
+    const runs = { qa: null, integration: null, planAudit: null, benchmark: null };
     const orchestratorErrors = [];
 
     console.log("== Eventalogy automation ==");
@@ -717,6 +858,29 @@ async function main() {
       }
     }
 
+    // Existing-plan audit runs after integration QA and before the benchmark.
+    const planAuditScriptExists = fs.existsSync(PLAN_AUDIT_SCRIPT);
+    if (opts.skipPlanAudit) {
+      console.log("Plan audit skipped (--skip-plan-audit).");
+    } else if (!planAuditScriptExists) {
+      console.log("Plan audit script not present (automation/run-plan-audit.mjs) - optional, skipped.");
+    } else {
+      const timeout = childBudget(3 * 60 * 1000);
+      if (timeout < 5000) {
+        orchestratorErrors.push("Skipped plan audit: run time budget exhausted.");
+        console.log("Plan audit skipped: time budget exhausted.");
+      } else {
+        // Offline runs audit saved fixtures (excluding deliberately failing regression fixtures);
+        // live runs read Firestore read-only and self-skip with a reason if unavailable.
+        const planAuditArgs = opts.offline ? ["--fixtures", "--skip-expected-fail"] : [];
+        const run = await runChild("run-plan-audit.mjs", planAuditArgs, timeout);
+        runs.planAudit = run;
+        if (run.error) orchestratorErrors.push(`Plan audit failed to start: ${run.error}`);
+        else if (run.timedOut) orchestratorErrors.push(`Plan audit timed out after ${Math.round(run.durationMs / 1000)}s and was killed.`);
+        else if (run.exitCode === 2 || run.exitCode === null) orchestratorErrors.push(`Plan audit runner crashed (exit ${run.exitCode}, signal ${run.signal}).`);
+      }
+    }
+
     if (!opts.skipBenchmark) {
       const timeout = childBudget(8 * 60 * 1000);
       if (timeout < 5000) {
@@ -749,10 +913,20 @@ async function main() {
         ? 1
         : 0;
 
+    // Read plan-audit report produced by this run (never reuse a stale file when skipped/crashed).
+    const planAuditFiles = !opts.skipPlanAudit && planAuditScriptExists ? readPlanAuditReport() : { data: null, reportFile: null, markdownFile: null };
+    const planAuditRunFailed = Boolean(runs.planAudit && (runs.planAudit.error || runs.planAudit.timedOut || runs.planAudit.exitCode === 2 || runs.planAudit.exitCode === null));
+    const planAuditRaw = !opts.skipPlanAudit && planAuditScriptExists && !planAuditRunFailed ? planAuditFiles.data : null;
+    const planAudit = normalizePlanAuditReport(planAuditRaw, runs.planAudit, planAuditFiles);
+    if (!opts.skipPlanAudit && planAuditScriptExists && runs.planAudit && !planAuditRunFailed && !planAuditRaw && (runs.planAudit.exitCode === 0 || runs.planAudit.exitCode === 1)) {
+      orchestratorErrors.push("plan-audit.json missing or unreadable.");
+    }
+    const planAuditFailures = planAudit && !planAudit.skipped ? Number(planAudit.summary?.fail ?? 0) : 0;
+
     const qaFailures = qaReport?.summary?.fail ?? 0;
     const benchFailures = benchReport?.summary?.failedCount ?? 0;
     const benchmarkErrors = benchReport?.summary?.errorFaults ?? 0;
-    const failureCount = qaFailures + integrationFailures + benchFailures + orchestratorErrors.length;
+    const failureCount = qaFailures + integrationFailures + planAuditFailures + benchFailures + orchestratorErrors.length;
 
     const merged = {
       generatedAt,
@@ -764,10 +938,12 @@ async function main() {
       failureCount,
       qaFailures,
       integrationFailures,
+      planAuditFailures,
       benchmarkFailures: benchFailures,
       benchmarkErrorFaults: benchmarkErrors,
       qa: qaReport,
       integration,
+      planAudit,
       benchmark: benchReport,
       topFaults: [],
       recommendedCodeAreas: [],
@@ -876,7 +1052,7 @@ async function main() {
 
     console.log("== Automation summary ==");
     console.log(
-      `Failure count: ${merged.failureCount} (QA failures ${qaFailures}, integration failures ${integrationFailures}, benchmark failed plans ${benchFailures}, benchmark error faults ${benchmarkErrors}, orchestrator errors ${orchestratorErrors.length})`
+      `Failure count: ${merged.failureCount} (QA failures ${qaFailures}, integration failures ${integrationFailures}, plan audit failed plans ${planAudit?.skipped ? "skipped" : planAuditFailures}, benchmark failed plans ${benchFailures}, benchmark error faults ${benchmarkErrors}, orchestrator errors ${orchestratorErrors.length})`
     );
     if (merged.autoFix?.branch) {
       console.log(`Auto-fix branch: ${merged.autoFix.branch}${merged.autoFix.commit ? ` commit ${merged.autoFix.commit}` : ""}${merged.autoFix.patchFile ? ` patch ${merged.autoFix.patchFile}` : ""}`);
