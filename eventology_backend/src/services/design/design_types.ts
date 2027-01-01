@@ -142,7 +142,7 @@ export interface DesignRect {
 export interface DesignAisle extends DesignRect {
   id: string;
   label: string;
-  type: "center_aisle" | "side_aisle" | "perimeter_aisle" | "cross_aisle";
+  type: "center_aisle" | "side_aisle" | "perimeter_aisle" | "cross_aisle" | "service_aisle";
   widthM: number;
 }
 

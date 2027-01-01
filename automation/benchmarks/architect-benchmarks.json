@@ -627,5 +627,71 @@
         { "category": "first_aid", "label": "First aid post", "minCount": 1, "weight": 1, "severity": "warning" }
       ]
     }
+  },
+  {
+    "id": "WR-5000-GRAND",
+    "name": "Grand wedding reception — 5,000 guests, open-ground banquet",
+    "preset": "WR-5000-GRAND",
+    "reportSection": "2.2 zoning; 2.3 preset table; 2.5 services; grand-wedding fix 1 Jan 2027",
+    "request": {
+      "eventTitle": "Benchmark WR-5000-GRAND · Grand Wedding Reception (5,000 guests)",
+      "eventType": "wedding",
+      "guestCount": 5000,
+      "layoutMode": "banquet",
+      "venueKind": "open_ground",
+      "mustHaves": ["tent", "dance floor", "buffet", "bar", "stage", "mandap", "entry gate", "decor", "security", "registration", "green room"],
+      "services": ["catering", "decor"],
+      "room": {
+        "lengthM": 118,
+        "widthM": 120,
+        "openSky": true,
+        "exits": [
+          { "id": "ex-s1", "label": "South gate A (3.5m)", "wall": "south", "positionM": 15, "widthM": 3.5 },
+          { "id": "ex-s2", "label": "South gate B (3.5m)", "wall": "south", "positionM": 45, "widthM": 3.5 },
+          { "id": "ex-s3", "label": "South gate C (3.5m)", "wall": "south", "positionM": 75, "widthM": 3.5 },
+          { "id": "ex-s4", "label": "South gate D (3.5m)", "wall": "south", "positionM": 105, "widthM": 3.5 },
+          { "id": "ex-n1", "label": "North gate A (3.5m)", "wall": "north", "positionM": 15, "widthM": 3.5 },
+          { "id": "ex-n2", "label": "North gate B (3.5m)", "wall": "north", "positionM": 45, "widthM": 3.5 },
+          { "id": "ex-n3", "label": "North gate C (3.5m)", "wall": "north", "positionM": 75, "widthM": 3.5 },
+          { "id": "ex-n4", "label": "North gate D (3.5m)", "wall": "north", "positionM": 105, "widthM": 3.5 }
+        ]
+      }
+    },
+    "expected": {
+      "venueType": "outdoor",
+      "codeProfile": "IBC-2021",
+      "areaM2": 14160,
+      "areaPerGuestM2": { "min": 2.4, "recommended": 2.8 },
+      "occupantLoad": { "basis": "guest", "factorM2PerPerson": 1.8 },
+      "capacity": { "mode": "seated", "minProvided": 5000 },
+      "minExits": 6,
+      "minExitWidthM": 2.0,
+      "minTotalExitWidthM": 25.4,
+      "aisle": { "minM": 1.2, "recommendedM": 1.5, "note": "1.5–2.0m main aisles; interior cross aisles every ~6 table rows + central aisle + service lane" },
+      "crossAisles": { "minCount": 3, "minWidthM": 1.2, "minServiceLanes": 1 },
+      "tier": { "eventValue": 2500000, "tier": "tier_3", "planningFee": 19999, "threeDMode": "included" },
+      "requirements": [
+        { "category": "stage", "label": "Grand stage 22×9m", "minCount": 1, "minWidthM": 20.0, "minDepthM": 8.0, "minHeightM": 0.5, "weight": 3, "severity": "error" },
+        { "category": "runway", "label": "Stage runway / access ramp", "minCount": 1, "minWidthM": 6.0, "minDepthM": 2.5, "weight": 1, "severity": "warning" },
+        { "category": "tables", "label": "~500 × 10-seat round tables (not 625 × 8)", "minCount": 450, "maxCount": 550, "minSeatsPerTable": 10, "weight": 3, "severity": "error" },
+        { "category": "seating", "label": "5,000 guest seats", "minSeats": 5000, "weight": 3, "severity": "error" },
+        { "category": "dance_floor", "label": "Dance floor 18×18m (324 m²)", "minCount": 1, "minTotalAreaM2": 225, "recommendedAreaM2": 324, "weight": 3, "severity": "error" },
+        { "category": "buffet", "label": "34 buffet islands (1 per ~150 guests)", "minCount": 30, "minLengthM": 150.0, "weight": 2, "severity": "error" },
+        { "category": "bar", "label": "30 bars (≥20; 1.5m bar front per 100 guests)", "minCount": 20, "minLengthM": 60.0, "weight": 2, "severity": "error" },
+        { "category": "toilets", "label": "100 toilet units (1 per 50 guests incl. accessible)", "minCount": 100, "weight": 3, "severity": "error" },
+        { "category": "food_stall", "label": "10 live food counters / stalls", "minCount": 8, "weight": 2, "severity": "error" },
+        { "category": "mandap", "label": "Grand mandap / ceremonial canopy", "minCount": 1, "minWidthM": 8.0, "weight": 2, "severity": "error" },
+        { "category": "decor", "label": "Stage backdrop + floral walkway / centerpiece decor", "minCount": 1, "minWidthM": 8.0, "weight": 1.5, "severity": "error" },
+        { "category": "entry_gate", "label": "Grand entry gate / welcome arch", "minCount": 1, "minWidthM": 6.0, "weight": 2, "severity": "error" },
+        { "category": "led_wall", "label": "LED wall / video screens", "minCount": 1, "minWidthM": 8.0, "weight": 1.5, "severity": "warning" },
+        { "category": "truss", "label": "Stage truss & event lighting rig", "minCount": 1, "minWidthM": 16.0, "weight": 1, "severity": "warning" },
+        { "category": "green_room", "label": "2 VIP green rooms / bridal suites", "minCount": 2, "weight": 1.5, "severity": "error" },
+        { "category": "security", "label": "Security posts / bag check", "minCount": 2, "weight": 1.5, "severity": "error" },
+        { "category": "registration", "label": "Registration / welcome desks", "minCount": 1, "minLengthM": 7.0, "weight": 1.5, "severity": "error" },
+        { "category": "first_aid", "label": "First aid posts (2)", "minCount": 1, "weight": 1, "severity": "error" },
+        { "category": "generator", "label": "2 generators, fenced", "minCount": 2, "weight": 1, "severity": "warning" },
+        { "category": "tent", "label": "Overhead marquee covering guest floor (≥10,000 m²)", "minCount": 1, "minTotalAreaM2": 6000, "recommendedAreaM2": 10000, "weight": 1.5, "severity": "warning" }
+      ]
+    }
   }
 ]

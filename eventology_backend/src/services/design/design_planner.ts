@@ -52,6 +52,55 @@ const SIDE_AISLE_M = 1.2;
 const CROSS_AISLE_M = 1.2;
 const REAR_AISLE_M = 1.2;
 const MIN_AISLE_WIDTH_M = 1.0;
+/** IBC-2021 §1005.3 egress capacity factor (5.08 mm of clear width per person). */
+const IBC_EGRESS_MM_PER_PERSON = 5.08;
+const GRAND_WEDDING_MIN_GUESTS = 1000;
+const LARGE_BANQUET_MIN_GUESTS = 600;
+const TABLE_10_SEAT_MIN_GUESTS = 300;
+const BAR_COUNTER_WIDTH_M = 2.5;
+const BAR_FRONT_M_PER_100_GUESTS = 1.5;
+const BUFFET_GUESTS_PER_COUNTER = 150;
+const TOILET_GUESTS_PER_UNIT = 50;
+const FOOD_STALL_GUESTS_PER_STALL = 500;
+
+/**
+ * IBC-2021 §1005.3 egress capacity: 5.08mm of clear width per person. The
+ * deterministic validator uses the requested guest count as the occupant load
+ * for this check (5,000 guests -> 25.4m total exit width); area-based occupant
+ * load is evaluated separately by benchmark presets where declared.
+ */
+function requiredEgressWidthM(occupantLoad: number): number {
+  return round((Math.max(0, occupantLoad) * IBC_EGRESS_MM_PER_PERSON) / 1000);
+}
+
+function requiredBarCount(guestCount: number): number {
+  const frontageM = (guestCount * BAR_FRONT_M_PER_100_GUESTS) / 100;
+  return Math.max(1, Math.ceil(frontageM / BAR_COUNTER_WIDTH_M - 1e-9));
+}
+
+function requiredBarFrontageM(guestCount: number): number {
+  return round((guestCount * BAR_FRONT_M_PER_100_GUESTS) / 100);
+}
+
+function requiredBuffetCount(guestCount: number): number {
+  return Math.max(1, Math.ceil(guestCount / BUFFET_GUESTS_PER_COUNTER));
+}
+
+function requiredToiletCount(guestCount: number): number {
+  return Math.max(1, Math.ceil(guestCount / TOILET_GUESTS_PER_UNIT));
+}
+
+function requiredFoodStallCount(guestCount: number): number {
+  return Math.max(1, Math.ceil(guestCount / FOOD_STALL_GUESTS_PER_STALL));
+}
+
+function requiredExitCountForGuests(guestCount: number): number {
+  if (guestCount >= 3000) return 6; // large assembly crowds need distributed gates (open-ground planning rule)
+  if (guestCount > 1000) return 4;
+  if (guestCount > 500) return 3;
+  if (guestCount >= 50) return 2;
+  return 1;
+}
 
 export function normalizeEventType(raw: unknown): CanonicalEventType {
   if (typeof raw !== "string" || !raw.trim()) {
@@ -495,11 +544,12 @@ export function validateDesignPlan(
       }
     }
   }
-  if (planLike.exits.length < 2 && planLike.guestCount > 50) {
+  const minExitCount = requiredExitCountForGuests(planLike.guestCount);
+  if (planLike.exits.length < minExitCount) {
     issues.push({
       code: "INSUFFICIENT_EXITS",
       severity: "error",
-      message: `Only ${planLike.exits.length} exit recorded for ${planLike.guestCount} guests; at least 2 independent exits are normally required for assembly events.`,
+      message: `Only ${planLike.exits.length} exit(s) recorded for ${planLike.guestCount} guests; at least ${minExitCount} independent exit(s) are required for this crowd size (IBC exit-count thresholds plus distributed-gate planning for 3,000+ guest events).`,
     });
   }
   if (planLike.exits.length === 0) {
@@ -507,6 +557,17 @@ export function validateDesignPlan(
       code: "NO_EXITS",
       severity: "error",
       message: "No exits recorded. Add venue exits before relying on this layout.",
+    });
+  }
+  const totalExitWidthM = round(
+    planLike.exits.reduce((sum, ex) => sum + (Number.isFinite(ex.widthM) && ex.widthM > 0 ? ex.widthM : 0), 0)
+  );
+  const minEgressWidthM = requiredEgressWidthM(planLike.guestCount);
+  if (planLike.exits.length > 0 && totalExitWidthM + 0.005 < minEgressWidthM) {
+    issues.push({
+      code: "INSUFFICIENT_EXIT_WIDTH",
+      severity: "error",
+      message: `Total exit clear width ${totalExitWidthM.toFixed(2)}m is below the IBC egress capacity for ${planLike.guestCount} guests (${minEgressWidthM.toFixed(2)}m at 5.08mm per person). Add or widen exit gates.`,
     });
   }
 
@@ -518,6 +579,156 @@ export function validateDesignPlan(
       severity: "error",
       message: `Placed layout accommodates ${seated} of ${planLike.guestCount} guests (seated / standing capacity; ${planLike.guestCount - seated} short). Reduce guests, enlarge the room or change layout mode.`,
     });
+  }
+
+  // ---- Crowd-scale service and layout quality rules -----------------------
+  const eventType = planLike.eventType;
+  const layoutMode = planLike.layoutMode;
+  const guestCount = planLike.guestCount;
+  const openSky = planLike.room.openSky === true;
+  const isSocialEvent = ["wedding", "birthday", "concert_festival", "campus_event"].includes(eventType);
+  const isExhibition = layoutMode === "exhibition";
+  const objectText = (o: DesignObject) => `${o.type} ${o.label}`.toLowerCase();
+  const isBarObject = (o: DesignObject) => o.type === "bar_counter" || (/\bbar\b/.test(objectText(o)) && !/\bbarrier\b/.test(objectText(o)));
+  const isBuffetObject = (o: DesignObject) => o.type === "buffet_counter" || /\bbuffet\b|\blive counter\b|\bfood counter\b/.test(objectText(o));
+  const isFoodStallObject = (o: DesignObject) => o.type === "food_stall" || /\bfood stall\b/.test(objectText(o));
+  const isToiletObject = (o: DesignObject) => o.type === "toilet_unit" || /\btoilet\b|\brestroom\b|\bwc\b|\bsanitation\b/.test(objectText(o));
+
+  const capacityMeetsGuests = seated >= guestCount;
+  if (capacityMeetsGuests && isSocialEvent && !isExhibition && guestCount >= 300) {
+    const bars = validObjects.filter(isBarObject);
+    const barFrontageM = round(
+      bars.reduce((sum, o) => sum + Math.max(Number(o.width) || 0, Number(o.depth) || 0), 0)
+    );
+    const neededFrontageM = requiredBarFrontageM(guestCount);
+    if (barFrontageM + 0.01 < neededFrontageM) {
+      issues.push({
+        code: "INSUFFICIENT_BAR_PROVISION",
+        severity: "error",
+        message: `Only ${bars.length} bar counter(s) providing ${barFrontageM.toFixed(2)}m frontage for ${guestCount} guests; planning ratio requires at least ${neededFrontageM.toFixed(2)}m bar front (1.5m per 100 guests, about 1 bar per 167 guests at 2.5m each).`,
+      });
+    }
+
+    if (eventType === "wedding" || eventType === "birthday") {
+      const foodCounters = validObjects.filter((o) => isBuffetObject(o) || isFoodStallObject(o)).length;
+      const neededBuffets = requiredBuffetCount(guestCount);
+      if (foodCounters < neededBuffets) {
+        issues.push({
+          code: "INSUFFICIENT_BUFFET_PROVISION",
+          severity: "error",
+          message: `Only ${foodCounters} buffet/live food counter(s) for ${guestCount} guests; planning ratio requires at least ${neededBuffets} (1 double-sided counter per ~150 guests).`,
+        });
+      }
+    }
+
+    if ((eventType === "concert_festival" || eventType === "campus_event") && openSky && layoutMode === "standing") {
+      const foodStalls = validObjects.filter(isFoodStallObject).length;
+      const neededStalls = requiredFoodStallCount(guestCount);
+      if (foodStalls < neededStalls) {
+        issues.push({
+          code: "INSUFFICIENT_FOOD_COUNTER_PROVISION",
+          severity: "error",
+          message: `Only ${foodStalls} food stall(s) for ${guestCount} standing guests; open-ground planning requires at least ${neededStalls} (1 stall per ~500 guests).`,
+        });
+      }
+    }
+
+    const toilets = validObjects.filter(isToiletObject).length;
+    const neededToilets = requiredToiletCount(guestCount);
+    if (toilets < neededToilets) {
+      issues.push({
+        code: "INSUFFICIENT_TOILET_PROVISION",
+        severity: "error",
+        message: `Only ${toilets} toilet unit(s) for ${guestCount} guests; planning ratio requires at least ${neededToilets} (1 unit per ~50 guests incl. accessible units).`,
+      });
+    }
+  }
+
+  if ((layoutMode === "banquet" || layoutMode === "cabaret") && guestCount >= 1000) {
+    const interiorCross = planLike.aisles.filter(
+      (a) =>
+        a.type === "cross_aisle" &&
+        a.id !== "aisle-cross" &&
+        !/front/i.test(a.label || "")
+    );
+    const crossBands = new Set(
+      interiorCross
+        .filter((a) => Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.depth))
+        .map((a) => `${Math.round(a.y * 10) / 10}:${Math.round(a.depth * 10) / 10}`)
+    );
+    const neededCrossBands = guestCount >= 3000 ? 3 : 2;
+    if (crossBands.size < neededCrossBands) {
+      issues.push({
+        code: "MISSING_CROSS_AISLES",
+        severity: "error",
+        message: `Large seated layout (${guestCount} guests) has only ${crossBands.size} interior cross-aisle band(s); at least ${neededCrossBands} are required so no uninterrupted table block forms.`,
+      });
+    }
+    const narrowCross = interiorCross.filter((a) => Number(a.widthM) < 1.2 - 0.001);
+    if (narrowCross.length > 0) {
+      issues.push({
+        code: "CROSS_AISLE_TOO_NARROW",
+        severity: "error",
+        message: `Interior cross aisle "${narrowCross[0].label}" is ${Number(narrowCross[0].widthM).toFixed(2)}m wide; keep interior cross aisles at least 1.2m (1.5m recommended).`,
+      });
+    }
+    const serviceLanes = planLike.aisles.filter(
+      (a) => a.type === "service_aisle" || /service.*lane|catering lane/i.test(a.label || "")
+    );
+    if (serviceLanes.length === 0) {
+      issues.push({
+        code: "MISSING_SERVICE_LANE",
+        severity: "error",
+        message: `Large seated layout (${guestCount} guests) has no interior service/catering lane; add a service lane behind/through seating.`,
+      });
+    }
+  }
+
+  if (eventType === "wedding" && guestCount >= 1000) {
+    const minStageWidth = guestCount >= 3000 ? 18 : guestCount >= 2000 ? 16 : 14;
+    const minStageDepth = guestCount >= 3000 ? 8 : guestCount >= 2000 ? 7 : 6;
+    const stages = validObjects.filter((o) => o.type === "stage" || o.id === "stage");
+    const mainStage = stages.slice().sort((a, b) => b.width * b.depth - a.width * a.depth)[0];
+    if (!mainStage || mainStage.width < minStageWidth - 0.001 || mainStage.depth < minStageDepth - 0.001) {
+      issues.push({
+        code: "STAGE_TOO_SMALL_FOR_GUESTS",
+        severity: "error",
+        message: mainStage
+          ? `Main stage is ${mainStage.width.toFixed(1)}m × ${mainStage.depth.toFixed(1)}m; a ${guestCount}-guest wedding needs at least ${minStageWidth}m × ${minStageDepth}m.`
+          : `No stage found; a ${guestCount}-guest wedding needs a stage of at least ${minStageWidth}m × ${minStageDepth}m.`,
+      });
+    }
+    const minDanceSide = guestCount >= 3000 ? 15 : 12;
+    const danceFloors = validObjects.filter((o) => o.type === "dance_floor");
+    const largestDance = danceFloors
+      .slice()
+      .sort((a, b) => b.width * b.depth - a.width * a.depth)[0];
+    if (!largestDance || Math.min(largestDance.width, largestDance.depth) < minDanceSide - 0.001) {
+      issues.push({
+        code: "DANCE_FLOOR_TOO_SMALL_FOR_GUESTS",
+        severity: "error",
+        message: largestDance
+          ? `Dance floor is ${largestDance.width.toFixed(1)}m × ${largestDance.depth.toFixed(1)}m; a ${guestCount}-guest wedding needs at least ${minDanceSide}m × ${minDanceSide}m.`
+          : `No dance floor found; a ${guestCount}-guest wedding needs at least a ${minDanceSide}m × ${minDanceSide}m dance floor.`,
+      });
+    }
+  }
+
+  if ((layoutMode === "banquet" || layoutMode === "cabaret") && guestCount >= 1000) {
+    const seatedTables = validObjects.filter(
+      (o) => o.type === "round_table" || o.type === "cabaret_table"
+    );
+    if (seatedTables.length > 0) {
+      const seatCounts = seatedTables.map((o) => Number(o.metadata?.seats) || 0);
+      const avgSeats = seatCounts.reduce((a, b) => a + b, 0) / seatCounts.length;
+      if (avgSeats < 10 - 0.01) {
+        issues.push({
+          code: "LARGE_BANQUET_TABLE_SIZE_LOW",
+          severity: "error",
+          message: `Large seated layout uses ${seatedTables.length} tables averaging ${avgSeats.toFixed(1)} seats; use 10-seat tables for ${guestCount} guests so the floor plan stays readable (~${Math.ceil(guestCount / 10)} tables).`,
+        });
+      }
+    }
   }
 
   const errorCount = issues.filter((i) => i.severity === "error").length;
@@ -630,6 +841,8 @@ interface ServiceSpec {
   bomLabel: string;
   bomUnit: string;
   priority: "core" | "optional";
+  /** Optional placement band preference (entry desks/VIP near the arrival side). */
+  preferredBand?: "entry";
   equipmentId?: string;
   billable?: boolean;
   labels?: string[];
@@ -675,22 +888,28 @@ function ensureRequiredExits(
   layoutMode: NormalizedLayoutMode,
   widthM: number,
   lengthM: number,
-  avoidRect: PackRect | null
+  avoidRect: PackRect | null,
+  requiredWidthM: number
 ): DesignExit[] {
   // If the user supplied fewer than the basic two exits, keep that visible so
   // validation can flag INSUFFICIENT_EXITS instead of silently hiding the gap.
   if (suppliedExitCount === 1) return exits;
-  if (exits.length >= requiredCount) return exits;
-  const result = [...exits];
+  const currentWidth = () =>
+    round(exitsWidthSum(exitsList));
+  let exitsList = [...exits];
+  const hasCount = () => exitsList.length >= requiredCount;
+  const hasWidth = () => currentWidth() + 0.005 >= requiredWidthM;
+  if (hasCount() && hasWidth()) return exitsList;
   const wallOrder: DesignExit["wall"][] = ["west", "east", "south", "north"];
   const wallCounts = new Map<DesignExit["wall"], number>();
-  for (const wall of wallOrder) wallCounts.set(wall, result.filter((e) => e.wall === wall).length);
-  let need = requiredCount - result.length;
-  let added = 0;
-  const exitWidth = 2.0;
+  for (const wall of wallOrder) wallCounts.set(wall, exitsList.filter((e) => e.wall === wall).length);
+  const exitWidth = occupantLoad >= 1000 || requiredWidthM >= 12 ? 4.0 : 2.0;
   const wallLengthFor = (wall: DesignExit["wall"]) =>
     wall === "north" || wall === "south" ? widthM : lengthM;
-  while (need > 0) {
+  let added = 0;
+  let attempts = 0;
+  while ((!hasCount() || !hasWidth()) && attempts < 40) {
+    attempts++;
     const ordered = [...wallOrder].sort(
       (a, b) => (wallCounts.get(a) || 0) - (wallCounts.get(b) || 0) || wallOrder.indexOf(a) - wallOrder.indexOf(b)
     );
@@ -698,32 +917,43 @@ function ensureRequiredExits(
     let chosenWall: DesignExit["wall"] | null = null;
     for (const wall of ordered) {
       const wallLength = wallLengthFor(wall);
+      if (wallLength < exitWidth + 0.2) continue;
       const rawPositions = [
         wallLength / 2,
         wallLength * 0.15,
         wallLength * 0.85,
         wallLength * 0.25,
         wallLength * 0.75,
+        wallLength * 0.35,
+        wallLength * 0.65,
         wallLength * 0.08 + exitWidth / 2,
         wallLength * 0.92 - exitWidth / 2,
+        wallLength * 0.2,
+        wallLength * 0.8,
+        wallLength * 0.4,
+        wallLength * 0.6,
+        wallLength * 0.1,
+        wallLength * 0.9,
+        wallLength * 0.3,
+        wallLength * 0.7,
       ];
       for (const rawPos of rawPositions) {
         const pos = clamp(round(rawPos), exitWidth / 2, Math.max(exitWidth / 2, wallLength - exitWidth / 2));
         const candidate = makeExit(
           {
-            id: `exit-assumed-${result.length + 1}`,
-            label: `${wall[0].toUpperCase()}${wall.slice(1)} emergency exit (assumed, 2.0m)`,
+            id: `exit-assumed-${exitsList.length + 1}`,
+            label: `${wall[0].toUpperCase()}${wall.slice(1)} emergency gate (assumed, ${exitWidth.toFixed(1)}m)`,
             wall,
             positionM: pos,
             widthM: exitWidth,
           },
-          result.length,
+          exitsList.length,
           widthM,
           lengthM,
           "assumed"
         );
         if (avoidRect && rectsOverlap(candidate.clearanceZone, avoidRect)) continue;
-        if (result.some((e) => rectsOverlap(e.clearanceZone, candidate.clearanceZone))) continue;
+        if (exitsList.some((e) => rectsOverlap(e.clearanceZone, candidate.clearanceZone))) continue;
         chosen = candidate;
         chosenWall = wall;
         break;
@@ -731,17 +961,21 @@ function ensureRequiredExits(
       if (chosen) break;
     }
     if (!chosen || !chosenWall) break;
-    result.push(chosen);
+    exitsList.push(chosen);
     wallCounts.set(chosenWall, (wallCounts.get(chosenWall) || 0) + 1);
-    need--;
     added++;
   }
   if (added > 0) {
     assumptions.push(
-      `Estimated occupant load (${occupantLoad}, ${layoutMode} layout) needs at least ${requiredCount} independent exits under IBC-2021 thresholds; ${added} preliminary assumed exit(s) were added at 2.0m width. Verify real doors, positions and clear widths on site.`
+      `Estimated occupant load (${occupantLoad}, ${layoutMode} layout) and ${requiredWidthM.toFixed(1)}m IBC egress-width target (5.08mm per guest) need at least ${requiredCount} independent exits; ${added} preliminary assumed exit(s)/gate(s) at ${exitWidth.toFixed(1)}m width were added. Verify real doors, positions and clear widths on site.`
     );
   }
-  return result;
+  exits = exitsList;
+  return exitsList;
+}
+
+function exitsWidthSum(exits: DesignExit[]): number {
+  return exits.reduce((sum, ex) => sum + (Number.isFinite(ex.widthM) && ex.widthM > 0 ? ex.widthM : 0), 0);
 }
 
 function resolveStageSpec(input: {
@@ -779,10 +1013,22 @@ function resolveStageSpec(input: {
       width = 9.8;
       depth = 4.9;
       heightM = 0.6;
-    } else {
+    } else if (guestCount < 1000) {
       width = 12.0;
       depth = 5.5;
       heightM = 0.8;
+    } else if (guestCount < 2000) {
+      width = 15.0;
+      depth = 6.5;
+      heightM = 0.9;
+    } else if (guestCount < 3000) {
+      width = 18.0;
+      depth = 7.5;
+      heightM = 1.0;
+    } else {
+      width = 22.0;
+      depth = 9.0;
+      heightM = 1.0;
     }
   } else if (eventType === "corporate_conference") {
     if (layoutMode === "classroom") {
@@ -1139,6 +1385,7 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
   const specs: ServiceSpec[] = [];
   const isCatered = eventType === "wedding" || eventType === "birthday";
   const isCorporate = eventType === "corporate_conference";
+  const isGrandWedding = eventType === "wedding" && guestCount >= GRAND_WEDDING_MIN_GUESTS;
   const foh = buildFohSpec(input);
   if (foh) specs.push(foh);
 
@@ -1159,6 +1406,10 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
       ledWidth = 8.0;
       ledLabel = "LED wall";
     }
+  } else if (isGrandWedding) {
+    const stageW = input.stage?.width ?? 12;
+    ledWidth = clamp(round(stageW * 0.6), 8, guestCount >= 3000 ? 16 : 12);
+    ledLabel = "LED wall / video screen";
   } else if (hintHas(/led wall|led screen|projection|video wall/)) {
     ledWidth = 6.0;
     ledLabel = "LED wall / screen";
@@ -1171,7 +1422,7 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
       count: 1,
       width: ledWidth,
       depth: 0.4,
-      heightM: layoutMode === "standing" ? 4.0 : 2.2,
+      heightM: layoutMode === "standing" || isGrandWedding ? 4.0 : 2.2,
       layer: "stage",
       bomItemType: "led_wall",
       bomLabel: `${ledLabel} (preliminary)`,
@@ -1185,21 +1436,26 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
   const wantsRegistration =
     (isCorporate && layoutMode === "theatre") ||
     (eventType === "campus_event" && layoutMode !== "exhibition") ||
+    isGrandWedding ||
     hintHas(/registration|check[- ]?in|help desk/);
   if (wantsRegistration) {
+    const registrationCount = isGrandWedding && guestCount >= 3000 ? 2 : 1;
     specs.push({
       key: "registration",
       type: "registration_desk",
-      label: `Registration / check-in desks (${registrationLanes} lanes)`,
-      count: 1,
-      width: 7.0,
-      depth: 1.0,
+      label: isGrandWedding
+        ? `Registration / welcome desk (${guestCount >= 3000 ? "multi-lane" : "welcome"})`
+        : `Registration / check-in desks (${registrationLanes} lanes)`,
+      count: registrationCount,
+      width: isGrandWedding ? 8.0 : 7.0,
+      depth: isGrandWedding ? 1.2 : 1.0,
       heightM: 1.1,
       layer: "equipment",
       bomItemType: "registration_desk",
       bomLabel: "Registration / check-in desks (preliminary)",
       bomUnit: "desk",
       priority: "core",
+      ...(isGrandWedding ? { preferredBand: "entry" as const } : {}),
     });
   }
 
@@ -1211,11 +1467,12 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
     guestCount >= 800 ||
     hintHas(/first aid|medical/)
   ) {
+    const firstAidCount = eventType === "wedding" && guestCount >= 3000 ? 2 : 1;
     specs.push({
       key: "first-aid",
       type: "first_aid",
       label: "First aid post",
-      count: 1,
+      count: firstAidCount,
       width: 3.0,
       depth: 3.0,
       heightM: 2.5,
@@ -1249,8 +1506,9 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
   }
 
   // Buffet + bar
+  const barCount = requiredBarCount(guestCount);
   if (isCatered) {
-    const buffetCount = Math.max(1, Math.ceil(guestCount / 160));
+    const buffetCount = requiredBuffetCount(guestCount);
     if (buffetCount > 0) {
       specs.push({
         key: "buffet",
@@ -1267,13 +1525,12 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
         priority: "core",
       });
     }
-    const barCount = guestCount >= 3000 ? 4 : guestCount >= 350 ? 3 : guestCount >= 150 ? 2 : 1;
     specs.push({
       key: "bar",
       type: "bar_counter",
       label: "Bar counter",
       count: barCount,
-      width: 2.5,
+      width: BAR_COUNTER_WIDTH_M,
       depth: 0.8,
       heightM: 1.1,
       layer: "catering",
@@ -1287,13 +1544,12 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
     hintHas(/\bbar\b/) ||
     layoutMode === "exhibition"
   ) {
-    const barCount = guestCount >= 3000 ? 4 : guestCount >= 350 ? 3 : guestCount >= 150 ? 2 : 1;
     specs.push({
       key: "bar",
       type: "bar_counter",
       label: "Bar counter",
       count: barCount,
-      width: 2.5,
+      width: BAR_COUNTER_WIDTH_M,
       depth: 0.8,
       heightM: 1.1,
       layer: "catering",
@@ -1304,26 +1560,23 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
     });
   }
 
-  // Toilets / sanitation
+  // Toilets / sanitation (1 unit per ~50 guests incl. accessible units)
   let toiletCount = 0;
   let singleToiletLabel = "Toilet trailer (4 cubicles + accessible)";
   let singleToiletWidth = 2.4;
   let singleToiletDepth = 1.5;
-  if (openSky && guestCount >= 3000) {
-    toiletCount = Math.max(30, Math.ceil(guestCount / 150));
-  } else if (openSky && guestCount >= 150) {
-    toiletCount = Math.max(1, Math.ceil(guestCount / 250));
-    singleToiletLabel = "Portable toilet bank + accessible unit";
-    singleToiletWidth = 3.0;
-    singleToiletDepth = 2.0;
-  } else if (isCatered && guestCount >= 200) {
-    if (guestCount >= 300) {
-      toiletCount = Math.max(8, Math.ceil(guestCount / 80));
-    } else {
-      toiletCount = 1;
+  const isCrowdEvent = eventType === "concert_festival" || eventType === "campus_event";
+  if (openSky && guestCount >= 150) {
+    toiletCount = requiredToiletCount(guestCount);
+    if (toiletCount === 1) {
+      singleToiletLabel = "Portable toilet bank + accessible unit";
+      singleToiletWidth = 3.0;
+      singleToiletDepth = 2.0;
     }
-  } else if (eventType === "campus_event" && guestCount >= 500) {
-    toiletCount = Math.max(4, Math.ceil(guestCount / 250));
+  } else if (isCatered && guestCount >= 200) {
+    toiletCount = requiredToiletCount(guestCount);
+  } else if (isCrowdEvent && guestCount >= 300) {
+    toiletCount = Math.max(4, requiredToiletCount(guestCount));
   } else if (hintHas(/toilet|restroom|washroom|sanitation/)) {
     toiletCount = 1;
   }
@@ -1343,7 +1596,7 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
       priority: "core",
     });
   } else if (toiletCount > 1) {
-    const accessible = toiletCount >= 30 ? 2 : 1;
+    const accessible = toiletCount >= 20 ? Math.max(2, Math.ceil(toiletCount * 0.05)) : 1;
     const standard = Math.max(1, toiletCount - accessible);
     specs.push({
       key: "toilet-unit",
@@ -1414,21 +1667,28 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
     });
   }
 
-  // Food stalls (open-ground festivals / campus fests)
-  if (openSky && (eventType === "concert_festival" || eventType === "campus_event") && layoutMode === "standing") {
-    const foodStallCount =
-      guestCount >= 3000 ? 10 : guestCount >= 1000 ? 8 : Math.max(1, Math.ceil(guestCount / 250));
+  // Food stalls (open-ground festivals / campus fests / grand open-ground weddings)
+  const openFestivalStalls =
+    openSky && (eventType === "concert_festival" || eventType === "campus_event") && layoutMode === "standing";
+  if (openFestivalStalls || (isGrandWedding && openSky)) {
+    const foodStallCount = openFestivalStalls
+      ? guestCount >= 3000
+        ? 10
+        : guestCount >= 1000
+          ? 8
+          : Math.max(1, Math.ceil(guestCount / 250))
+      : Math.max(6, requiredFoodStallCount(guestCount));
     specs.push({
       key: "food-stall",
       type: "food_stall",
-      label: "Food stall",
+      label: "Food stall / live counter",
       count: foodStallCount,
       width: 3.0,
       depth: 3.0,
       heightM: 2.5,
       layer: "catering",
       bomItemType: "food_stall",
-      bomLabel: "Food stall (3m x 3m, preliminary)",
+      bomLabel: "Food stall / live counter (3m x 3m, preliminary)",
       bomUnit: "unit",
       priority: "core",
     });
@@ -1453,21 +1713,104 @@ function buildGuestServiceSpecs(input: PlannerInput): ServiceSpec[] {
     });
   }
 
-  // Green room / production office
-  if (eventType === "concert_festival" && layoutMode === "standing" && guestCount >= 1000) {
+  // Green room / production office / bridal suite
+  if (
+    (eventType === "concert_festival" && layoutMode === "standing" && guestCount >= 1000) ||
+    isGrandWedding
+  ) {
+    const greenRoomCount = isGrandWedding && guestCount >= 3000 ? 2 : 1;
     specs.push({
       key: "green-room",
       type: "green_room",
-      label: "Artist green room / production office",
-      count: 1,
+      label: isGrandWedding ? "VIP green room / bridal suite" : "Artist green room / production office",
+      count: greenRoomCount,
       width: 6.0,
       depth: 4.0,
-      heightM: 2.5,
+      heightM: isGrandWedding ? 2.8 : 2.5,
       layer: "equipment",
       bomItemType: "green_room",
-      bomLabel: "Artist green room / production office (preliminary)",
+      bomLabel: isGrandWedding
+        ? "VIP green room / bridal suite (preliminary)"
+        : "Artist green room / production office (preliminary)",
       bomUnit: "unit",
-      priority: "optional",
+      priority: isGrandWedding ? "core" : "optional",
+      ...(isGrandWedding ? { preferredBand: "entry" as const } : {}),
+    });
+  }
+
+  // Grand wedding scale: mandap, stage runway, backdrop/decor, security, welcome rituals
+  if (isGrandWedding) {
+    const stageDepth = input.stage?.depth ?? 6;
+    specs.push({
+      key: "mandap",
+      type: "mandap",
+      label: "Mandap / ceremonial canopy",
+      count: 1,
+      width: guestCount >= 3000 ? 12.0 : 10.0,
+      depth: round(Math.min(8, Math.max(4, stageDepth))),
+      heightM: 3.2,
+      layer: "decor",
+      bomItemType: "mandap",
+      bomLabel: "Grand mandap / ceremonial canopy (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "stage-runway",
+      type: "stage_runway",
+      label: "Stage runway / access ramp",
+      count: 1,
+      width: 8.0,
+      depth: 3.0,
+      heightM: 0.6,
+      layer: "stage",
+      bomItemType: "stage_runway",
+      bomLabel: "Stage runway / access ramp (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "stage-backdrop",
+      type: "stage_backdrop",
+      label: "Stage backdrop & floral wall",
+      count: 1,
+      width: guestCount >= 3000 ? 12.0 : 10.0,
+      depth: 0.6,
+      heightM: 5.0,
+      layer: "decor",
+      bomItemType: "decor_piece",
+      bomLabel: "Stage backdrop & floral wall (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "floral-decor",
+      type: "decor_piece",
+      label: "Floral walkway & centerpiece decor",
+      count: 1,
+      width: 8.0,
+      depth: 1.0,
+      heightM: 1.2,
+      layer: "decor",
+      bomItemType: "decor_piece",
+      bomLabel: "Floral walkway & centerpiece decor (preliminary)",
+      bomUnit: "unit",
+      priority: "core",
+    });
+    specs.push({
+      key: "security",
+      type: "security_post",
+      label: "Security post / bag check",
+      count: guestCount >= 3000 ? 4 : 2,
+      width: 3.0,
+      depth: 2.0,
+      heightM: 2.4,
+      layer: "equipment",
+      bomItemType: "security_post",
+      bomLabel: "Security post / bag check (preliminary)",
+      bomUnit: "post",
+      priority: "core",
+      preferredBand: "entry",
     });
   }
 
@@ -1524,7 +1867,10 @@ function danceFloorSizeFor(input: PlannerInput): number | null {
   else if (g <= 245) size = 7;
   else if (g <= 320) size = 8;
   else if (g <= 480) size = 9;
-  else size = 10;
+  else if (g <= 600) size = 10;
+  else if (g <= 1500) size = 12;
+  else if (g <= 3000) size = 15;
+  else size = 18;
   const maxFit = Math.floor(Math.min(input.widthM - 2, input.lengthM - 2));
   if (maxFit >= 1) size = Math.min(size, maxFit);
   return size >= 1 ? size : null;
@@ -1596,6 +1942,102 @@ function findCocktailStandingRect(space: LayoutSpace, needSeats: number): PackRe
   return null;
 }
 
+function freeIntervalsAlong(
+  start: number,
+  end: number,
+  blocked: Array<[number, number]>,
+  minLength: number
+): Array<[number, number]> {
+  const clipped = blocked
+    .map(([a, b]) => [Math.max(start, a), Math.min(end, b)] as [number, number])
+    .filter(([a, b]) => b - a > 0.001)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const gaps: Array<[number, number]> = [];
+  let cursor = start;
+  for (const [a, b] of clipped) {
+    if (a > cursor + 0.001) gaps.push([cursor, Math.min(a, end)]);
+    cursor = Math.max(cursor, b);
+  }
+  if (cursor < end - 0.001) gaps.push([cursor, end]);
+  return gaps.filter(([a, b]) => b - a >= minLength - 1e-6);
+}
+
+function addHorizontalAisleSegments(
+  space: LayoutSpace,
+  aisles: DesignAisle[],
+  params: {
+    xStart: number;
+    xEnd: number;
+    yTop: number;
+    depth: number;
+    idPrefix: string;
+    label: string;
+    type: DesignAisle["type"];
+    minLength?: number;
+  }
+): number {
+  if (params.xEnd - params.xStart < (params.minLength ?? 1.0) || params.depth < 0.5) return 0;
+  const blocked: Array<[number, number]> = [];
+  for (const b of space.blockers) {
+    if (b.y < params.yTop + params.depth - 0.001 && b.y + b.depth > params.yTop + 0.001) {
+      blocked.push([b.x, b.x + b.width]);
+    }
+  }
+  const gaps = freeIntervalsAlong(params.xStart, params.xEnd, blocked, params.minLength ?? 1.0);
+  let added = 0;
+  for (const [a, b] of gaps) {
+    const rect: PackRect = {
+      x: round(a),
+      y: round(params.yTop),
+      width: round(b - a),
+      depth: round(params.depth),
+    };
+    if (!space.isFree(rect)) continue;
+    added++;
+    aisles.push(makeAisle(`${params.idPrefix}-${added}`, params.label, params.type, rect));
+    space.block(rect);
+  }
+  return added;
+}
+
+function addVerticalAisleSegments(
+  space: LayoutSpace,
+  aisles: DesignAisle[],
+  params: {
+    xLeft: number;
+    width: number;
+    yStart: number;
+    yEnd: number;
+    idPrefix: string;
+    label: string;
+    type: DesignAisle["type"];
+    minLength?: number;
+  }
+): number {
+  if (params.yEnd - params.yStart < (params.minLength ?? 1.0) || params.width < 0.5) return 0;
+  const blocked: Array<[number, number]> = [];
+  for (const b of space.blockers) {
+    if (b.x < params.xLeft + params.width - 0.001 && b.x + b.width > params.xLeft + 0.001) {
+      blocked.push([b.y, b.y + b.depth]);
+    }
+  }
+  const gaps = freeIntervalsAlong(params.yStart, params.yEnd, blocked, params.minLength ?? 1.0);
+  let added = 0;
+  for (const [a, b] of gaps) {
+    const rect: PackRect = {
+      x: round(params.xLeft),
+      y: round(a),
+      width: round(params.width),
+      depth: round(b - a),
+    };
+    if (!space.isFree(rect)) continue;
+    added++;
+    aisles.push(makeAisle(`${params.idPrefix}-${added}`, params.label, params.type, rect));
+    space.block(rect);
+  }
+  return added;
+}
+
 function buildTableLayoutAttempt(
   input: PlannerInput,
   aisleW: number,
@@ -1607,7 +2049,7 @@ function buildTableLayoutAttempt(
   const warnings: string[] = [];
   const missingCore: string[] = [];
   const space = new LayoutSpace(input.widthM, input.lengthM);
-  addStageAndStandardAisles(space, objects, aisles, input, aisleW);
+  const { sideStart, rearTop } = addStageAndStandardAisles(space, objects, aisles, input, aisleW);
   const step = placementStep(input.roomArea);
 
   const danceSize = danceFloorSizeFor(input);
@@ -1616,11 +2058,6 @@ function buildTableLayoutAttempt(
     if (!ok) missingCore.push("dance_floor");
   }
 
-  const topBand: PackRect = input.stage
-    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
-    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(3.0, Math.max(1, input.lengthM * 0.25))) };
-  placeServiceSpecs(specs, space, [topBand], objects, missingCore, true, step);
-
   const layoutMode = input.layoutMode;
   const category =
     layoutMode === "cocktail"
@@ -1628,7 +2065,18 @@ function buildTableLayoutAttempt(
       : layoutMode === "cabaret"
         ? "cabaret_table"
         : "round_table";
-  const defaultDiameter = layoutMode === "banquet" ? 1.8 : layoutMode === "cabaret" ? 1.5 : 0.8;
+  const prefersTenSeat =
+    (layoutMode === "banquet" || layoutMode === "cabaret") && input.guestCount >= TABLE_10_SEAT_MIN_GUESTS;
+  const defaultDiameter =
+    layoutMode === "banquet"
+      ? prefersTenSeat
+        ? 2.0
+        : 1.8
+      : layoutMode === "cabaret"
+        ? prefersTenSeat
+          ? 2.0
+          : 1.5
+        : 0.8;
   const tableItem = findEquipment(input.equipmentLibrary, category);
   const tableDiameter = tableItem ? clamp(tableItem.footprintWidthM, 0.6, 2.4) : defaultDiameter;
   const gapDefault = layoutMode === "banquet" ? 1.2 : layoutMode === "cabaret" ? 1.4 : 1.0;
@@ -1638,11 +2086,103 @@ function buildTableLayoutAttempt(
       assumptions.push(
         `${labelBase}s assumed as ${defaultDiameter}m diameter with ${gapDefault}m spacing gap and 4 standing guests per table (no verified ${category} in equipment library).`
       );
+    } else if (prefersTenSeat) {
+      assumptions.push(
+        `${labelBase}s assumed as ${defaultDiameter}m diameter (72-inch / 10-seat banquet scale) with ${gapDefault}m spacing gap and 10 seats per table (smaller tables only as fallback for tight rooms); layout uses 10-seat tables for ${input.guestCount} guests to avoid an unreadable table grid.`
+      );
     } else {
       const seatText = layoutMode === "banquet" ? "8 seats per table (up to 10 for tight rooms)" : "6 seats per table";
       assumptions.push(
         `${labelBase}s assumed as ${defaultDiameter}m diameter with ${gapDefault}m spacing gap and ${seatText} (no verified ${category} in equipment library).`
       );
+    }
+  }
+
+  const topBand: PackRect = input.stage
+    ? { x: 0, y: 0, width: input.widthM, depth: round(input.stage.depth) }
+    : { x: 0, y: 0, width: input.widthM, depth: round(Math.min(3.0, Math.max(1, input.lengthM * 0.25))) };
+  const topSpecs = specs.filter((s) => s.preferredBand !== "entry");
+  const entrySpecs = specs.filter((s) => s.preferredBand === "entry");
+  placeServiceSpecs(topSpecs, space, [topBand], objects, missingCore, true, step);
+  if (entrySpecs.length > 0) {
+    const availableDepth = Math.max(0, rearTop - sideStart);
+    const bandDepth = Math.min(4.0, availableDepth);
+    if (bandDepth >= 1.5) {
+      const entryBand: PackRect = {
+        x: 0,
+        y: round(rearTop - bandDepth),
+        width: input.widthM,
+        depth: round(bandDepth),
+      };
+      placeServiceSpecs(entrySpecs, space, [entryBand, topBand], objects, missingCore, true, step);
+    } else {
+      placeServiceSpecs(entrySpecs, space, [topBand], objects, missingCore, true, step);
+    }
+  }
+
+  // Large seated layouts need interior circulation: main central aisle, cross
+  // aisles at regular row intervals and a service/catering lane.
+  const largeSeated = input.guestCount >= LARGE_BANQUET_MIN_GUESTS && (layoutMode === "banquet" || layoutMode === "cabaret");
+  if (largeSeated && rearTop - sideStart > 8) {
+    const innerLeft = round(aisleW);
+    const innerRight = round(input.widthM - aisleW);
+    const seatingTop = round(sideStart);
+    const seatingBottom = round(rearTop);
+    const centerW = 2.0;
+    const centerX = round(input.widthM / 2 - centerW / 2);
+    addVerticalAisleSegments(space, aisles, {
+      xLeft: centerX,
+      width: centerW,
+      yStart: seatingTop,
+      yEnd: seatingBottom,
+      idPrefix: "aisle-center",
+      label: "Main central guest aisle (2.0m)",
+      type: "center_aisle",
+      minLength: 1.5,
+    });
+    const serviceLaneW = Math.min(aisleW, 1.5);
+    const serviceLaneX = round(innerRight - serviceLaneW);
+    if (serviceLaneX > innerLeft + 4) {
+      addVerticalAisleSegments(space, aisles, {
+        xLeft: serviceLaneX,
+        width: serviceLaneW,
+        yStart: seatingTop,
+        yEnd: seatingBottom,
+        idPrefix: "aisle-service",
+        label: "Service / catering lane",
+        type: "service_aisle",
+        minLength: 1.5,
+      });
+    }
+    const cellPitch = tableDiameter + gapDefault;
+    const desiredCrossBands = input.guestCount >= 3000 ? 3 : 2;
+    const crossDepth = Math.max(aisleW, 1.2);
+    const zoneDepth = seatingBottom - seatingTop;
+    const sectionRows = Math.max(
+      3,
+      Math.min(
+        6,
+        Math.floor((zoneDepth - desiredCrossBands * crossDepth) / (cellPitch * (desiredCrossBands + 1)))
+      )
+    );
+    let cursor = seatingTop;
+    let band = 1;
+    while (band <= 20) {
+      const yTop = round(cursor + sectionRows * cellPitch);
+      if (yTop + crossDepth > seatingBottom - 0.5) break;
+      const added = addHorizontalAisleSegments(space, aisles, {
+        xStart: innerLeft,
+        xEnd: innerRight,
+        yTop,
+        depth: crossDepth,
+        idPrefix: `aisle-interior-cross-${band}`,
+        label: `Interior cross aisle ${band}`,
+        type: "cross_aisle",
+        minLength: 1.0,
+      });
+      cursor = yTop + crossDepth;
+      band++;
+      if (added === 0 && yTop + sectionRows * cellPitch > seatingBottom) break;
     }
   }
 
@@ -1668,7 +2208,16 @@ function buildTableLayoutAttempt(
     }
     placedCells = chosen.slice(0, Math.min(required, chosen.length));
   } else {
-    const seatOptions = layoutMode === "banquet" ? [8, 10] : [6];
+    const seatOptions =
+      layoutMode === "banquet"
+        ? prefersTenSeat
+          ? [10, 8]
+          : [8, 10]
+        : layoutMode === "cabaret"
+          ? prefersTenSeat
+            ? [10, 6]
+            : [6]
+          : [6];
     const gaps = layoutMode === "banquet" ? [1.2, 1.1, 1.0, 0.9] : [1.4, 1.3, 1.2, 1.1];
     let chosenSeats = seatOptions[0];
     let chosenCells: PackRect[] = [];
@@ -2452,7 +3001,11 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   const exitBase = buildExits(request, widthM, lengthM);
   const exitAssumptions = [...exitBase.assumptions];
   const estimatedOl = estimateOccupantLoadForLayout(guestCount, roomArea, layoutMode);
-  const requiredExitCount = ibcExitCountFor(estimatedOl);
+  const requiredExitCount = Math.max(
+    ibcExitCountFor(estimatedOl),
+    requiredExitCountForGuests(guestCount)
+  );
+  const requiredExitWidthM = requiredEgressWidthM(guestCount);
   const stageAvoidRect: PackRect | null = stage
     ? {
         x: round((widthM - stage.width) / 2),
@@ -2470,7 +3023,8 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
     layoutMode,
     widthM,
     lengthM,
-    stageAvoidRect
+    stageAvoidRect,
+    requiredExitWidthM
   );
 
   const input: PlannerInput = {
@@ -2523,6 +3077,59 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
   }
 
   const objects: DesignObject[] = attempt.objects;
+  const isGrandWedding = eventType === "wedding" && guestCount >= GRAND_WEDDING_MIN_GUESTS;
+  if (isGrandWedding) {
+    // Grand entry arch spans the south arrival edge (overhead structure so the
+    // aisle/exit clearance checks treat it like a gateway arch, not a wall).
+    const gateWidth = round(Math.min(12, Math.max(2, widthM - 1)));
+    objects.push({
+      id: "entry-gate",
+      type: "entry_gate",
+      label: "Grand entry gate / welcome arch",
+      layer: "decor",
+      shape: "rect",
+      x: round(widthM / 2),
+      y: round(lengthM - 0.75),
+      width: gateWidth,
+      depth: 1.5,
+      heightM: 6.0,
+      source: "solver",
+      metadata: {
+        overhead: true,
+        billable: true,
+        bomItemType: "entry_gate",
+        bomLabel: "Grand entry gate / welcome arch (preliminary)",
+        bomQuantity: 1,
+        bomUnit: "unit",
+        pricingStatus: "solver_estimate_not_priced",
+      },
+    });
+    if (stage) {
+      const trussWidth = round(Math.min(widthM - 1, stage.width + 4));
+      objects.push({
+        id: "stage-truss",
+        type: "truss",
+        label: "Stage truss & event lighting rig",
+        layer: "rigging",
+        shape: "rect",
+        x: round(widthM / 2),
+        y: round(stage.depth / 2),
+        width: trussWidth,
+        depth: round(stage.depth),
+        heightM: 6.0,
+        source: "solver",
+        metadata: {
+          overhead: true,
+          billable: true,
+          bomItemType: "truss",
+          bomLabel: "Stage truss & event lighting rig (preliminary)",
+          bomQuantity: 1,
+          bomUnit: "unit",
+          pricingStatus: "solver_estimate_not_priced",
+        },
+      });
+    }
+  }
 
   // Open-sky events receive an overhead marquee/hangar roof structure. It is a
   // floor-spanning overhead zone (ignored by solid collision/aisle checks).
@@ -2568,6 +3175,17 @@ export function generateDesignPlan(request: DesignPlanRequest): DesignPlan {
 
   const aisles: DesignAisle[] = attempt.aisles;
   assumptions.push(...exitAssumptions, ...attempt.assumptions);
+  const isSocialServiceEvent = ["wedding", "birthday", "concert_festival", "campus_event"].includes(eventType);
+  if (isSocialServiceEvent && guestCount >= 300 && layoutMode !== "exhibition") {
+    assumptions.push(
+      `Service ratios for ${guestCount} guests: bar front 1.5m per 100 guests (${requiredBarCount(guestCount)} × 2.5m bar counters), buffet/live food counters 1 per ~150 guests for catered events (${requiredBuffetCount(guestCount)}), toilets 1 per ~50 guests including accessible units (${requiredToiletCount(guestCount)}), and open-ground standing food stalls 1 per ~500 guests (${requiredFoodStallCount(guestCount)}).`
+    );
+  }
+  if (eventType === "wedding" && guestCount >= GRAND_WEDDING_MIN_GUESTS) {
+    assumptions.push(
+      `Grand-wedding scale applied for ${guestCount} guests: ${stage ? `${round(stage.width)}m × ${round(stage.depth)}m stage` : "stage omitted"} with runway, mandap/backdrop/decor, enlarged dance floor, LED wall/video screen, stage truss, entry gate, registration/welcome desks, VIP green rooms, security posts, live food counters and regularly spaced interior cross aisles with a central aisle and service lane.`
+    );
+  }
   warnings.push(...attempt.warnings);
   if (!fohItem && objects.some((o) => o.type === "foh_desk" && o.width <= 3.05 && o.depth <= 1.55)) {
     assumptions.push("FOH control desk size assumed as 3.0m x 1.5m (no verified FOH desk in equipment library).");
