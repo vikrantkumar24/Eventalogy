@@ -9,6 +9,7 @@
   },
   "scripts": {
     "qa": "node run-platform-qa.mjs",
+    "integration-qa": "node run-integration-qa.mjs",
     "benchmark": "node run-architect-benchmark.mjs",
     "all": "node run-automation.mjs",
     "auto-fix": "node run-automation.mjs --auto-fix",

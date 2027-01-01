@@ -3,8 +3,9 @@
 This folder is a self-contained Node 22 (ESM) harness that:
 
 1. **Visits every platform** — public website, client Studio, partner/vendor app, admin API gates — and runs HTTP + headless Chrome smoke tests (`run-platform-qa.mjs`).
-2. **Benchmarks AI event plans** from the design API (or saved fixtures) against architect / event-planner standards for large events (`run-architect-benchmark.mjs`).
-3. **Records faults** as JSON + Markdown and **supports a recurring self-improvement loop** (`run-automation.mjs` + `feedback-loop.mjs`) that runs multiple times a day, re-tests, and can prepare (and optionally ask `opencode` to apply) fixes.
+2. **Tests every live integration end-to-end** — planning-fee tiers, auth gates, demo admin access, website/Studio/vendor-app deployment state, optional DigiLocker/WhatsApp/Resend config status — with a dedicated breakpoint report (`run-integration-qa.mjs`).
+3. **Benchmarks AI event plans** from the design API (or saved fixtures) against architect / event-planner standards for large events (`run-architect-benchmark.mjs`).
+4. **Records faults** as JSON + Markdown and **supports a recurring self-improvement loop** (`run-automation.mjs` + `feedback-loop.mjs`) that runs multiple times a day, re-tests, and can prepare (and optionally ask `opencode` to apply) fixes in a dedicated worktree/branch.
 
 > **Not LLM weight training.** This is continuous evaluation + fix automation. The benchmark never trains or fine-tunes a model. When a plan fails, the failing plan is kept as a fixture and becomes a regression test over time.
 
@@ -30,10 +31,11 @@ npm install
 ```powershell
 cd automation
 
-npm test                              # unit tests for the scoring engine (node --test)
+npm test                              # unit tests (scoring + integration helpers + automation/wrapper/loop) (node --test)
 npm run qa                            # platform smoke tests  -> reports/LATEST_QA.md
+npm run integration-qa                # integration QA suite -> reports/LATEST_INTEGRATION_QA.md
 npm run benchmark                     # architect benchmark  -> reports/LATEST_BENCHMARK.md
-npm run all                           # both + merged report -> reports/LATEST_REPORT.md
+npm run all                           # all three + merged report -> reports/LATEST_REPORT.md
 npm run auto-fix                      # merged report + FIX_PROMPT.md (+ optional opencode in auto/fix worktree)
 npm run daily-summary                 # regenerate reports/DAILY_SUMMARY.md from history
 node run-automation.mjs               # merged report + history + daily summary (same as npm run all)
@@ -44,8 +46,9 @@ Useful flags:
 | Script | Flags |
 |---|---|
 | `run-platform-qa.mjs` | `--no-browser` (skip Chrome, API checks only) |
+| `run-integration-qa.mjs` | `--no-browser` (skip Chrome, HTTP checks only), `--include-ai` (also call live planner-help LLM; off by default to save AI quota), `--offline` (force offline skip) |
 | `run-architect-benchmark.mjs` | `--offline` (no network, fixtures only), `--ids=WR-200-HALL,SAN-250` (subset), `--live-ids=...` (override live briefs), `--all-live` (generate all briefs through API) |
-| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-integration`, `--skip-benchmark`, `--no-browser`, `--daily-summary` |
+| `run-automation.mjs` | `--auto-fix`, `--no-auto-fix`, `--no-invoke`, `--offline`, `--skip-qa`, `--skip-integration`, `--skip-integration-qa`, `--skip-benchmark`, `--no-browser`, `--daily-summary` |
 | `feedback-loop.mjs` | `--no-invoke`, `--in-place` / `--no-worktree` (legacy: edit repo directly instead of a temporary worktree), `--timeout-ms=900000` |
 
 Exit codes are meaningful: `0` = all checks passed / no error faults (also used when a run is skipped because another run holds the lock, or for `--daily-summary`), `1` = failures found (reported, not thrown), `2` = harness/config crash or orchestrator error, `124` = wrapper hard timeout (node killed and reported).
@@ -71,6 +74,9 @@ All variables are optional. Missing URLs fall back to production defaults; missi
 | `EVENTOLOGY_QA_BROWSER_TIMEOUT_MS` | navigation timeout, default `30000` |
 | `EVENTOLOGY_QA_NO_BROWSER` | `1` = skip browser checks |
 | `EVENTOLOGY_QA_HEADED` | `1` = show Chrome window (debugging) |
+| `EVENTOLOGY_INTEGRATION_INCLUDE_AI` | `1` = same as `--include-ai` for the integration suite (off by default to preserve AI quota) |
+| `EVENTOLOGY_QA_OFFLINE` | `1` = same as `--offline` for the integration suite (skip all network checks, exit 0) |
+| `EVENTOLOGY_CLOUD_RUN_SERVICE`, `EVENTOLOGY_GCP_PROJECT`, `EVENTOLOGY_CLOUD_RUN_REGION`, `GCLOUD_BIN` | optional overrides for the Cloud Run env-var-name check (defaults: `eventology-backend`, `eventalogy-p1`, `asia-southeast1`, gcloud on PATH/standard install) |
 | `EVENTOLOGY_BENCHMARK_OFFLINE` | `1` = fixtures only, no network |
 | `EVENTOLOGY_BENCHMARK_IDS` | comma list to evaluate only some benchmarks |
 | `EVENTOLOGY_BENCHMARK_LIVE_IDS` | comma list of briefs to generate live (default list `WR-200-HALL,CORP-THEATRE-300,EXPO-1200,FEST-5000`, capped by `EVENTOLOGY_BENCHMARK_MAX_LIVE`), `all`, or `none`. Benchmarks not generated live use saved fixtures and are labelled `fixture` |
@@ -117,7 +123,54 @@ Evidence: console errors, page errors, failed requests and HTTP ≥400 responses
 
 ---
 
-## 2. Architect benchmark (`run-architect-benchmark.mjs`)
+## 2. Integration QA (`run-integration-qa.mjs`)
+
+Continuous tester for every integration surface, with a breakpoint report at `reports/LATEST_INTEGRATION_QA.md` + `reports/integration-qa.json` (including an actionable `faults[]` array consumed by the loop/auto-fix prompt).
+
+**Backend live API**
+
+- `GET /health` healthy.
+- Planning fee for all 3 tiers: event value 1,00,000 → `4999` / `threeDMode:"none"`; 2,50,000 → `9999` / `"optional"`; 6,00,000 → `19999` / `"included"`, plus boundary values 199999/200000/499999/500000.
+- `/api/public/packages` (`planningFee` + `threeDMode` on every package), `/api/public/categories` (id + name), `/api/public/partners/suggestions` (verified + approved + active only, limit respected).
+- Invalid preview token `/api/design/shared/<bad>` → 404; shared work-order token unauth → 401.
+- Auth gates (401/403 without token): party mine, work-orders mine/list, partner me/inventory/DigiLocker status, partner-leads mine, admin partners/partner-leads/outbox, design list, notifications delivery-status, planner-help POST.
+- Demo account sign-in via Firebase REST (credentials from env/backend `.env`, token kept in memory): authenticated planning-fee via API **and** website `/api/studio` proxy, `/api/party/mine`, `/api/work-orders/mine`, `/api/partner-leads/mine`, `/api/design`, `/api/partner/inventory`, `/api/partner/me` (404 `PARTNER_NOT_FOUND` is valid for non-partner demo accounts), notifications status, DigiLocker status, and admin endpoints `/api/admin/partners`, `/api/admin/partner-leads`, `/api/admin/notifications/outbox` (401/403 for a non-admin demo user is `WARN`, not a fail). Optional live `planner-help` LLM call only with `--include-ai`.
+
+**Public website**
+
+- Home loads, `/app` loads, `/partner` has zero `form/input/select/textarea`, a CTA link to `app.eventalogy.com`, sections + FAQ.
+- `/work-order/test-token` shows login UI and no order details before sign-in; `/studio/3d` redirects (3xx) to the Studio host; Studio 3D route exposes no public `.glb/.gltf`/export links; website `/api/studio/*` proxy rejects anonymous calls (401).
+
+**Studio, vendor app, admin**
+
+- `studio.eventalogy.com` serves the app over HTTPS (TLS valid), lands on login with no anonymous planner canvas, `/login` renders email/password form; optional browser demo login (`studio-e2e-login`) reaches the planner without logging credentials.
+- `app.eventalogy.com` loads the new Partner login (Flutter web, `#/login`, title "Eventalogy Partner"); `main.dart.js` bundle labels checked for DigiLocker / Work Orders / Inventory / Onboarding, with byte size + `Last-Modified` recorded (`app.dart.js` is reported as an HTML SPA fallback, not a JS bundle). `app-api-base` fails if the production bundle still calls dev `http://127.0.0.1:3000` / `localhost:3000` (missing Flutter `--dart-define` API base URL at build time).
+- Admin API gates + demo admin access; browser admin console only when `EVENTOLOGY_ADMIN_URL` is set, otherwise the report notes that admin tabs live inside the Partner app (`app.eventalogy.com`).
+
+**Deployment snapshot (old Vercel vs new MilesWeb)**
+
+Every run records timestamp, DNS IPs, `Server` header, HTTP status and build signals per domain, then classifies website as `old-build-on-vercel`, `new-build-on-vercel`, `new-build-on-milesweb`, `mixed-build-on-*`, etc. A final probe re-checks hosts and flags `cutoverObserved` when a DNS/deploy cutover changes servers mid-run.
+
+**Optional integrations / config status**
+
+Reads Cloud Run env var **names only** (never values; `gcloud run services describe ... --format=json`) plus runtime flags (`channels.*.configured`, `digilocker/status`). Missing keys are status `BLOCKED` (not failures):
+
+| Integration | Required env names (current status blocked) |
+|---|---|
+| DigiLocker partner KYC | `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_REDIRECT_URI` — coming soon by product decision |
+| WhatsApp outbox | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
+| Email (Resend) | `RESEND_API_KEY`, `EMAIL_FROM` (or `NOTIFICATION_EMAIL_FROM`) |
+
+**Statuses & exit code**
+
+- `PASS`, `FAIL` (real code/integration breakpoint → exit code 1), `WARN` (advisory), `SKIP` (optional/browser/offline not run), `BLOCKED` (missing optional integration keys → never fails the run).
+- `--offline` / unreachable network → all checks skipped, exit 0. Exit 2 only on harness crash.
+- Cross-checked API contract failures are listed under "API contract mismatches" with URL/status/body snippet (secrets redacted).
+- When run by `run-automation.mjs`, its `faults[]`/checks flow into the merged report, `FIX_PROMPT.md` and auto-fix; `run-automation.mjs` passes `--no-browser` through when requested.
+
+---
+
+## 3. Architect benchmark (`run-architect-benchmark.mjs`)
 
 ### Benchmark library
 
@@ -158,11 +211,11 @@ To add a regression: drop a failing plan JSON in `fixtures/plans/`, add an asser
 
 ---
 
-## 3. Self-improvement loop (`run-automation.mjs` + `feedback-loop.mjs`)
+## 4. Self-improvement loop (`run-automation.mjs` + `feedback-loop.mjs`)
 
 `run-automation.mjs`:
 
-1. Runs platform QA, optional integration QA (only if `automation/run-integration-qa.mjs` exists; reads `reports/integration-qa.json` / `LATEST_INTEGRATION_QA.md`, or falls back generically to its exit code), and the benchmark as child processes with budget-aware timeouts.
+1. Runs platform QA, integration QA (`automation/run-integration-qa.mjs`; reads `reports/integration-qa.json` / `LATEST_INTEGRATION_QA.md`, with generic fallback), and the benchmark as child processes with budget-aware timeouts.
 2. Merges results into `reports/latest-report.json` and `reports/LATEST_REPORT.md` with failure count, merged top faults, recommended code areas, regression fixtures, a **What changed since last run** delta section and a **Needs attention** section. Also writes `reports/DAILY_SUMMARY.md` (last 24 h runs, auto-fix branches/patches, handoffs).
 3. Saves history to `reports/history/YYYYMMDD-HHmmss.json` (gitignored).
 4. Holds `reports/.automation.lock` for the whole run so overlapping runs exit `0` with a skip message instead of stacking.
@@ -179,13 +232,13 @@ To add a regression: drop a failing plan JSON in `fixtures/plans/`, add an asser
 
 **Scope / handoffs:** the auto-fix worktree is the Eventology main repo only, so `eventology_backend/` and `automation/` faults can be fixed there. The public website lives in the separate repo `D:\Projects\Eventology-Website`; the Flutter app is `eventology_app/`. The prompt tells the agent NOT to edit the wrong repo or the main checkout and instead write ready-to-use handoff prompts to `automation/reports/HANDOFF_PROMPTS.md`, which the orchestrator copies to `reports/auto-fix-<timestamp>-handoff.md`.
 
-**Integration QA:** when a suite agent later adds `automation/run-integration-qa.mjs`, `run-automation.mjs` runs it automatically and its faults (JSON `faults` array, `checks` with `fail`/`warn`, or summary-only fallback) flow into the merged report, `FIX_PROMPT.md` and auto-fix. No dependency exists today: if the script is absent, the report simply notes it as optional.
+**Integration QA:** `automation/run-integration-qa.mjs` is part of this repo. `run-automation.mjs` runs it automatically (passing `--no-browser` when requested; `--skip-integration` / `EVENTOLOGY_SKIP_INTEGRATION=1` skips it) and its faults (JSON `faults` array, `checks` with `fail`/`warn`, or summary-only fallback) flow into the merged report, `FIX_PROMPT.md` and auto-fix, with integration-specific recommended files and handoff notes. If the script is ever absent, the report notes it as optional.
 
 `feedback-loop.mjs` can also be run standalone after an orchestrator run: `node automation/feedback-loop.mjs [--no-invoke]` (default worktree mode).
 
 ---
 
-## 4. Recurring schedule (6×/day)
+## 5. Recurring schedule (6×/day)
 
 ### Windows (Task Scheduler)
 
@@ -239,7 +292,7 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 | File | Content |
 |---|---|
 | `LATEST_QA.md` / `platform-qa.json` | platform check table, failures, warnings/skips, evidence |
-| `LATEST_INTEGRATION_QA.md` / `integration-qa.json` | optional integration QA report (only when the suite exists; read generically if present) |
+| `LATEST_INTEGRATION_QA.md` / `integration-qa.json` | integration breakpoints, deployment snapshot (old Vercel vs new MilesWeb, cutover flag), integration key status (BLOCKED env names), API contract mismatches, actionable `faults[]`, full check table |
 | `LATEST_BENCHMARK.md` / `benchmark.json` | per-benchmark scores, factor breakdown, top faults, per-plan fault details |
 | `LATEST_REPORT.md` / `latest-report.json` | merged summary for the latest run with delta, needs-attention, integration and auto-fix branch/patch details |
 | `DAILY_SUMMARY.md` | last 24 h runs, auto-fix branches/patches awaiting review, latest needs-attention list, wrapper run records |
@@ -260,4 +313,4 @@ See `schedule.cron.example` — one line runs every 4 hours at minute 5; prefix 
 - Automated checks are planning aids, not legal, fire, structural, rigging or electrical certification. Verify with local authorities and licensed professionals.
 - Live plan generation creates design documents in Firestore for the demo account; live briefs default to 2 (`EVENTOLOGY_BENCHMARK_MAX_LIVE=2`), keep it small for frequent scheduled runs or use `EVENTOLOGY_BENCHMARK_OFFLINE=1`.
 - Auto-fix never touches the main checkout, never merges, never pushes and never deploys; it commits only on `auto/fix-*` branches in temporary worktrees and exports a patch. Worktrees with changes are kept for review; delete them with the `cleanupHint` command after merging or discarding the patch.
-- Test: `cd automation; npm test` runs 37 unit tests (scoring, locks, delta/integration normalization, git guard, prompt generation, worktree auto-fix with mocked agent, timeout/failure handling, and Windows scheduled-wrapper timeout/tree-kill/lock tests).
+- Test: `cd automation; npm test` runs 55 unit tests (scoring, integration QA helpers/fault mapping, locks, delta/integration normalization, git guard, prompt generation, worktree auto-fix with mocked agent, timeout/failure handling, and Windows scheduled-wrapper timeout/tree-kill/lock tests).

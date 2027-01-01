@@ -42,7 +42,10 @@ function parseArgs(argv) {
     noAutoFix: args.has("--no-auto-fix"),
     offline: args.has("--offline") || process.env.EVENTOLOGY_BENCHMARK_OFFLINE === "1",
     skipQa: args.has("--skip-qa"),
-    skipIntegration: args.has("--skip-integration") || process.env.EVENTOLOGY_SKIP_INTEGRATION === "1",
+    skipIntegration:
+      args.has("--skip-integration") ||
+      args.has("--skip-integration-qa") ||
+      process.env.EVENTOLOGY_SKIP_INTEGRATION === "1",
     skipBenchmark: args.has("--skip-benchmark"),
     noBrowser: args.has("--no-browser") || process.env.EVENTOLOGY_QA_NO_BROWSER === "1",
     noInvoke: args.has("--no-invoke") || process.env.EVENTOLOGY_AUTO_FIX_INVOKE === "0",
@@ -203,6 +206,7 @@ export function normalizeIntegrationReport(raw, run, files = {}) {
     fail: failed,
     warn: Number(summaryIn.warn ?? checks.filter((c) => c.status === "warn").length),
     skip: Number(summaryIn.skip ?? checks.filter((c) => c.status === "skip").length),
+    blocked: Number(summaryIn.blocked ?? checks.filter((c) => c.status === "blocked").length),
   };
   return {
     ...(raw || {}),
@@ -388,7 +392,17 @@ function renderMergedMarkdown(report) {
   } else {
     lines.push(`- Available: ${integ.available === false ? "no" : "yes"}${integ.reportFile ? ` - report \`${integ.reportFile}\`` : ""}${integ.markdownFile ? ` - summary \`${integ.markdownFile}\`` : ""}`);
     if (integ.summary) {
-      lines.push(`- Checks/faults: fail **${integ.summary.fail ?? 0}**, warn ${integ.summary.warn ?? 0}, total ${integ.summary.total ?? "n/a"}`);
+      lines.push(
+        `- Checks/faults: fail **${integ.summary.fail ?? 0}**, warn ${integ.summary.warn ?? 0}, blocked ${integ.summary.blocked ?? 0}, skip ${integ.summary.skip ?? 0}, pass ${integ.summary.pass ?? "n/a"}, total ${integ.summary.total ?? "n/a"}`
+      );
+    }
+    if (integ.deployment?.websiteBuild) {
+      lines.push(
+        `- Deployment: website ${integ.deployment.websiteBuild}, studio ${integ.deployment.studio?.status || "n/a"}, app ${integ.deployment.app?.classification || "n/a"}`
+      );
+    }
+    if (Array.isArray(integ.integrations) && integ.integrations.length) {
+      lines.push(`- Config-gated integrations: ${integ.integrations.map((i) => `${i.id}=${i.status === "blocked" ? "BLOCKED" : "configured"}`).join(", ")}`);
     }
     if (integ.faults?.length) {
       lines.push("");
@@ -694,7 +708,8 @@ async function main() {
       if (timeout < 5000) {
         orchestratorErrors.push("Skipped integration QA: run time budget exhausted.");
       } else {
-        const run = await runChild("run-integration-qa.mjs", [], timeout);
+        const integArgs = opts.noBrowser ? ["--no-browser"] : [];
+        const run = await runChild("run-integration-qa.mjs", integArgs, timeout);
         runs.integration = run;
         if (run.error) orchestratorErrors.push(`Integration QA failed to start: ${run.error}`);
         else if (run.timedOut) orchestratorErrors.push(`Integration QA timed out after ${Math.round(run.durationMs / 1000)}s and was killed.`);
