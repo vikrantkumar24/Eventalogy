@@ -103,6 +103,19 @@ export interface RawDesignRequest {
   venueExits?: DesignExitInput[];
   workflowId?: unknown;
   eventId?: unknown;
+  mustHaves?: unknown;
+  services?: unknown;
+  venueKind?: unknown;
+}
+
+function asStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out = value
+    .filter((v): v is string => typeof v === "string")
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .slice(0, 24);
+  return out.length ? out : undefined;
 }
 
 function asOptionalString(v: unknown): string | undefined {
@@ -272,6 +285,9 @@ export class DesignService {
       eventsDateStr: asOptionalString(rawBody.eventsDateStr),
       venueExits,
       equipmentLibrary: [],
+      ...(asStringList(rawBody.mustHaves) ? { mustHaves: asStringList(rawBody.mustHaves) } : {}),
+      ...(asStringList(rawBody.services) ? { services: asStringList(rawBody.services) } : {}),
+      ...(asOptionalString(rawBody.venueKind) ? { venueKind: asOptionalString(rawBody.venueKind) } : {}),
     };
 
     const equipmentLibrary = await EquipmentService.list({ verifiedOnly: true, activeOnly: true });

@@ -45,6 +45,16 @@ export const EQUIPMENT_CATEGORY_TEMPLATES: EquipmentCategoryTemplate[] = [
   { key: "foh_desk", label: "FOH Control Desk", layer: "foh", defaultWidthM: 3.0, defaultDepthM: 1.5, defaultHeightM: 1.0, defaultClearanceM: 0.6, defaultWeightKg: 60, defaultPowerDrawW: 1500 },
   { key: "power_distro", label: "Power Distribution Box", layer: "power", defaultWidthM: 0.6, defaultDepthM: 0.5, defaultHeightM: 0.7, defaultClearanceM: 0.8, defaultWeightKg: 40, defaultPowerDrawW: 0, riggingRequired: false },
   { key: "decor_piece", label: "Décor / Set Piece", layer: "decor", defaultWidthM: 1.0, defaultDepthM: 0.6, defaultHeightM: 1.5, defaultClearanceM: 0.4, defaultWeightKg: 25 },
+  { key: "dance_floor", label: "Dance Floor", layer: "seating", defaultWidthM: 6.0, defaultDepthM: 6.0, defaultHeightM: 0.08, defaultClearanceM: 0.6, defaultWeightKg: 120 },
+  { key: "photo_booth", label: "Photo Booth", layer: "equipment", defaultWidthM: 2.4, defaultDepthM: 2.4, defaultHeightM: 2.2, defaultClearanceM: 0.5, defaultWeightKg: 90, defaultPowerDrawW: 800 },
+  { key: "generator", label: "Generator (fenced)", layer: "power", defaultWidthM: 1.8, defaultDepthM: 1.2, defaultHeightM: 1.4, defaultClearanceM: 1.5, defaultWeightKg: 900, defaultPowerDrawW: 0 },
+  { key: "toilet_unit", label: "Toilet Unit", layer: "equipment", defaultWidthM: 1.2, defaultDepthM: 1.2, defaultHeightM: 2.3, defaultClearanceM: 0.3 },
+  { key: "registration_desk", label: "Registration / Check-in Desk", layer: "equipment", defaultWidthM: 2.0, defaultDepthM: 0.8, defaultHeightM: 1.1, defaultClearanceM: 0.6 },
+  { key: "first_aid", label: "First Aid Post", layer: "equipment", defaultWidthM: 3.0, defaultDepthM: 3.0, defaultHeightM: 2.5, defaultClearanceM: 0.6 },
+  { key: "food_stall", label: "Food Stall", layer: "catering", defaultWidthM: 3.0, defaultDepthM: 3.0, defaultHeightM: 2.5, defaultClearanceM: 0.8, defaultPowerDrawW: 3000 },
+  { key: "green_room", label: "Green Room / Production Office", layer: "equipment", defaultWidthM: 6.0, defaultDepthM: 4.0, defaultHeightM: 2.5, defaultClearanceM: 0.6, defaultPowerDrawW: 1500 },
+  { key: "led_wall", label: "LED Wall / Screen", layer: "stage", defaultWidthM: 6.0, defaultDepthM: 0.4, defaultHeightM: 3.4, defaultClearanceM: 0.3, defaultPowerDrawW: 4000, riggingRequired: true },
+  { key: "tent_marquee", label: "Tent / Marquee", layer: "decor", defaultWidthM: 10.0, defaultDepthM: 10.0, defaultHeightM: 4.0, defaultClearanceM: 0.5 },
 ];
 
 export interface EquipmentItem {
