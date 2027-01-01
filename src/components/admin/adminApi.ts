@@ -1065,3 +1065,500 @@ export async function setAdminComponentActive(
   }
   return normalizeAdminComponent(data.component, componentId);
 }
+
+/* ------------------------------------------------------------------ */
+/* Agent feedback writeback memory                                     */
+/* ------------------------------------------------------------------ */
+
+export interface AdminAgentFeedbackItem {
+  code?: string;
+  title: string;
+  severity: string;
+  status: string;
+  occurrences?: number;
+  duplicateCount?: number;
+  raw: Record<string, any>;
+}
+
+export interface AdminTopOpenIssue {
+  code: string | null;
+  title: string;
+  severity: string;
+  status: string;
+  occurrences: number;
+  reportCount: number;
+  reportIds: string[];
+  sources: string[];
+}
+
+export interface AdminAgentFeedbackRecord {
+  feedbackId: string;
+  source: string;
+  reportId: string;
+  generatedAt?: string;
+  recordedAt?: string;
+  updatedAt?: string;
+  recordedBy?: string;
+  summary: any;
+  findings: AdminAgentFeedbackItem[];
+  backlog: AdminAgentFeedbackItem[];
+  links: any[];
+  topOpenIssues: AdminTopOpenIssue[];
+  openIssueCount: number;
+  stats?: Record<string, any>;
+  raw: Record<string, any>;
+}
+
+export interface AdminAgentFeedbackSummary {
+  reportCount: number;
+  openIssueCount: number;
+  totalOpenOccurrences: number;
+  topOpenIssues: AdminTopOpenIssue[];
+}
+
+export interface AdminAgentFeedbackResult {
+  feedback: AdminAgentFeedbackRecord[];
+  count: number;
+  summary: AdminAgentFeedbackSummary;
+  sources: string[];
+}
+
+const str = (value: unknown): string | undefined =>
+  value === undefined || value === null ? undefined : String(value);
+
+function normalizeFeedbackItem(raw: any): AdminAgentFeedbackItem {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  return {
+    code: source.code !== undefined && source.code !== null ? String(source.code) : undefined,
+    title: String(source.title ?? source.message ?? source.description ?? "Untitled issue"),
+    severity: String(source.severity ?? "medium").toLowerCase(),
+    status: String(source.status ?? "open").toLowerCase(),
+    occurrences:
+      typeof source.occurrences === "number" && Number.isFinite(source.occurrences)
+        ? source.occurrences
+        : undefined,
+    duplicateCount:
+      typeof source.duplicateCount === "number" && Number.isFinite(source.duplicateCount)
+        ? source.duplicateCount
+        : undefined,
+    raw: source,
+  };
+}
+
+function normalizeTopOpenIssue(raw: any): AdminTopOpenIssue {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  return {
+    code: source.code !== undefined && source.code !== null ? String(source.code) : null,
+    title: String(source.title ?? "Untitled issue"),
+    severity: String(source.severity ?? "medium").toLowerCase(),
+    status: String(source.status ?? "open").toLowerCase(),
+    occurrences: Number(source.occurrences) || 0,
+    reportCount: Number(source.reportCount) || 0,
+    reportIds: Array.isArray(source.reportIds) ? source.reportIds.map(String) : [],
+    sources: Array.isArray(source.sources) ? source.sources.map(String) : [],
+  };
+}
+
+function normalizeAgentFeedbackRecord(raw: any): AdminAgentFeedbackRecord {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  return {
+    feedbackId: String(source.feedbackId ?? source.id ?? ""),
+    source: String(source.source ?? ""),
+    reportId: String(source.reportId ?? ""),
+    generatedAt: str(source.generatedAt),
+    recordedAt: str(source.recordedAt),
+    updatedAt: str(source.updatedAt),
+    recordedBy: str(source.recordedBy),
+    summary: source.summary ?? "",
+    findings: Array.isArray(source.findings) ? source.findings.map(normalizeFeedbackItem) : [],
+    backlog: Array.isArray(source.backlog) ? source.backlog.map(normalizeFeedbackItem) : [],
+    links: Array.isArray(source.links) ? source.links : [],
+    topOpenIssues: Array.isArray(source.topOpenIssues)
+      ? source.topOpenIssues.map(normalizeTopOpenIssue)
+      : [],
+    openIssueCount: Number(source.openIssueCount) || 0,
+    stats:
+      source.stats && typeof source.stats === "object" ? (source.stats as Record<string, any>) : undefined,
+    raw: source,
+  };
+}
+
+export async function listAdminAgentFeedback(
+  filters: { source?: string; reportId?: string; limit?: number } = {}
+): Promise<AdminAgentFeedbackResult> {
+  const data = await adminFetch<any>(
+    `agent-feedback${qs({
+      source: filters.source,
+      reportId: filters.reportId,
+      limit: filters.limit,
+    })}`
+  );
+  const raw =
+    (Array.isArray(data?.feedback) && data.feedback) ||
+    (Array.isArray(data?.items) && data.items) ||
+    [];
+  const summaryRaw = data?.summary && typeof data.summary === "object" ? data.summary : {};
+  return {
+    feedback: raw
+      .filter((item: any) => item && typeof item === "object")
+      .map(normalizeAgentFeedbackRecord),
+    count: Number(data?.count) || raw.length,
+    summary: {
+      reportCount: Number(summaryRaw.reportCount) || raw.length,
+      openIssueCount: Number(summaryRaw.openIssueCount) || 0,
+      totalOpenOccurrences: Number(summaryRaw.totalOpenOccurrences) || 0,
+      topOpenIssues: Array.isArray(summaryRaw.topOpenIssues)
+        ? summaryRaw.topOpenIssues.map(normalizeTopOpenIssue)
+        : [],
+    },
+    sources: Array.isArray(data?.sources) ? data.sources.map(String) : [],
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Invoices & purchase orders (admin)                                  */
+/* ------------------------------------------------------------------ */
+
+export interface AdminDocumentLineItem {
+  itemName?: string;
+  specification?: string;
+  unit?: string;
+  quantity?: number;
+  rate?: number;
+  amount?: number;
+}
+
+export interface AdminStatusHistoryEntry {
+  status: string;
+  at?: string;
+  by?: string;
+  note?: string;
+}
+
+export interface AdminInvoice {
+  invoiceId: string;
+  invoiceNumber: string;
+  status: string;
+  title?: string;
+  workOrderId?: string;
+  ownerId?: string;
+  eventId?: string;
+  partnerId?: string;
+  clientName?: string;
+  clientEmail?: string;
+  subtotal?: number;
+  taxes?: number;
+  total?: number;
+  currency?: string;
+  taxStatus?: string;
+  taxNote?: string;
+  planningFee?: number;
+  planningFeeLabel?: string;
+  planningFeeNote?: string;
+  notes?: string;
+  dueDate?: string;
+  issuedAt?: string;
+  paidAt?: string;
+  cancelledAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lineItems: AdminDocumentLineItem[];
+  statusHistory: AdminStatusHistoryEntry[];
+  raw: Record<string, any>;
+}
+
+export interface AdminPurchaseOrder {
+  purchaseOrderId: string;
+  poNumber: string;
+  status: string;
+  title?: string;
+  workOrderId?: string;
+  ownerId?: string;
+  eventId?: string;
+  vendorId?: string;
+  supplierName?: string;
+  supplierEmail?: string;
+  subtotal?: number;
+  taxes?: number;
+  total?: number;
+  currency?: string;
+  taxStatus?: string;
+  taxNote?: string;
+  planningFee?: number;
+  planningFeeLabel?: string;
+  planningFeeNote?: string;
+  notes?: string;
+  deliveryDate?: string;
+  issuedAt?: string;
+  fulfilledAt?: string;
+  cancelledAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lineItems: AdminDocumentLineItem[];
+  statusHistory: AdminStatusHistoryEntry[];
+  raw: Record<string, any>;
+}
+
+function normalizeDocLineItems(raw: any): AdminDocumentLineItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((line: any) => line && typeof line === "object")
+    .map((line: any) => ({
+      itemName: str(line.itemName ?? line.name),
+      specification: str(line.specification ?? line.description),
+      unit: str(line.unit),
+      quantity: typeof line.quantity === "number" ? line.quantity : undefined,
+      rate: typeof line.rate === "number" ? line.rate : undefined,
+      amount: typeof line.amount === "number" ? line.amount : undefined,
+    }));
+}
+
+function normalizeStatusHistory(raw: any): AdminStatusHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry: any) => entry && typeof entry === "object")
+    .map((entry: any) => ({
+      status: String(entry.status ?? ""),
+      at: str(entry.at),
+      by: str(entry.by),
+      note: str(entry.note),
+    }));
+}
+
+function normalizeAdminInvoice(raw: any): AdminInvoice {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const client = source.client && typeof source.client === "object" ? source.client : {};
+  return {
+    invoiceId: String(source.invoiceId ?? source.id ?? ""),
+    invoiceNumber: String(source.invoiceNumber ?? ""),
+    status: String(source.status ?? "draft").toLowerCase(),
+    title: str(source.title),
+    workOrderId: str(source.workOrderId),
+    ownerId: str(source.ownerId),
+    eventId: str(source.eventId),
+    partnerId: str(source.partnerId),
+    clientName: str(client.name),
+    clientEmail: str(client.email),
+    subtotal: typeof source.subtotal === "number" ? source.subtotal : undefined,
+    taxes: typeof source.taxes === "number" ? source.taxes : undefined,
+    total: typeof source.total === "number" ? source.total : undefined,
+    currency: str(source.currency),
+    taxStatus: str(source.taxStatus),
+    taxNote: str(source.taxNote),
+    planningFee:
+      typeof source.planningFee?.planningFee === "number"
+        ? source.planningFee.planningFee
+        : undefined,
+    planningFeeLabel: str(source.planningFee?.tierLabel),
+    planningFeeNote: str(source.planningFeeNote),
+    notes: str(source.notes),
+    dueDate: str(source.dueDate),
+    issuedAt: str(source.issuedAt),
+    paidAt: str(source.paidAt),
+    cancelledAt: str(source.cancelledAt),
+    createdAt: str(source.createdAt),
+    updatedAt: str(source.updatedAt),
+    lineItems: normalizeDocLineItems(source.lineItems),
+    statusHistory: normalizeStatusHistory(source.statusHistory),
+    raw: source,
+  };
+}
+
+function normalizeAdminPurchaseOrder(raw: any): AdminPurchaseOrder {
+  const source = raw && typeof raw === "object" ? (raw as Record<string, any>) : {};
+  const supplier = source.supplier && typeof source.supplier === "object" ? source.supplier : {};
+  return {
+    purchaseOrderId: String(source.purchaseOrderId ?? source.id ?? ""),
+    poNumber: String(source.poNumber ?? ""),
+    status: String(source.status ?? "draft").toLowerCase(),
+    title: str(source.title),
+    workOrderId: str(source.workOrderId),
+    ownerId: str(source.ownerId),
+    eventId: str(source.eventId),
+    vendorId: str(source.vendorId),
+    supplierName: str(supplier.name),
+    supplierEmail: str(supplier.email),
+    subtotal: typeof source.subtotal === "number" ? source.subtotal : undefined,
+    taxes: typeof source.taxes === "number" ? source.taxes : undefined,
+    total: typeof source.total === "number" ? source.total : undefined,
+    currency: str(source.currency),
+    taxStatus: str(source.taxStatus),
+    taxNote: str(source.taxNote),
+    planningFee:
+      typeof source.planningFee?.planningFee === "number"
+        ? source.planningFee.planningFee
+        : undefined,
+    planningFeeLabel: str(source.planningFee?.tierLabel),
+    planningFeeNote: str(source.planningFeeNote),
+    notes: str(source.notes),
+    deliveryDate: str(source.deliveryDate),
+    issuedAt: str(source.issuedAt),
+    fulfilledAt: str(source.fulfilledAt),
+    cancelledAt: str(source.cancelledAt),
+    createdAt: str(source.createdAt),
+    updatedAt: str(source.updatedAt),
+    lineItems: normalizeDocLineItems(source.lineItems),
+    statusHistory: normalizeStatusHistory(source.statusHistory),
+    raw: source,
+  };
+}
+
+export async function listAdminInvoices(
+  filters: { status?: string; workOrderId?: string; ownerId?: string } = {}
+): Promise<AdminInvoice[]> {
+  const data = await adminFetch<any>(
+    `invoices${qs({
+      status: filters.status,
+      workOrderId: filters.workOrderId,
+      ownerId: filters.ownerId,
+    })}`
+  );
+  const raw = Array.isArray(data?.invoices) ? data.invoices : Array.isArray(data) ? data : [];
+  return raw
+    .filter((item: any) => item && typeof item === "object")
+    .map(normalizeAdminInvoice);
+}
+
+export async function listAdminPurchaseOrders(
+  filters: { status?: string; workOrderId?: string; ownerId?: string } = {}
+): Promise<AdminPurchaseOrder[]> {
+  const data = await adminFetch<any>(
+    `purchase-orders${qs({
+      status: filters.status,
+      workOrderId: filters.workOrderId,
+      ownerId: filters.ownerId,
+    })}`
+  );
+  const raw = Array.isArray(data?.purchaseOrders)
+    ? data.purchaseOrders
+    : Array.isArray(data)
+      ? data
+      : [];
+  return raw
+    .filter((item: any) => item && typeof item === "object")
+    .map(normalizeAdminPurchaseOrder);
+}
+
+export async function updateAdminInvoiceStatus(
+  invoiceId: string,
+  status: string,
+  note?: string
+): Promise<{ invoice: AdminInvoice; changed: boolean }> {
+  const data = await adminFetch<any>(`invoices/${encodeURIComponent(invoiceId)}`, {
+    method: "PATCH",
+    body: { status, ...(note ? { note } : {}) },
+  });
+  return {
+    invoice: normalizeAdminInvoice(data?.invoice ?? {}),
+    changed: data?.changed === true,
+  };
+}
+
+export async function updateAdminPurchaseOrderStatus(
+  purchaseOrderId: string,
+  status: string,
+  note?: string
+): Promise<{ purchaseOrder: AdminPurchaseOrder; changed: boolean }> {
+  const data = await adminFetch<any>(
+    `purchase-orders/${encodeURIComponent(purchaseOrderId)}`,
+    { method: "PATCH", body: { status, ...(note ? { note } : {}) } }
+  );
+  return {
+    purchaseOrder: normalizeAdminPurchaseOrder(data?.purchaseOrder ?? {}),
+    changed: data?.changed === true,
+  };
+}
+
+function filenameFromDisposition(header: string | null): string {
+  if (!header) return "";
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (star && star[1]) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      return star[1].trim();
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  return plain && plain[1] ? plain[1].trim() : "";
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  if (typeof window === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+async function adminFetchBlob(
+  path: string,
+  fallbackFilename: string
+): Promise<{ blob: Blob; filename: string }> {
+  const token = await getAdminIdToken();
+  let response: Response;
+  try {
+    response = await fetch(`/api/studio/${path}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "*/*" },
+      cache: "no-store",
+    });
+  } catch {
+    throw new AdminApiError(
+      "Could not reach Eventalogy. Check your connection and try again.",
+      0,
+      "NETWORK"
+    );
+  }
+  if (!response.ok) {
+    let data: any = null;
+    try {
+      const text = await response.text();
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    throw new AdminApiError(
+      friendlyStatus(
+        response.status,
+        (typeof data?.error === "string" && data.error) ||
+          (typeof data?.message === "string" && data.message) ||
+          undefined
+      ),
+      response.status,
+      typeof data?.code === "string" ? data.code : undefined
+    );
+  }
+  const blob = await response.blob();
+  const filename =
+    filenameFromDisposition(response.headers.get("content-disposition"))
+      .replace(/[\\/]+/g, "_")
+      .trim() || fallbackFilename;
+  return { blob, filename };
+}
+
+export async function downloadAdminInvoicePdf(
+  invoice: Pick<AdminInvoice, "invoiceId" | "invoiceNumber">
+): Promise<string> {
+  const { blob, filename } = await adminFetchBlob(
+    `invoices/${encodeURIComponent(invoice.invoiceId)}/pdf?format=pdf`,
+    `${invoice.invoiceNumber || invoice.invoiceId}.pdf`
+  );
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+export async function downloadAdminPurchaseOrderPdf(
+  po: Pick<AdminPurchaseOrder, "purchaseOrderId" | "poNumber">
+): Promise<string> {
+  const { blob, filename } = await adminFetchBlob(
+    `purchase-orders/${encodeURIComponent(po.purchaseOrderId)}/pdf?format=pdf`,
+    `${po.poNumber || po.purchaseOrderId}.pdf`
+  );
+  triggerBlobDownload(blob, filename);
+  return filename;
+}

@@ -18,7 +18,13 @@ const API_BASE = (
  *   notification outbox). Bearer token forwarded; backend enforces admin role.
  * - partner: partner onboarding, documents (including admin document download)
  *   and inventory. Bearer token forwarded; backend checks ownership or admin role.
+ * - invoices / purchase-orders: client invoices and vendor POs from accepted work orders
+ * - events: post-event closure + hospitality records
+ * - legal-items: legal & licensing checklist items
+ * - marketing: content plans (public GET) and admin analytics summary
+ * - agent-feedback: admin feedback writeback memory (backend enforces admin)
  * - public: public partner suggestions (GET only, no auth)
+ * - weather: public weather forecast (GET only, no auth)
  */
 const AUTH_ROOTS = new Set([
   "design",
@@ -28,30 +34,48 @@ const AUTH_ROOTS = new Set([
   "payments",
   "admin",
   "partner",
+  "invoices",
+  "purchase-orders",
+  "events",
+  "legal-items",
+  "marketing",
+  "agent-feedback",
 ]);
-const PUBLIC_ROOTS = new Set(["public"]);
+const PUBLIC_ROOTS = new Set(["public", "weather"]);
+// Public GET-only endpoints that live under otherwise authenticated roots.
+const PUBLIC_GET_PATHS = new Set([
+  "design/tier-capabilities",
+  "marketing/content-plan",
+]);
 
 async function proxy(
   req: NextRequest,
   ctx: { params: Promise<{ path: string[] }> }
 ) {
   const { path } = await ctx.params;
+  const rawPath = (path || []).join("/");
   const segments = (path || []).map((segment) => encodeURIComponent(segment));
   const root = segments[0] || "";
-  const isPublic = PUBLIC_ROOTS.has(root);
-  if (segments.length === 0 || (!isPublic && !AUTH_ROOTS.has(root))) {
+  const isPublicRoot = PUBLIC_ROOTS.has(root);
+  const isReadMethod = req.method === "GET" || req.method === "HEAD";
+  const isPublicGetPath = isReadMethod && PUBLIC_GET_PATHS.has(rawPath);
+  const requiresAuth = !isPublicRoot && !isPublicGetPath;
+
+  if (segments.length === 0 || (requiresAuth && !AUTH_ROOTS.has(root))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  if (isPublic && req.method !== "GET" && req.method !== "HEAD") {
+  if (isPublicRoot && !isReadMethod) {
     return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
   }
 
   const headers = new Headers();
-  if (!isPublic) {
-    const authorization = req.headers.get("authorization") || "";
+  const authorization = req.headers.get("authorization") || "";
+  if (requiresAuth) {
     if (!authorization.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
     }
+    headers.set("Authorization", authorization);
+  } else if (authorization.startsWith("Bearer ")) {
     headers.set("Authorization", authorization);
   }
   headers.set("Accept", req.headers.get("accept") || "application/json");
@@ -79,7 +103,15 @@ async function proxy(
   try {
     const upstream = await fetch(target, init);
     const responseHeaders = new Headers();
-    for (const name of ["content-type", "content-disposition", "cache-control"]) {
+    for (const name of [
+      "content-type",
+      "content-disposition",
+      "cache-control",
+      "x-document-type",
+      "x-document-number",
+      "x-document-pages",
+      "x-document-hash",
+    ]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }

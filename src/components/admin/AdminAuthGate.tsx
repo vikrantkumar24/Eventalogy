@@ -10,10 +10,12 @@ import {
   Boxes,
   Building2,
   ClipboardList,
+  FileText,
   LayoutDashboard,
   Loader2,
   Lock,
   LogOut,
+  MessageSquare,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -36,8 +38,10 @@ const NAV_ITEMS = [
   { href: "/admin/partners", label: "Partners", icon: Building2, exact: false },
   { href: "/admin/partner-leads", label: "Partner leads", icon: Users, exact: false },
   { href: "/admin/work-orders", label: "Work orders", icon: ClipboardList, exact: false },
+  { href: "/admin/invoices", label: "Invoices & POs", icon: FileText, exact: false },
   { href: "/admin/components", label: "3D components", icon: Boxes, exact: false },
   { href: "/admin/outbox", label: "Outbox", icon: Send, exact: false },
+  { href: "/admin/agent-feedback", label: "Agent feedback", icon: MessageSquare, exact: false },
 ];
 
 function AdminBackdrop() {

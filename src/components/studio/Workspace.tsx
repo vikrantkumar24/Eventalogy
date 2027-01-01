@@ -244,7 +244,10 @@ export default function Workspace() {
     const id = Date.now() + Math.random();
     setToast({ id, text, type });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
+    toastTimerRef.current = window.setTimeout(
+      () => setToast(null),
+      type === "error" ? 8000 : 4200
+    );
   }, []);
 
   useEffect(() => {
@@ -1218,9 +1221,16 @@ export default function Workspace() {
                       onClick={() => handleBackendExport(item.format)}
                       className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[#e2d4bd] transition hover:bg-[#221b14]"
                     >
-                      <Download className="h-3.5 w-3.5 text-[#d6b25e]" />
-                      <span>
-                        <span className="block font-semibold">{item.label}</span>
+                      <Download className="h-3.5 w-3.5 shrink-0 text-[#d6b25e]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 font-semibold">
+                          {item.label}
+                          {item.threeD && (
+                            <span className="rounded-full border border-[#5d4a27] bg-[#221a10] px-1.5 py-0.5 text-[9px] font-bold text-[#e6c27a]">
+                              3D
+                            </span>
+                          )}
+                        </span>
                         <span className="block text-[10px] text-[#8f8069]">{item.note}</span>
                       </span>
                     </button>
@@ -1842,7 +1852,7 @@ export default function Workspace() {
           ) : (
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           )}
-          <span>{toast.text}</span>
+          <span className="min-w-0 break-words">{toast.text}</span>
         </div>
       )}
     </div>

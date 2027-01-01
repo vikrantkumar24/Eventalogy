@@ -2,7 +2,7 @@ import { StudioApiError } from "./api";
 import { buildDrawingSet, downloadSvgFile } from "./drawings";
 import type { DesignPlan } from "./types";
 
-export type BackendExportFormat = "png" | "pdf" | "dxf" | "glb" | "json";
+export type BackendExportFormat = "png" | "pdf" | "dxf" | "glb" | "blender" | "json";
 
 export interface BackendExportMeta {
   format: BackendExportFormat;
@@ -12,6 +12,8 @@ export interface BackendExportMeta {
   filenameSuffix: string;
   mime: string;
   note: string;
+  /** 3D exports are tier-gated by the backend (403 TIER_3D_NOT_AVAILABLE on Tier 1). */
+  threeD?: boolean;
 }
 
 export const BACKEND_EXPORTS: BackendExportMeta[] = [
@@ -49,7 +51,18 @@ export const BACKEND_EXPORTS: BackendExportMeta[] = [
     extension: "glb",
     filenameSuffix: "planning-model",
     mime: "model/gltf-binary",
-    note: "Simple coloured box model from the saved plan",
+    note: "Simple coloured box model from the saved plan · 3D export (tier gated)",
+    threeD: true,
+  },
+  {
+    format: "blender",
+    label: "Blender Python script",
+    shortLabel: "Blender script",
+    extension: "py",
+    filenameSuffix: "blender",
+    mime: "text/x-python",
+    note: "Self-contained Blender (bpy) scene script · 3D export (tier gated)",
+    threeD: true,
   },
   {
     format: "json",
@@ -137,25 +150,72 @@ export function downloadStyledGlbBuffer(
   return { filename, bytes: blob.size };
 }
 
-async function exportErrorMessage(response: Response): Promise<string> {
+async function parseExportError(
+  response: Response
+): Promise<{ message: string; code?: string }> {
   let message = "";
+  let code: string | undefined;
   try {
     const text = await response.text();
     try {
       const data = JSON.parse(text);
       if (data && typeof data.error === "string") message = data.error;
+      if (data && typeof data.code === "string") code = data.code;
+      if (code === "TIER_3D_NOT_AVAILABLE") {
+        const tier =
+          (typeof data?.tierLabel === "string" && data.tierLabel) ||
+          (typeof data?.tierName === "string" && data.tierName) ||
+          "";
+        const base =
+          message ||
+          "This 3D export is not available on your current tier.";
+        return {
+          message: `${base}${
+            tier ? ` Current tier: ${tier}.` : ""
+          } 2D exports (SVG, PNG, PDF, DXF) remain available.`,
+          code,
+        };
+      }
     } catch {
       if (text && text.length < 240) message = text.trim();
     }
   } catch {
     // ignore body read errors
   }
-  if (message) return message;
-  if (response.status === 401) return "Your session expired. Sign in again.";
-  if (response.status === 403) return "You do not have access to export this plan.";
-  if (response.status === 404) return "This plan was not found. It may have been deleted.";
-  if (response.status === 429) return "Too many export requests. Wait a few seconds and try again.";
-  return "The design service could not export that file. Try again in a moment.";
+  if (message) return { message, code };
+  if (response.status === 401) {
+    return { message: "Your session expired. Sign in again.", code };
+  }
+  if (response.status === 403) {
+    return { message: "You do not have access to export this plan.", code };
+  }
+  if (response.status === 404) {
+    return { message: "This plan was not found. It may have been deleted.", code };
+  }
+  if (response.status === 429) {
+    return {
+      message: "Too many export requests. Wait a few seconds and try again.",
+      code,
+    };
+  }
+  return {
+    message: "The design service could not export that file. Try again in a moment.",
+    code,
+  };
+}
+
+function filenameFromDisposition(header: string | null): string {
+  if (!header) return "";
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (star && star[1]) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      return star[1].trim();
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  return plain && plain[1] ? plain[1].trim() : "";
 }
 
 export async function fetchBackendExport(
@@ -184,11 +244,16 @@ export async function fetchBackendExport(
     throw new StudioApiError("Could not reach the export service. Check your connection and try again.", 0);
   }
   if (!response.ok) {
-    throw new StudioApiError(await exportErrorMessage(response), response.status);
+    const parsed = await parseExportError(response);
+    throw new StudioApiError(parsed.message, response.status, parsed.code);
   }
   const raw = await response.blob();
   const blob = raw.type ? raw : new Blob([raw], { type: meta.mime });
-  return { blob, filename: backendExportFilename(plan, format) };
+  const filename =
+    filenameFromDisposition(response.headers.get("content-disposition"))
+      .replace(/[\\/]+/g, "_")
+      .trim() || backendExportFilename(plan, format);
+  return { blob, filename };
 }
 
 export async function downloadBackendExport(
