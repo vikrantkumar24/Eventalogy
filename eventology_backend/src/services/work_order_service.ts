@@ -173,10 +173,13 @@ function mapDocs(snap: any): Array<{ id: string; data: Record<string, any> }> {
 }
 
 function appBaseUrl(): string {
+  // Work-order share pages live on the website (Firebase login + view-only order),
+  // not inside the partner app shell.
   return (
-    cleanString(process.env.EVENTOLOGY_APP_URL, 500) ||
+    cleanString(process.env.WORK_ORDER_PUBLIC_URL, 500) ||
     cleanString(process.env.EVENTOLOGY_WEB_URL, 500) ||
-    "https://app.eventalogy.com"
+    cleanString(process.env.EVENTOLOGY_APP_URL, 500) ||
+    "https://eventalogy.com"
   ).replace(/\/+$/, "");
 }
 
