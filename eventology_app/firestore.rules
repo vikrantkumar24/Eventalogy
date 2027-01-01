@@ -371,6 +371,9 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+    // 3D design component catalog (added 1 Jan 2027): Admin SDK / public API only.
+    // Public reads go through GET /api/public/components/catalog (Admin SDK).
+    match /design_components/{docId} { allow read, write: if false; }
 
     // Default deny catch-all
     match /{document=**} {

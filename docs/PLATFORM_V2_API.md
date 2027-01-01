@@ -1,6 +1,6 @@
 # Eventalogy Platform V2 — API Contract
 
-> Date: **31 Dec 2026** · Backend: `eventology_backend` (TypeScript + Express + Firebase Admin, Firestore database `user-data`).
+> Date: **31 Dec 2026** (updated 1 Jan 2027 — added §5 3D design component catalog) · Backend: `eventology_backend` (TypeScript + Express + Firebase Admin, Firestore database `user-data`).
 > All routes are under `/api`. Authenticated routes expect `Authorization: Bearer <Firebase ID token>`.
 > Admin routes additionally require the caller's `users/{uid}.role === "admin"` (or custom claim `role: "admin"`).
 > Output JSON uses `success: true|false`; errors return `{ success: false, error, code? }` plus field details where noted.
@@ -190,7 +190,116 @@ Collections: `planning_parties` (`partyId, code (unique 8-char A-Z0-9), ownerId,
 | POST | `/api/party/:id/messages` | member | Body `{ text }`. Saves a member message (all roles; open/locked allowed; completed → 409 `PARTY_COMPLETED`). Empty → 400 `PARTY_MESSAGE_REQUIRED`; >2000 chars → 400 `PARTY_MESSAGE_TOO_LONG`. Returns `201 { message }`. |
 | POST | `/api/party/:id/ai` | member | Body `{ prompt }` (max 1500 chars; empty → 400 `PARTY_AI_PROMPT_REQUIRED`, too long → 400 `PARTY_AI_PROMPT_TOO_LONG`). Builds shared context from party + linked design summary/objects/BOM/validation + recent messages, answers via configured LLM or deterministic fallback, saves user prompt (`kind:"user"`) + AI reply (`kind:"ai"`) to `party_messages`, returns `{ reply, userMessage, message, messages:[userMessage, aiMessage], mode:"llm"\|"fallback" }`. Completed → 409 `PARTY_COMPLETED`. Member-only (`403 PARTY_FORBIDDEN`). |
 
-## 5. Database / Env / Migration Notes
+## 5. 3D Design Component Catalog (`design_components`)
+
+> Added 1 Jan 2027. Official + custom 3D/2D plan components served from the backend so the website builds 3D event scenes from catalog data instead of hardcoded lists.
+
+**Collection:** `design_components` (doc id = `componentId`). Firestore rules: Admin SDK/API only (`allow read, write: if false`). Public reads use the Admin SDK behind `GET /api/public/components/catalog`. Queries filter only on `active == true` (single-field index) and sort/filter in memory (catalog is small), so **no composite index is required**.
+
+**Document schema** (all dimensions in metres, canonical coordinate contract from the 31 Dec 2026 floor-plan research):
+
+```json
+{
+  "componentId": "table.round.72",
+  "name": "72 in (6 ft) Round Banquet Table",
+  "category": "table",
+  "widthM": 1.83,
+  "depthM": 1.83,
+  "heightM": 0.76,
+  "footprintM2": 2.63,
+  "geometry": {
+    "kind": "round_table",
+    "params": { "diameterM": 1.83, "seats": 10, "useDiameterM": 3.35, "clothDropM": 0.76 }
+  },
+  "material": { "color": "#f3ede2", "metalness": 0, "roughness": 0.88, "opacity": 1 },
+  "tags": ["table", "round", "banquet", "72in", "10-seat"],
+  "layer": "seating",
+  "has3D": true,
+  "has2D": true,
+  "symbol": "SYM-TABLE-R",
+  "active": true,
+  "version": 1,
+  "source": "official_catalog",
+  "createdAt": "2027-01-01T00:00:00.000Z",
+  "updatedAt": "2027-01-01T00:00:00.000Z"
+}
+```
+
+- **Categories:** `seating, table, stage, truss, lighting, sound, led, power, tent, venue, decor, catering, sanitation, security, av, sfx, photo, registration, barricade, furniture, other`.
+- **Layers:** `venue, decor, equipment, seating, catering, power, av` (derived from category when omitted).
+- **Sources:** `official_catalog` (seeded) | `custom` (admin-created).
+- **Geometry kinds:** `box, cylinder, round_table, rect_table, chair, sofa, stool, stage, riser, steps, ramp, runway, podium, dance_floor, truss_bar, truss_tower, truss_arch, goalpost, roof, tent, pagoda, shamiana, panel, line_array, speaker, subwoofer, microphone, mixer, monitor, dj_console, light, moving_head, followspot, chandelier, blinder, led_wall, screen, projector, generator, distro, cable_ramp, fuel_bund, toilet, toilet_trailer, handwash, bar, counter, buffet, food_stall, arch, mandap, backdrop, entry_gate, floral, centerpiece, planter, signage, photo_booth, registration_desk, security_gate, security_post, first_aid, green_room, barricade, cooler, fan, heater, sfx, other`.
+- **`footprintM2` is derived on write:** circle area `π·(w/2)·(d/2)` for `round_table` and `cylinder`, bounding rectangle `w·d` otherwise (3 decimals). Admin-supplied values are recomputed.
+- **Per-component cost:** `footprintM2` only — no price or rental rate on catalog rows (pricing comes from vendor inventory/work orders).
+- **Soft deactivate:** `active: false` with optional `deactivationReason`; components are never hard-deleted.
+
+### 5.1 Endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/public/components/catalog?category=&q=&limit=&includeInactive=false` | public | Returns `{ success:true, components:[...], total, categories:[...] }`. **Active only** — `includeInactive=true` is ignored publicly. `category` exact match (lowercase), `q` matches name / componentId / category / kind / symbol / tags (case-insensitive), `limit` default 200 max 500. `total` = filtered count before limit; `categories` = all categories present in the active catalog (stable category order). Response header `Cache-Control: public, max-age=120, s-maxage=300, stale-while-revalidate=600`. |
+| GET | `/api/public/components/catalog/:componentId` | public | `{ success:true, component }`; inactive or missing → `404 { success:false, error, code:"COMPONENT_NOT_FOUND" }`. Same cache header. |
+| GET | `/api/admin/components?category=&q=&limit=&includeInactive=true` | admin | Lists all components (inactive included by default; `includeInactive=false` hides them). Same response shape. |
+| GET | `/api/admin/components/:componentId` | admin | Single component incl. inactive; 404 `COMPONENT_NOT_FOUND`. |
+| POST | `/api/admin/components` | admin | Create custom component. Body = schema fields (`componentId` required; `source` defaults `custom`; `version` 1; `active` true; `has3D`/`has2D` true; `layer`/`symbol`/`material` derived defaults). `201 { success:true, component }`. Validation error → `400 COMPONENT_VALIDATION_FAILED` with `errors:[{field,message}]`; duplicate id → `409 COMPONENT_EXISTS`. |
+| PUT / PATCH | `/api/admin/components/:componentId` | admin | Partial/full update (merge then re-validate). `material` keys merge with existing; `componentId` is immutable; `version` auto-increments unless supplied; `createdAt` preserved; `updatedAt` refreshed. Activating clears `deactivationReason`. Invalid → 400; missing → 404. |
+| DELETE | `/api/admin/components/:componentId?reason=` | admin | **Soft deactivate only** (`active:false`, `deactivationReason` default `deactivated_by_admin`). Returns `{ success:true, component, deactivated:true }`; missing → 404. |
+
+Admin auth: Firebase bearer token + `users/{uid}.role === "admin"` (or custom claim `role: "admin"`). Missing user → `401 UNAUTHORIZED`; non-admin → `403 ADMIN_REQUIRED`.
+
+**Validation rules (create/update):** `componentId` 3–64 chars `^[a-z0-9][a-z0-9._-]{2,63}$`; `name` 2–120 chars; `category` and `layer` from enums; `widthM`/`depthM` 0.05–100 m; `heightM` 0.02–60 m; `geometry.kind` from enum; `geometry.params` JSON object (max 4 levels deep, 64 array items, 60 keys, 4000 chars serialized); `material.color` hex (`#rgb`/`#rrggbb`), `metalness`/`roughness`/`opacity` 0–1; `tags` string array (lowercased, deduped, max 20); `symbol` 2–60 chars `[A-Za-z0-9_.:-]`; `has3D`/`has2D`/`active` booleans; `version` positive integer; `source` `official_catalog|custom`.
+
+### 5.2 Website mapping: geometry → 3D scene (three.js)
+
+Coordinate contract (from the research report §6.1): plan `(x, y, elevation)` → 3D `(x, elevation, −y)`; plan rotation `θ` (degrees CCW from `+X`) → `rotation.y = radians(θ)`. Asset origin = footprint centre on the floor; front faces `−Z` at `θ = 0`.
+
+| `geometry.kind` | three.js construction | Uses `geometry.params` | Material defaults |
+|---|---|---|---|
+| `round_table` | cylinder top (24 segments) + pedestal/cross base; optional lathe cloth skirt | `diameterM`, `topThicknessM`, `seats`, `clothDropM`, `standing` | `linen` slot, `roughness 0.85–0.9` |
+| `rect_table` | box top + 4 legs or draped box skirt | `lengthM`, `depthM`, `topThicknessM` | linen or wood |
+| `chair` / `stool` | low-poly instanced chair GLB; fallback box seat + back | `seatHeightM`, `backHeightM`, `style` | theme accent, metalness 0–0.8 |
+| `sofa` | merged boxes (base + back + arms); cluster expands child sofas/chairs/table | `seats`, `seatHeightM` | velvet/linen |
+| `stage` / `riser` / `runway` | merged box modules + skirt plane; placement `elevation` = stage top | `moduleWidthM`, `moduleDepthM`, `deckHeightM` | `stage_black`, roughness 0.9 |
+| `steps` | stacked boxes per step | `steps`, `riseM`, `treadM` | carpet/black |
+| `ramp` | wedge/box per 1:12 run | `riseM`, `runM`, `widthM` | metal / mat |
+| `dance_floor` | merged thin planes per `tileM` tile at 0.02–0.05 m | `tileM`, `tilesX`, `tilesZ` | `dance_gloss`, roughness 0.12–0.2 |
+| `truss_bar` / `truss_arch` / `goalpost` | instanced F34 lattice segment GLB or box LOD at trim height | `lengthM`, `sectionM` (0.29), `spanM`, `trimHeightM` | `metal_truss`, metalness 0.9 |
+| `truss_tower` / `roof` | base plate + tower lattice; roof as truss frame + canopy shell | `baseM`, `outriggerM`, `eaveM`, `trimM` | aluminium + PVC |
+| `tent` / `pagoda` / `shamiana` | extruded gable/arc roof + ribs per `bayM` (hangar); 4 posts + pyramid roof (pagoda); sagging canopy plane + valance + kanat panels (shamiana) | `spanM`, `lengthM`, `bayM`, `eaveM`, `ridgeM`/`centreM` | `tent_white` PVC (double-sided), shamiana fabric |
+| `backdrop` / `panel` | plane/box with fabric folds or flat panel; pipe & drape bay adds base plates | `bayWidthM`, `heightM`, `panelType`, `thicknessM` | drape fabric, roughness 0.9 |
+| `led_wall` / `panel` (LED cabinet) | frame box + emissive front plane tiled by 0.5 m cabinets | `cabinetM`, `pixelPitchMm`, `bottomClearanceM` | `led_emissive` (emissive 1.5–3), matte frame |
+| `screen` / `projector` | white matte screen plane + frame; projector box on truss/riser | `widthM`, `heightM`, `aspect`; `lumens`, `throwRatio` | white roughness 0.85 / black |
+| `line_array` | curved/stacked trapezoid boxes + bumper; flown at trim height | `boxes`, `elementWidthM`, `minBottomHeightM` | `steel_black` |
+| `speaker` / `subwoofer` / `monitor` | instanced box + grille; tripod stand (pole + base disc); wedge prism | `role`, `standBaseDiameterM`, `driverInch` | black, grille texture |
+| `light` / `moving_head` / `followspot` / `chandelier` / `blinder` | low-poly body + clamp; emissive lens; optional additive cone for 2–4 selected fixtures only | fixture-specific params | black body + emissive lens |
+| `projector` / `microphone` / `mixer` / `dj_console` | box body + props (faders/stands) | `channels`, `riserHeightM`, etc. | black/wood |
+| `generator` / `distro` / `fuel_bund` | canopy box with louvres + skid/bund; hazard decal; optional 15 m setback ring in safety view | `kva`, `fencedZoneM`, `minSetbackFromStageGuestsM`, `trailer` | grey metal + yellow hazard |
+| `cable_ramp` | low box with channel stripes | `lengthM`, `channels` | yellow hazard |
+| `toilet` / `toilet_trailer` / `handwash` | rounded box + roof cap + door line; trailer adds steps/wheels | `accessible`, `stations` | blue/white plastic |
+| `bar` / `counter` / `buffet` / `food_stall` | merged body + top + front skirt; optional chafing dishes/bottles | `lengthM`, `doubleSided`, `stations`, `servesGuests` | wood/linen/metal |
+| `arch` / `mandap` / `entry_gate` | platform (riser) + 4 pillars + canopy/drape + instanced floral clusters; hero asset with LOD1 | `pillars`, `riserM`, `clearHeightM`, `spanM` | gold/wood + marigold/rose floral palette |
+| `floral` / `centerpiece` / `planter` | low-poly vase/pot + 6–8 instanced flower/leaf clusters or billboard cards | `heightM`, `flowers`, `potDiameterM` | marigold/rose/jasmine/leaf, roughness 0.8 |
+| `signage` | box/panel with text plane (reads event name from the brief) | `style`, `panels`, `textTemplate` | cream/dark wood |
+| `photo_booth` | backdrop frame + floor decal circle for 360° booth; queue zone drawn in 2D | `backdropWidthM`, `useWidthM`, `clearDiameterM` | themed fabric |
+| `registration_desk` | merged counter box + top + tablets | `lanes`, `tablets`, `accessible` | linen/laminate |
+| `security_gate` / `security_post` | arch frame (2 posts + lintel); booth box with monitor | `passageWidthM`, `laneZoneM` | white metal / cream |
+| `first_aid` / `green_room` | floor zone + walls/label; capacity tag in 3D | `areaM2`, `capacity` | cream, green cross label |
+| `barricade` | heavy barrier frame instanced per 2 m segment; gate shows swing arc | `segmentLengthM`, `gate`, `style` | steel black/metal |
+| `cooler` / `fan` / `heater` | box unit + front grille; fan adds stand + mist cone | `coolingTons`, `misting`, `outputKw` | white metal / steel |
+| `sfx` | marker + optional particle preview + translucent safety cylinder (radius `safetyRadiusM`) shown only in safety/AV view; never auto-runs particles | `safetyRadiusM`, `effectHeightM`, `requiresPermit`, `requiresLicensedOperator` | orange/red hazard, 15–25% opacity |
+| `box` / `cylinder` / `other` | generic box or cylinder from `widthM/depthM/heightM` | `role` | `material` as stored |
+
+- **2D sync:** `has2D` + `symbol` (e.g. `SYM-TABLE-R`, `SYM-TABLE-RECT`, `SYM-CHAIR`, `SYM-STAGE`, `SYM-TRUSS`, `SYM-LINEARR`, `SYM-SPKR`, `SYM-LEDW`, `SYM-LIGHT`, `SYM-GEN`, `SYM-CABLE`, `SYM-TOILET`, `SYM-TOILET-ADA`, `SYM-BAR`, `SYM-BUFFET`, `SYM-KITCHEN`, `SYM-REGN`, `SYM-WTMD`, `SYM-GREEN`, `SYM-FIRST-AID`, `SYM-MANDAP`, `SYM-BACKDROP`, `SYM-TENT`, `SYM-BARRIER`, `SYM-DANCE`, `SYM-SFX`, `SYM-PHOTO`, `SYM-COCKTAIL`, `SYM-SOFA`, `SYM-RAMP`, `SYM-STEP`, `SYM-PODIUM`, `SYM-STAGE-BOX`, `SYM-FOH`, `SYM-DECOR`, `SYM-COMPONENT`, `SYM-CLEAR`, `SYM-DOOR-EXIT`) drive the 2D vector plan; `layer` places it on the matching plan layer group. `has2D:false` hides it from 2D; `has3D:false` hides it from 3D.
+- **Frontend contract:** the website treats `geometry.params` as optional hints and ignores unknown keys. Placement-specific transforms (`x, y, rotation, elevation`) stay in the plan model; the catalog is read-only asset metadata.
+
+### 5.3 Seed catalog
+
+- Command: `npm run seed:design-components` (dry-run default: validates every spec locally, **no Firestore reads/writes**) · `npm run seed:design-components -- --apply` (writes/merges).
+- **174 official components** across seating, tables, furniture, stage, truss, LED, AV, lighting, sound, power, sanitation, tents, venue/BOH/climate, decor, catering, registration, security, barricade and SFX. Dimensions follow the research report (e.g. 48" round = 1.22 m, 60" = 1.52 m / 8 seats, 72" = 1.83 m / 10 seats, 84" = 2.13 m, F34 truss segments 1/2/3/4 m at 0.29 m section, 4×4 ft and 4×8 ft stage decks, hangar/pagoda/shamiana tent stock sizes, 100/250/500 kVA generators, ADA toilet turning circle 1.52 m, SFX 3 m hard zone).
+- Idempotent + non-destructive: creates missing docs (`source:"official_catalog"`, `active:true`, `version:1`); existing docs are **never overwritten** — only missing top-level/nested fields are merged back, so admin edits (`name`, dimensions, `active:false`, `version`) are preserved. Re-running `--apply` reports all `unchanged`.
+- Tests: `src/tests/design_component_catalog.test.ts` (normalization, validation, seed dry-run/apply/idempotency/merge, public + admin HTTP routes/auth). Existing `/api/design/components` custom AI components (`event_design_components`) are unchanged.
+
+## 6. Database / Env / Migration Notes
 
 - Seed script: `npm run seed:platform-v2` (dry run, no Firestore reads/writes) / `npm run seed:platform-v2 -- --apply`.
   - Adds missing active categories only if absent: `cat_legal_licensing` (Legal & Licensing), `cat_digital_marketing` (Digital Marketing), `cat_props_costumes` (Props & Costumes), `cat_sfx_fireworks` (SFX & Fireworks). Existing or inactive categories are never touched.
@@ -198,4 +307,5 @@ Collections: `planning_parties` (`partyId, code (unique 8-char A-Z0-9), ownerId,
 - Indexes: `eventology_app/firestore.indexes.json` now 66 indexes (added `partner_onboarding(status,updatedAt)`, `partner_leads(status,createdAt)` + `(userId,createdAt)`, `partner_documents(partnerId,createdAt)`, `partner_inventory(partnerId,categoryId)`, `work_orders(ownerId,updatedAt)`, `(partnerId,updatedAt)`, `(partnerId,status)`, `(status,responseDueAt)`, `work_order_changes(workOrderId,createdAt)`, `planning_parties(memberUids CONTAINS,createdAt)`, `planning_parties(members CONTAINS,createdAt)`).
 - New V3 collection `party_messages` is Admin SDK/API only; its list query (`partyId ==` + `orderBy("createdAt","asc")`) needs a composite index `party_messages(partyId ASC, createdAt ASC)` added to `eventology_app/firestore.indexes.json` before production deploy (not deployed in this change).
 - Rules: `eventology_app/firestore.rules` — all new collections are Admin SDK/API only (`allow write: if false`); safe read patterns only for owner/member/admin (see rules comments).
+- **3D design component catalog (1 Jan 2027):** collection `design_components` with 174 seeded official components; public endpoints `/api/public/components/catalog` + `/api/public/components/catalog/:componentId`; admin CRUD `/api/admin/components`; seed `npm run seed:design-components` (dry-run default) / `-- --apply`; `design_components` added to `firestore.rules` as Admin SDK/API only (`allow read, write: if false`) and needs no composite index (single-field `active == true` query). Not applied to live Firestore in this change.
 - New env names (documented in `eventology_backend/.env.example`): `PARTNER_UPLOAD_BUCKET`, `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_REDIRECT_URI`, `DIGILOCKER_AUTH_URL`, `DIGILOCKER_TOKEN_URL`, `DIGILOCKER_USER_URL`, `DIGILOCKER_DOCS_URL`, `EMAIL_FROM`.

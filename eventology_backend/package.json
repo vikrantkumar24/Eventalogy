@@ -11,7 +11,8 @@
     "test": "jest --runInBand",
     "set-role": "ts-node src/scripts/setRole.ts",
     "seed:official-packages": "ts-node src/scripts/seedOfficialPackages.ts",
-    "seed:platform-v2": "ts-node src/scripts/seedPlatformV2.ts"
+    "seed:platform-v2": "ts-node src/scripts/seedPlatformV2.ts",
+    "seed:design-components": "ts-node src/scripts/seedDesignComponents.ts"
   },
   "keywords": [],
   "author": "",
