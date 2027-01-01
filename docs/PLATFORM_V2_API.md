@@ -199,3 +199,67 @@ Collections: `planning_parties` (`partyId, code (unique 8-char A-Z0-9), ownerId,
 - New V3 collection `party_messages` is Admin SDK/API only; its list query (`partyId ==` + `orderBy("createdAt","asc")`) needs a composite index `party_messages(partyId ASC, createdAt ASC)` added to `eventology_app/firestore.indexes.json` before production deploy (not deployed in this change).
 - Rules: `eventology_app/firestore.rules` — all new collections are Admin SDK/API only (`allow write: if false`); safe read patterns only for owner/member/admin (see rules comments).
 - New env names (documented in `eventology_backend/.env.example`): `PARTNER_UPLOAD_BUCKET`, `DIGILOCKER_CLIENT_ID`, `DIGILOCKER_CLIENT_SECRET`, `DIGILOCKER_REDIRECT_URI`, `DIGILOCKER_AUTH_URL`, `DIGILOCKER_TOKEN_URL`, `DIGILOCKER_USER_URL`, `DIGILOCKER_DOCS_URL`, `EMAIL_FROM`.
+
+## 6. Plan Quality Advisor (deterministic design review + upsell)
+
+Service: `eventology_backend/src/services/design/plan_quality_advisor_service.ts` (`buildPlanQualityAdvice`, `PlanQualityAdvisorService.adviseDesign`, `PLAN_QUALITY_ADVISOR_THRESHOLDS`). Deterministic rule engine — no LLM, no network beyond reading the saved design and `config/planning_fees`; pure analysis runs in well under 100 ms after the design read. Works for all event types and sizes (tiny 20–50 guest parties through 5,000+ grand weddings) and respects the client's budget/tier.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/api/design/:id/advisor` | owner or admin | Reviews saved design `:id` via `DesignService.getDesign` + owner check (non-owner → `403 DESIGN_FORBIDDEN`, missing → `404 DESIGN_NOT_FOUND`). Optional JSON body `{ eventValue?, budget?, guestCount? }`; omitted values fall back to the saved design fields (`eventValue`/`budget`, `guestCount`). `budget` is an alias of `eventValue`; `eventValue` wins if both are sent. Amounts accept numbers or Indian currency strings like `"₹3,50,000"`. Invalid values → `400 ADVISOR_INPUT_INVALID` (`code`; e.g. non-positive `guestCount` or unparseable budget). |
+| POST | `/api/design/advisor` | owner or admin | Same result; body must include saved `designId` plus optional `eventValue`/`budget`/`guestCount`. Direct unsaved plan JSON is rejected (`400 DESIGN_ID_REQUIRED`) so ownership can always be checked. |
+
+**Success response (`200`):**
+```json
+{
+  "success": true,
+  "advisor": {
+    "designId": "design-adv-1",
+    "score": 97,
+    "grade": "A",
+    "feasible": true,
+    "summary": "Plan scores 97/100 (A) and passes the blocking checks. 4 suggestion(s), 0 high priority.",
+    "checks": [
+      { "id": "ROOM_TOO_LARGE", "severity": "info", "title": "Room is much larger than needed", "message": "..." }
+    ],
+    "suggestions": [
+      {
+        "id": "downsize_room",
+        "type": "room",
+        "title": "Right-size the room to about 8m × 9.5m",
+        "message": "...",
+        "priority": "medium",
+        "action": { "kind": "resize_room", "params": { "recommendedWidthM": 8, "recommendedLengthM": 9.5, "downsize": true } }
+      }
+    ],
+    "room": {
+      "areaM2": 500, "requiredAreaM2": 54, "areaPerGuestM2": 16.67,
+      "recommendedWidthM": 8, "recommendedLengthM": 9.5, "capacityStatus": "spacious"
+    },
+    "budget": {
+      "eventValue": 300000, "estimatedMin": 74500, "estimatedMax": 232500,
+      "status": "premium", "currency": "INR", "planningFee": 9999,
+      "tier": "tier_2", "threeDMode": "optional", "notes": ["..."]
+    },
+    "composition": {
+      "countsByType": { "stage": 1, "tables": 4, "buffet": 1, "foh": 1, "bar": 1, "dance_floor": 1, "photo_booth": 1 },
+      "missingEssentials": [],
+      "ratios": { "seatingCapacityPerGuest": 1.07, "tablesPer100Guests": 13.33, "toiletsPer100Guests": 0, "barsPer100Guests": 3.33, "buffetPer100Guests": 3.33, "objectFootprintRatio": 0.11, "avgSeatsPerTable": 8 }
+    },
+    "alternatives": [
+      { "title": "Right-sized room for 30 guests", "summary": "...", "room": { "widthM": 8, "lengthM": 9.5 }, "layoutMode": "banquet", "estimatedBudget": 74500, "rationale": "..." }
+    ]
+  },
+  "thresholds": { "version": "plan-quality-advisor-2027-01-01", "codeProfile": { "mmPerPerson": 5.08, "...": "..." }, "areaPerGuestM2": { "...": "..." }, "budgetBandsInr": { "...": "..." } }
+}
+```
+
+**Field notes**
+- `score` `0..100` (capacity 30, safety/egress/validation 25, composition 20, budget 15, tier/3D 10); grades `A ≥ 90`, `B ≥ 75`, `C ≥ 60`, `D ≥ 45`, `F < 45` (same scale as the architect benchmark). `feasible` = no error-severity checks (cramped room, seating capacity shortfall, egress count/width/leave-one-out failures, validator errors, missing critical layout zones).
+- `checks[].severity`: `error | warning | info`; deterministic ids such as `ROOM_TOO_SMALL`, `ROOM_TOO_LARGE`, `SEATING_CAPACITY_LOW`, `VALIDATION_ERRORS`, `VALIDATION_WARNINGS`, `EGRESS_EXIT_COUNT_LOW`, `EGRESS_WIDTH_LOW`, `EGRESS_LEAVE_ONE_OUT_LOW`, `EGRESS_EXIT_TOO_NARROW`, `AISLE_TOO_NARROW`, `FLOOR_DENSITY_HIGH`, `ESSENTIAL_<KEY>`, `GRAND_WEDDING_TABLES`, `GRAND_WEDDING_STAGE`, `GRAND_WEDDING_CROSS_AISLES`, `GRAND_WEDDING_EGRESS`, `BUDGET_UNSET`, `BUDGET_LOW`, `BUDGET_OK`, `BUDGET_PREMIUM`, `PLANNING_FEE_TIER`, `TIER_MISMATCH`.
+- `suggestions[].type`: `room | layout | budget | venue | components | upgrade`; `priority`: `high | medium | low` (sorted high first). `action.kind`: `resize_room | change_layout | reduce_guests | add_price | add_components | change_budget | upgrade_3d` with params for client-side apply/upsell flows.
+- `room.capacityStatus`: `cramped | ok | spacious`. Planning area bands (m²/guest, min–recommended): banquet 1.8–2.1, cabaret 1.4–1.7, theatre 0.75–1.0, classroom 1.4–1.8, cocktail 0.9–1.3, standing 0.65–0.8, exhibition 0.9–1.2; open ground ×1.2; `spacious` when area/guest exceeds 2× recommended. `recommendedWidthM`/`recommendedLengthM` give the exact resize (or right-size) target.
+- `budget.status`: `unset | low | ok | premium` (compare optional `eventValue` with the planning range; `low` when below `estimatedMin`, `premium` when ≥ `estimatedMax × 1.15`). `estimatedMin`/`estimatedMax` are calibrated planning estimates in INR (per-guest band + fixed set-up + placed production items) — **not vendor quotes**. `tier`/`planningFee`/`threeDMode` come from `planning_fee_service` (Tier 1 `< ₹2,00,000` → ₹4,999 / `none`; Tier 2 `₹2,00,000–₹5,00,000` → ₹9,999 / `optional`; Tier 3 `≥ ₹5,00,000` → ₹19,999 / `included`; admin `config/planning_fees` respected). When budget is `unset`, the tier is shown from the estimated minimum.
+- `composition.countsByType` classifies objects by label/type (stage, mandap, tables, seating, standing_area, buffet, bar, toilets, generator, tent, led_wall, foh, registration, green_room, security, first_aid, food_stall, exhibition_booth, dance_floor, photo_booth, decor, entry, truss, pa, power, other). `missingEssentials` lists zones below the per-event/layout/open-ground requirement (small events included; grand weddings ≥ 1,000 guests also need mandap, decor, entry, registration, green room, security, 10-seat tables, scaled stage, cross aisles, bars/buffet/toilets ratios and egress ≥ guest count × 5.08 mm total width).
+- `alternatives`: at least two briefs (e.g. same guests in the recommended bigger/right-sized room, and a budget-fit / lighter-layout / fewer-guest or premium-upgrade option) with optional `room`, `layoutMode`, `estimatedBudget`, `rationale`.
+- `thresholds`: frozen snapshot of the rules/constants used (code profile, area bands, budget bands, grand-wedding ratios, scoring weights). Planning checks only — not a fire-safety, structural or occupancy certificate; estimates are not quotes.

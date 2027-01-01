@@ -32,6 +32,7 @@ import {
 } from "../services/design/design_exporters";
 import { getPlanDetails } from "../services/design/design_planning_extras";
 import { generateAiDesignReview } from "../services/design/design_ai_review_service";
+import { PlanQualityAdvisorService } from "../services/design/plan_quality_advisor_service";
 import { runDesignAssistant } from "../services/design/design_chat_service";
 import {
   generateAiPlanBrief,
@@ -84,6 +85,11 @@ const aiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 30,
   message: "Too many AI review requests. Try again later.",
+});
+const advisorLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 120,
+  message: "Too many plan advisor requests. Try again later.",
 });
 const feedbackLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
@@ -305,6 +311,30 @@ designRouter.post("/planner-help", aiLimiter, async (req: Request, res: Response
   }
 });
 
+// Plan quality advisor (deterministic review + suggestions). Saved design id is
+// required so ownership can always be enforced; unsaved plan JSON is rejected.
+designRouter.post("/advisor", advisorLimiter, async (req: Request, res: Response) => {
+  try {
+    const designId = typeof req.body?.designId === "string" ? req.body.designId.trim() : "";
+    if (!designId) {
+      res.status(400).json({
+        success: false,
+        error: "designId is required. Save the plan first; direct unsaved plan JSON is not accepted.",
+        code: "DESIGN_ID_REQUIRED",
+      });
+      return;
+    }
+    const result = await PlanQualityAdvisorService.adviseDesign(
+      designId,
+      (req as any).user,
+      req.body ?? {}
+    );
+    res.json({ success: true, advisor: result.advisor, thresholds: result.thresholds });
+  } catch (err) {
+    sendError(res, err, "Could not review the plan.");
+  }
+});
+
 designRouter.get("/components", async (req: Request, res: Response) => {
   try {
     const components = await listCustomComponents((req as any).user?.uid ?? "");
@@ -427,6 +457,23 @@ designRouter.get("/:id/plan-details", async (req: Request, res: Response) => {
     res.json({ designId: design.designId, version: design.version, revision: design.revision, ...details });
   } catch (err) {
     sendError(res, err, "Could not build plan details.");
+  }
+});
+
+designRouter.post("/:id/advisor", advisorLimiter, async (req: Request, res: Response) => {
+  try {
+    const result = await PlanQualityAdvisorService.adviseDesign(
+      String(req.params.id),
+      (req as any).user,
+      {
+        eventValue: req.body?.eventValue,
+        budget: req.body?.budget,
+        guestCount: req.body?.guestCount,
+      }
+    );
+    res.json({ success: true, advisor: result.advisor, thresholds: result.thresholds });
+  } catch (err) {
+    sendError(res, err, "Could not review the plan.");
   }
 });
 
