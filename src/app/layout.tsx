@@ -26,11 +26,11 @@ const sora = Sora({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Eventalogy | Event Partners, Planning & Production Platform",
+    default: "Eventalogy | AI Event Planning & 2D/3D Production Platform",
     template: "%s | Eventalogy",
   },
   description:
-    "Plan weddings, corporate galas, concerts and celebrations with listed venue & vendor partners, 4 flexible payment plans, and a digital planning studio.",
+    "Describe your event once — plan with Stud AI, design layouts in 2D & 3D, coordinate verified execution partners, and pay across 4 flexible plans.",
   alternates: {
     canonical: "./",
   },
@@ -65,9 +65,9 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Eventalogy | Event Partners, Planning & Production Platform",
+    title: "Eventalogy | AI Event Planning & 2D/3D Production Platform",
     description:
-      "Listed venue & vendor partners and 4 flexible payment plans for weddings, corporate summits, and live events across India.",
+      "AI-guided event briefs, 2D & 3D space planning, verified partner execution, and 4 flexible payment plans for weddings, corporate summits, and live events across India.",
     url: SITE_URL,
     siteName: "Eventalogy International",
     images: [
@@ -75,7 +75,7 @@ export const metadata: Metadata = {
         url: "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop",
         width: 1200,
         height: 630,
-        alt: "Eventalogy — Event Venues, Vendors & Production Platform",
+        alt: "Eventalogy — AI Event Planning & 2D/3D Production Platform",
       },
     ],
     locale: "en_IN",
@@ -83,9 +83,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Eventalogy | Event Partners, Planning & Production Platform",
+    title: "Eventalogy | AI Event Planning & 2D/3D Production Platform",
     description:
-      "Listed venue & vendor partners and 4 flexible payment plans for weddings, corporate summits, and live events across India.",
+      "AI-guided event briefs, 2D & 3D space planning, verified partner execution, and 4 flexible payment plans across India.",
     images: [
       "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1200&auto=format&fit=crop",
     ],
@@ -118,7 +118,7 @@ const JSON_LD = {
       url: SITE_URL,
       name: "Eventalogy",
       description:
-        "Plan weddings, corporate events, concerts and celebrations with venue & vendor partners, budgets and 4 flexible payment models in one place.",
+        "AI-guided event planning platform with Stud AI briefs, 2D & 3D space planning, verified partner execution, and 4 flexible payment plans.",
       publisher: { "@id": `${SITE_URL}/#organization` },
       potentialAction: {
         "@type": "SearchAction",

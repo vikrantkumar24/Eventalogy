@@ -133,7 +133,7 @@ export default function Navbar() {
   if (pathname?.startsWith("/masoom-sharma")) return null;
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-ink/10 bg-[#FAF8F5]/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 w-full border-b border-ink/10 bg-[#FAF8F5]/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" className="group flex items-center" aria-label="Eventalogy home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -223,31 +223,14 @@ export default function Navbar() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
-          <Link
-            href="/browse"
-            className="rounded-full border border-ink/15 bg-white/70 px-4 py-2 text-xs font-semibold text-textPrimary transition-colors hover:border-ink/30 hover:bg-white"
+          <a
+            href={STUDIO_APP_URL}
+            className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-white/80 px-4 py-2 text-xs font-bold text-textPrimary transition-colors hover:border-ink/40 hover:bg-white"
           >
-            Browse
-          </Link>
-          {isOnAppPage ? (
-            <a
-              href={STUDIO_APP_URL}
-              className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Launch Studio</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </a>
-          ) : (
-            <Link
-              href="/#quick-brief"
-              className="gradient-cta flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow transition"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Plan your event</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          )}
+            <Sparkles className="h-3.5 w-3.5 text-accent-dark" />
+            <span>{isOnAppPage ? "Launch Studio" : "Open Studio"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </a>
         </div>
 
         <button
@@ -312,21 +295,14 @@ export default function Navbar() {
             MCP server &amp; connectors
           </Link>
 
-          <div className="flex gap-2 border-t border-borderLight pt-3">
-            <Link
-              href="/browse"
+          <div className="border-t border-borderLight pt-3">
+            <a
+              href={STUDIO_APP_URL}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex-1 rounded-full border border-ink/15 bg-white py-2.5 text-center text-xs font-bold text-textPrimary"
+              className="block w-full rounded-full border border-ink/20 bg-ink py-2.5 text-center text-xs font-bold text-white"
             >
-              Browse
-            </Link>
-            <Link
-              href="/#quick-brief"
-              onClick={() => setMobileMenuOpen(false)}
-              className="gradient-cta flex-1 rounded-full py-2.5 text-center text-xs font-bold text-white"
-            >
-              Plan your event
-            </Link>
+              Open Studio
+            </a>
           </div>
         </div>
       )}

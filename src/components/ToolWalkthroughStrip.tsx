@@ -58,10 +58,11 @@ export default function ToolWalkthroughStrip({
 
   return (
     <section
+      id="see-it-in-action"
       className={
         dark
-          ? "border-b border-white/10 bg-[#141518] py-11 text-white sm:py-16 lg:py-20"
-          : "border-b border-ink/10 bg-surface py-11 text-textPrimary sm:py-16 lg:py-20"
+          ? "scroll-mt-16 border-b border-white/10 bg-[#141518] py-11 text-white sm:py-16 lg:py-20"
+          : "scroll-mt-16 border-b border-ink/10 bg-surface py-11 text-textPrimary sm:py-16 lg:py-20"
       }
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">

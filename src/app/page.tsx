@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AnimatePresence,
   MotionConfig,
@@ -13,7 +12,6 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  BadgeCheck,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -30,7 +28,6 @@ import {
   Pause,
   Play,
   ReceiptText,
-  Search,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -40,7 +37,6 @@ import {
 } from "lucide-react";
 import type { VenueItem, VendorItem } from "@/data/catalog";
 import { mapApiVenue, mapApiVendor } from "@/lib/catalogApi";
-import QuickBriefBuilder from "@/components/QuickBriefBuilder";
 import ProofModals, { type ProofModalKind } from "@/components/ProofModals";
 import { AnimatedBar, CountUpNumber, Reveal } from "@/components/MotionPrimitives";
 import EventVisuals from "@/components/EventVisuals";
@@ -50,30 +46,37 @@ import WhyChooseEventalogy from "@/components/WhyChooseEventalogy";
 import FeaturedPartnersShowcase from "@/components/FeaturedPartnersShowcase";
 import LiveEventReels from "@/components/LiveEventReels";
 import ToolWalkthroughStrip from "@/components/ToolWalkthroughStrip";
+import MiniFloorplanPreview from "@/components/MiniFloorplanPreview";
+import { HERO_QUICK_PROMPTS, parseEventBrief } from "@/lib/briefParser";
 
-const PARTNER_LOGOS = [
+const TRUSTED_PARTNER_LOGOS = [
   { name: "NIT Raipur", src: "/partners/nitrr.jpg" },
   { name: "Startup India", src: "/partners/startup-india.png" },
   { name: "DST-NIDHI", src: "/partners/dst-nidhi.jpg" },
   { name: "Google", src: "/partners/google.png" },
   { name: "AIIMS", src: "/partners/aiims.jpg" },
   { name: "Odoo", src: "/partners/odoo.png" },
-  { name: "CCPL", src: "/partners/ccpl.png" },
-  { name: "CSCS", src: "/partners/cscs.jpg" },
   { name: "MOIET", src: "/partners/moiet.png" },
   { name: "PMG Mumbai", src: "/partners/pmg-mumbai.jpg" },
-  { name: "SportsMint", src: "/partners/sportsmint.jpg" },
   { name: "GGreenTech", src: "/partners/ggreentech.jpg" },
   { name: "CleanTech", src: "/partners/cleantech.png" },
-  { name: "Master League", src: "/partners/master-league.jpg" },
-  { name: "Legend90", src: "/partners/legend90.jpg" },
   { name: "DST India", src: "/partners/dst-india.jpg" },
-  { name: "Khelo India", src: "/partners/khelo-india.png" },
   { name: "Startup Chhattisgarh", src: "/partners/startup-chhattisgarh.jpg" },
-  { name: "AI Impact Summit", src: "/partners/ai-impact-summit.jpg" },
   { name: "SIS Entertainment", src: "/partners/sis-entertainment.jpg" },
   { name: "TrendyAI", src: "/partners/trendyai.png" },
 ];
+
+const EVENT_PART_OF_LOGOS = [
+  { name: "Khelo India", src: "/partners/khelo-india.png" },
+  { name: "AI Impact Summit", src: "/partners/ai-impact-summit.jpg" },
+  { name: "CCPL", src: "/partners/ccpl.png" },
+  { name: "CSCS", src: "/partners/cscs.jpg" },
+  { name: "Master League", src: "/partners/master-league.jpg" },
+  { name: "Legend90", src: "/partners/legend90.jpg" },
+  { name: "SportsMint", src: "/partners/sportsmint.jpg" },
+];
+
+const EVENT_PART_OF_HALF = [...EVENT_PART_OF_LOGOS, ...EVENT_PART_OF_LOGOS];
 
 const PAST_EVENTS = [
   {
@@ -131,18 +134,50 @@ const PARTNERED_EVENTS = PAST_EVENTS.filter((e) => e.role === "partnered");
 const ORGANISED_HALF = [...ORGANISED_EVENTS, ...ORGANISED_EVENTS, ...ORGANISED_EVENTS];
 const ORGANISED_TRACK = [...ORGANISED_HALF, ...ORGANISED_HALF];
 const PARTNERED_TRACK = [...PARTNERED_EVENTS, ...PARTNERED_EVENTS];
+const STUDIO_APP_URL = (
+  process.env.NEXT_PUBLIC_STUDIO_URL || "https://studio.eventalogy.com"
+).replace(/\/+$/, "");
 
 export default function HomePage() {
-  const router = useRouter();
-  const [heroRadius, setHeroRadius] = useState<number>(150);
-  const [heroQuery, setHeroQuery] = useState("");
+  const [planPrompt, setPlanPrompt] = useState("");
   const [previewTab, setPreviewTab] = useState<"plan" | "venues" | "budget">("plan");
   const [autoCycle, setAutoCycle] = useState(true);
+  const parsedBrief = useMemo(() => parseEventBrief(planPrompt), [planPrompt]);
+  const studioBriefUrl = planPrompt.trim()
+    ? `${STUDIO_APP_URL}?brief=${encodeURIComponent(planPrompt.trim())}`
+    : STUDIO_APP_URL;
+  const briefTargetUrl = planPrompt.trim()
+    ? `/app?brief=${encodeURIComponent(planPrompt.trim())}#stud-ai`
+    : "/app#stud-ai";
+
+  // Pre-fill the single hero planner when deep-linked from /services, /browse, or packages
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const direct = params.get("brief");
+    const type = params.get("type");
+    const pkg = params.get("pkg");
+    const city = params.get("city");
+    const guests = params.get("guests");
+    if (direct) {
+      setPlanPrompt(direct);
+      setAutoCycle(false);
+      return;
+    }
+    const parts: string[] = [];
+    if (type) parts.push(type);
+    if (guests) parts.push(`for ${guests} guests`);
+    if (city) parts.push(`in ${city}`);
+    if (pkg) parts.push(`— ${pkg}`);
+    if (parts.length > 0) {
+      setPlanPrompt(parts.join(" "));
+      setAutoCycle(false);
+    }
+  }, []);
 
   const { scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 260,
-    damping: 32,
+    stiffness: 280,
+    damping: 34,
     restDelta: 0.001,
   });
 
@@ -204,10 +239,9 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleHeroSearch = (event: React.FormEvent) => {
+  const handleHeroPlan = (event: React.FormEvent) => {
     event.preventDefault();
-    const q = heroQuery.trim();
-    router.push(`/browse?radiusKm=${heroRadius}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+    window.location.assign(studioBriefUrl);
   };
 
   const statVenues = counts.venues ? counts.venues.toLocaleString("en-IN") : "31,000+";
@@ -220,7 +254,7 @@ export default function HomePage() {
       {/* Ultra-thin scroll progress rail pinned directly under sticky Navbar */}
       <motion.div
         style={{ scaleX: smoothProgress, transformOrigin: "0% 50%" }}
-        className="pointer-events-none fixed inset-x-0 top-16 z-40 h-[2px] bg-gradient-to-r from-[#996515] via-[#D4AF37] to-[#FBF3DE]"
+        className="pointer-events-none fixed inset-x-0 top-16 z-40 h-[2px] bg-gradient-to-r from-[#996515] via-[#D4AF37] to-[#FBF3DE] will-change-transform"
       />
 
       {/* ================= HERO ================= */}
@@ -235,110 +269,122 @@ export default function HomePage() {
         />
 
         <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-7 px-4 pb-8 pt-6 sm:gap-10 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8 lg:pb-24 lg:pt-24">
-          <div className="space-y-5 sm:space-y-7 lg:col-span-7">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-white/95 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-textSecondary shadow-sm"
-            >
-              <span className="h-2 w-2 rounded-full bg-accent shadow-[0_0_0_3px_rgba(197,155,39,0.22)]" />
-              For weddings, corporate events &amp; celebrations
-            </motion.div>
-
+          <div className="space-y-5 sm:space-y-6 lg:col-span-7">
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="font-display text-[clamp(1.95rem,8vw,2.65rem)] font-extrabold leading-[1.02] tracking-[-0.045em] text-textPrimary lg:text-[clamp(2.65rem,4.15vw,3.75rem)]"
+              transition={{ duration: 0.6, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+              className="font-display text-[clamp(2rem,8.2vw,2.85rem)] font-extrabold leading-[1.03] tracking-[-0.045em] text-textPrimary lg:text-[clamp(2.85rem,4.35vw,3.95rem)]"
             >
-              <span className="block">Your whole event,</span>
-              <span className="gradient-text block text-balance">planned in one place.</span>
+              <span className="block">Describe your event.</span>
+              <span className="gradient-text block text-balance">Walk it in 3D.</span>
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-xl text-base leading-relaxed text-textSecondary sm:text-lg"
+              transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-lg text-base leading-relaxed text-textSecondary sm:text-lg"
             >
-              Find local venues &amp; crews in minutes, walk your space in 3D, and pay your way.
+              Describe your event once — see a live draft brief and 2D starter layout instantly.
             </motion.p>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                href="#quick-brief"
-                className="gradient-cta inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white shadow-glow transition"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>Plan your event</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/browse"
-                className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-5 py-3 text-sm font-bold text-textPrimary transition-colors hover:border-ink/35 hover:bg-white"
-              >
-                <span>Browse Partners</span>
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-            </div>
-
-            {/* Unified Geo-Locked Partners Search Panel */}
-            <div className="max-w-2xl rounded-[1.4rem] border border-ink/10 bg-white p-2.5 shadow-card">
-              <div className="flex items-center justify-between border-b border-borderLight px-1.5 pb-2">
+            {/* Single Star Action: Live Event Planning Agent Prompt Panel */}
+            <div
+              id="quick-brief"
+              className="scroll-mt-24 max-w-2xl rounded-[1.4rem] border border-ink/10 bg-white p-2.5 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-accent/60 focus-within:shadow-[0_18px_50px_-20px_rgba(197,155,39,0.28)]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borderLight px-1.5 pb-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm sm:text-sm">
-                  <BadgeCheck className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  <span>Partners</span>
+                  <Sparkles className="h-3.5 w-3.5 text-[#F5D77A] sm:h-4 sm:w-4" />
+                  <span>Plan with Stud AI</span>
                 </span>
-                <span className="inline-flex items-center gap-1 pr-1.5 text-[11px] font-semibold whitespace-nowrap text-textMuted">
-                  <MapPin className="h-3.5 w-3.5 text-accent" />
-                  Near you
-                </span>
+                {parsedBrief.isExample ? (
+                  <span className="pr-1.5 text-[11px] font-semibold whitespace-nowrap text-textMuted">
+                    Try a prompt →
+                  </span>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1 pr-1 text-[10px] font-bold">
+                    <span className="rounded-full bg-[#FFF8E7] px-2 py-0.5 text-[#78350F]">
+                      {parsedBrief.eventType}
+                    </span>
+                    {parsedBrief.guests && (
+                      <span className="rounded-full bg-[#FFF8E7] px-2 py-0.5 tabular-nums text-[#78350F]">
+                        {parsedBrief.guests.toLocaleString("en-IN")} pax
+                      </span>
+                    )}
+                    {parsedBrief.city && (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                        {parsedBrief.city}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-              <form onSubmit={handleHeroSearch} className="flex flex-col gap-2 pt-2 sm:flex-row">
+              <form onSubmit={handleHeroPlan} className="flex flex-col gap-2 pt-2 sm:flex-row">
                 <div className="relative flex-1">
-                  <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-textMuted" />
+                  <MessageCircle className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-accent-dark" />
                   <input
                     type="text"
-                    value={heroQuery}
-                    onChange={(event) => setHeroQuery(event.target.value)}
-                    aria-label="Search partners by city or name"
-                    placeholder="Search city or partner (e.g. Raipur)"
+                    value={planPrompt}
+                    onChange={(event) => {
+                      setPlanPrompt(event.target.value);
+                      setPreviewTab("plan");
+                      setAutoCycle(false);
+                    }}
+                    aria-label="Describe the event you want to plan"
+                    placeholder="Describe your event (e.g. 300-guest wedding in Raipur)"
                     className="w-full rounded-xl border border-transparent bg-background py-3 pl-11 pr-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent focus:bg-white focus:outline-none"
                   />
                 </div>
-                <select
-                  value={heroRadius}
-                  onChange={(event) => setHeroRadius(Number(event.target.value))}
-                  aria-label="Nearby search radius"
-                  className="rounded-xl border border-borderLight bg-background px-3 py-3 text-xs font-bold text-textPrimary focus:border-accent focus:outline-none"
-                >
-                  <option value={50}>+ 50 km</option>
-                  <option value={150}>+ 150 km</option>
-                  <option value={300}>+ 300 km</option>
-                </select>
                 <button
                   type="submit"
-                  className="gradient-cta inline-flex items-center justify-center gap-1.5 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm transition"
+                  className="gradient-cta inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm transition"
                 >
-                  <span>Search Partners</span>
+                  <span>Plan my event</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
+              <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-0.5 pt-2.5">
+                <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-textMuted">
+                  Try:
+                </span>
+                {HERO_QUICK_PROMPTS.map(({ label, prompt }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setPlanPrompt(prompt);
+                      setPreviewTab("plan");
+                      setAutoCycle(false);
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      planPrompt === prompt
+                        ? "border-accent bg-[#FFF8E7] text-[#78350F]"
+                        : "border-borderLight bg-background text-textSecondary hover:border-accent hover:text-textPrimary"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-textSecondary">
-              {[
-                "Only your city & nearby",
-                "Pay your way (4 plans)",
-                "3D space preview",
-                "Event-day checklist",
-              ].map((item) => (
-                <span key={item} className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                  {item}
-                </span>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold">
+              <Link
+                href={briefTargetUrl}
+                className="inline-flex items-center gap-1 text-textPrimary underline decoration-accent/60 underline-offset-4 transition hover:text-accent-dark"
+              >
+                <span>Meet Stud AI</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                href="#see-it-in-action"
+                className="inline-flex items-center gap-1 text-textSecondary transition hover:text-textPrimary"
+              >
+                <span>See 2D &amp; 3D Studio in action</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
           </div>
 
@@ -378,9 +424,9 @@ export default function HomePage() {
                       >
                         {autoCycle ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                       </button>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                        Live plan
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#F5D77A]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#F5D77A]" />
+                        {parsedBrief.isExample ? "Sample draft" : "Draft preview"}
                       </span>
                     </div>
                   </div>
@@ -388,15 +434,15 @@ export default function HomePage() {
                   <div className="mt-5 flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/45">
-                        Current brief
+                        {parsedBrief.isExample ? "Example brief" : "Live draft brief"}
                       </p>
                       <h2 className="mt-1 font-display text-xl font-bold tracking-tight sm:text-2xl">
-                        Wedding · 450 guests
+                        {parsedBrief.headline}
                       </h2>
-                      <p className="mt-1 text-xs text-white/55">Dec 2026 · Raipur · ₹18L budget</p>
+                      <p className="mt-1 text-xs text-white/55">{parsedBrief.metaLine}</p>
                     </div>
-                    <span className="rounded-xl bg-white/10 px-2.5 py-1.5 text-[10px] font-bold text-white/80">
-                      5-step flow
+                    <span className="shrink-0 rounded-xl bg-white/10 px-2.5 py-1.5 text-[10px] font-bold text-white/80">
+                      {parsedBrief.setting}
                     </span>
                   </div>
 
@@ -436,39 +482,23 @@ export default function HomePage() {
                   <div className="mt-4 min-h-[190px]">
                     {previewTab === "plan" && (
                       <motion.div
-                        key="plan"
+                        key={`plan-${parsedBrief.rawText}`}
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="space-y-3"
                       >
-                        <div className="ml-auto max-w-[88%] rounded-2xl rounded-br-md bg-white/10 p-3 text-xs leading-relaxed text-white/85">
-                          Plan a December wedding for 450 guests in Raipur under ₹18L with a
-                          heritage venue and stage production.
-                        </div>
-                        <div className="flex max-w-[96%] items-start gap-2.5 rounded-2xl rounded-bl-md border border-white/10 bg-white/[0.06] p-3 text-xs leading-relaxed text-white/75">
-                          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#D4AF37] to-[#996515] text-ink shadow-sm">
-                            <Sparkles className="h-4 w-4" />
-                          </span>
-                          <div>
-                            <span className="mb-1.5 flex items-center gap-1.5 font-bold text-brand-goldBright">
-                              <Sparkles className="h-3.5 w-3.5" /> Sample plan preview
-                            </span>
-                            Matching 3 heritage venues, 2 stage partners and a full budget split.
-                          </div>
-                        </div>
+                        <MiniFloorplanPreview brief={parsedBrief} />
                         <div className="flex flex-wrap gap-1.5">
-                          {["3 venue matches", "Budget split ready", "Coordinator assigned"].map(
-                            (chip) => (
-                              <span
-                                key={chip}
-                                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-white/75"
-                              >
-                                <CheckCircle2 className="h-3 w-3 text-emerald-300" />
-                                {chip}
-                              </span>
-                            )
-                          )}
+                          {parsedBrief.chips.map((chip) => (
+                            <span
+                              key={chip}
+                              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-white/75"
+                            >
+                              <CheckCircle2 className="h-3 w-3 text-emerald-300" />
+                              {chip}
+                            </span>
+                          ))}
                         </div>
                       </motion.div>
                     )}
@@ -532,38 +562,68 @@ export default function HomePage() {
 
                     {previewTab === "budget" && (
                       <motion.div
-                        key="budget"
+                        key={`budget-${parsedBrief.eventType}`}
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         className="space-y-3.5"
                       >
-                        {[
-                          { label: "Venue & hospitality", pct: 42, color: "bg-accent" },
-                          { label: "Stage, sound & lights", pct: 26, color: "bg-brand-goldBright" },
-                          { label: "Catering & decor", pct: 22, color: "bg-accent-magenta" },
-                          { label: "Buffer & contingency", pct: 10, color: "bg-emerald-400" },
-                        ].map((row, idx) => (
+                        {parsedBrief.budgetSplit.map((row, idx) => (
                           <div key={row.label}>
-                            <div className="flex items-center justify-between text-[11px] font-semibold text-white/70">
+                            <div className="flex items-center justify-between text-[11px] font-semibold text-white/75">
                               <span>{row.label}</span>
-                              <span className="text-white">{row.pct}%</span>
+                              <span className="tabular-nums text-white">{row.pct}%</span>
                             </div>
-                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10">
+                            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/10">
                               <motion.div
-                                initial={{ width: "0%" }}
-                                animate={{ width: `${row.pct}%` }}
-                                transition={{ duration: 0.55, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                                className={`h-full rounded-full ${row.color}`}
+                                initial={{ scaleX: 0 }}
+                                animate={{ scaleX: 1 }}
+                                transition={{
+                                  duration: 0.48,
+                                  delay: idx * 0.06,
+                                  ease: [0.22, 1, 0.36, 1],
+                                }}
+                                style={{
+                                  width: `${row.pct}%`,
+                                  backgroundColor: row.color,
+                                  transformOrigin: "0% 50%",
+                                }}
+                                className="h-full rounded-full will-change-transform"
                               />
                             </div>
                           </div>
                         ))}
-                        <p className="pt-1 text-[10px] text-white/55">
-                          4 flexible payment plans
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#F5D77A]">
+                            {parsedBrief.extrasLabel}:
+                          </span>
+                          {parsedBrief.extras.map((item) => (
+                            <span
+                              key={item}
+                              className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-white/80"
+                            >
+                              {item}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="pt-0.5 text-[10px] text-white/55">
+                          Illustrative {parsedBrief.eventType.toLowerCase()} split · confirmed by quote · 4 flexible payment plans
                         </p>
                       </motion.div>
                     )}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3.5">
+                    <span className="text-[10px] text-white/50">
+                      Estimates stay draft until approved
+                    </span>
+                    <a
+                      href={studioBriefUrl}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F5D77A] transition hover:text-white"
+                    >
+                      <span>Open draft in Studio</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </a>
                   </div>
                 </div>
               </div>
@@ -598,39 +658,83 @@ export default function HomePage() {
         </Reveal>
       </section>
 
-      {/* ================= PARTNERS ================= */}
-      <section className="border-b border-ink/10 bg-surface py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-center gap-1 text-center">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-textMuted">
-              Trusted by teams &amp; institutions
-            </p>
-            <p className="text-sm text-textSecondary">
-              Campuses, brands and production teams we have worked with across India
-            </p>
+      {/* ================= TRUSTED PARTNERS & EVENTS ================= */}
+      <section className="border-b border-ink/10 bg-surface py-10 sm:py-12">
+        <div className="mx-auto max-w-7xl space-y-8 px-4 sm:px-6 lg:px-8">
+          {/* Bar 1: Trusted partners, clients & institutions */}
+          <div>
+            <div className="flex flex-col items-center gap-1 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-textMuted">
+                Trusted partners &amp; institutions
+              </p>
+              <p className="text-sm text-textSecondary">
+                Campuses, ecosystem programs, clients and teams we have worked with
+              </p>
+            </div>
+            <div className="marquee-mask-light relative mt-5 overflow-hidden">
+              <div className="flex w-max animate-ev-marquee-left items-stretch gap-4 hover:[animation-play-state:paused]">
+                {[...TRUSTED_PARTNER_LOGOS, ...TRUSTED_PARTNER_LOGOS].map((partner, index) => (
+                  <div
+                    key={partner.name + index}
+                    className="flex h-[84px] w-[152px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-borderLight bg-white px-3 py-2.5"
+                    title={partner.name}
+                  >
+                    {partner.src && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={partner.src}
+                        alt={partner.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-9 max-w-[118px] object-contain mix-blend-multiply"
+                      />
+                    )}
+                    <span className="max-w-full truncate text-[10px] font-bold uppercase tracking-wide text-textMuted">
+                      {partner.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="marquee-mask relative mt-7 overflow-hidden">
-            <div className="flex w-max animate-marquee items-stretch gap-4 hover:[animation-play-state:paused]">
-              {[...PARTNER_LOGOS, ...PARTNER_LOGOS].map((partner, index) => (
-                <div
-                  key={partner.name + index}
-                  className="flex h-[88px] w-[156px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-borderLight bg-white px-3 py-2.5"
-                  title={partner.name}
-                >
-                  {partner.src && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={partner.src}
-                      alt={partner.name}
-                      loading="eager"
-                      className="max-h-9 max-w-[122px] object-contain mix-blend-multiply"
-                    />
-                  )}
-                  <span className="max-w-full truncate text-[10px] font-bold uppercase tracking-wide text-textMuted">
-                    {partner.name}
-                  </span>
-                </div>
-              ))}
+
+          {/* Hairline separator */}
+          <div className="mx-auto max-w-5xl border-t border-borderLight/80" />
+
+          {/* Bar 2: Events & leagues we've been part of */}
+          <div>
+            <div className="flex flex-col items-center gap-1 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent-dark">
+                Events &amp; leagues we&apos;ve been part of
+              </p>
+              <p className="text-sm text-textSecondary">
+                National games, flagship summits and sports leagues powered on the ground
+              </p>
+            </div>
+            <div className="marquee-mask-light relative mt-5 overflow-hidden">
+              <div className="flex w-max animate-ev-marquee-right items-stretch gap-4 hover:[animation-play-state:paused]">
+                {[...EVENT_PART_OF_HALF, ...EVENT_PART_OF_HALF].map((item, index) => (
+                  <div
+                    key={item.name + index}
+                    className="flex h-[84px] w-[152px] shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-accent/25 bg-[#FFFDF7] px-3 py-2.5"
+                    title={item.name}
+                  >
+                    {item.src && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.src}
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="max-h-9 max-w-[118px] object-contain mix-blend-multiply"
+                      />
+                    )}
+                    <span className="max-w-full truncate text-[10px] font-bold uppercase tracking-wide text-accent-dark/80">
+                      {item.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -648,16 +752,13 @@ export default function HomePage() {
       {/* ================= INTERACTIVE ROADMAP + SAMPLE OUTREACH ================= */}
       <PlanningRoadmap onOpenOutreach={() => setOutreachOpen(true)} />
 
-      {/* ================= 30-SECOND BRIEF BUILDER ================= */}
-      <QuickBriefBuilder />
-
       {/* ================= LIVE CATALOG ================= */}
       <section className="bg-background py-11 sm:py-16 lg:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div className="max-w-2xl space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                Live marketplace
+                Execution network
               </p>
               <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-textPrimary sm:text-4xl">
                 Venues and partners you can plan with
@@ -778,7 +879,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="marquee-mask relative overflow-hidden">
+              <div className="marquee-mask-dark relative overflow-hidden">
                 <div className="animate-ev-marquee-left flex w-max gap-3.5 sm:gap-4 hover:[animation-play-state:paused]">
                   {ORGANISED_TRACK.map((event, index) => (
                     <button
@@ -839,7 +940,7 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="marquee-mask relative overflow-hidden">
+              <div className="marquee-mask-dark relative overflow-hidden">
                 <div className="animate-ev-marquee-right flex w-max gap-3.5 sm:gap-4 hover:[animation-play-state:paused]">
                   {PARTNERED_TRACK.map((event, index) => (
                     <button
