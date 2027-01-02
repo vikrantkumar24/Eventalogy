@@ -11,6 +11,7 @@ const FOOTER_LINKS = [
       { label: "Our Services", href: "/services" },
       { label: "Partners", href: "/browse" },
       { label: "Cost Estimate", href: "/pricing#cost-guide" },
+      { label: "Stud AI", href: "/app#stud-ai" },
       { label: "Create Your Event", href: "/app" },
       { label: "Pricing", href: "/pricing" },
     ],

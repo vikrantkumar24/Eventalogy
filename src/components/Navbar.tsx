@@ -48,6 +48,11 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: "Cost Estimate", href: "/pricing#cost-guide", desc: "How event budgets are built" },
       { label: "Create Your Event", href: "/app", desc: "Open the Eventalogy planning studio" },
       {
+        label: "Stud AI",
+        href: "/app#stud-ai",
+        desc: "Chat-first event planner — turn your brief into a 2D/3D Studio plan",
+      },
+      {
         label: "Eventalogy Studio",
         href: STUDIO_APP_URL,
         desc: "Sign in, plan in 2D, view in 3D and share read-only previews",

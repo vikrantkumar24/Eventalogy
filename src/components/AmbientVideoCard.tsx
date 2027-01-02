@@ -12,6 +12,11 @@ interface AmbientVideoCardProps {
   aspectClass?: string;
   className?: string;
   preload?: "none" | "metadata" | "auto";
+  captionBelow?: {
+    title: string;
+    subtitle?: string;
+    pill?: string;
+  };
 }
 
 export default function AmbientVideoCard({
@@ -23,6 +28,7 @@ export default function AmbientVideoCard({
   aspectClass = "aspect-[9/16]",
   className = "",
   preload = "none",
+  captionBelow,
 }: AmbientVideoCardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -89,6 +95,57 @@ export default function AmbientVideoCard({
       vid.play().catch(() => setPlaying(false));
     }
   };
+
+  if (captionBelow) {
+    return (
+      <div ref={containerRef} className="w-full">
+        <div
+          className={`group relative overflow-hidden rounded-[1.45rem] border border-white/10 bg-[#141518] shadow-soft ${aspectClass} ${className}`}
+        >
+          <video
+            ref={videoRef}
+            src={src}
+            poster={poster}
+            muted
+            loop
+            playsInline
+            preload={preload}
+            aria-label={title}
+            className="h-full w-full object-cover"
+          />
+        </div>
+        <div className="flex flex-col justify-between gap-2.5 px-3 pb-1.5 pt-3 sm:flex-row sm:items-center sm:px-4">
+          <div className="min-w-0">
+            <p className="font-display text-sm font-bold text-white sm:text-base">
+              {captionBelow.title}
+            </p>
+            {captionBelow.subtitle && (
+              <p className="text-xs text-white/60">{captionBelow.subtitle}</p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
+            {captionBelow.pill && (
+              <span className="inline-flex w-fit items-center rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F5D77A]">
+                {captionBelow.pill}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label={playing ? `Pause ${title}` : `Play ${title}`}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-white/5 text-white transition hover:border-[#D4AF37] hover:bg-white/10"
+            >
+              {playing ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
