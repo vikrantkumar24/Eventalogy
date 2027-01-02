@@ -56,15 +56,15 @@ function FaqAccordion({
 export const VENDOR_FAQ: FaqItem[] = [
   {
     q: "Do I pay anything to list or get bookings?",
-    a: "No. There is no listing fee, no signup fee and no commission deducted from vendors. Eventalogy earns a planning fee from the client only, and you receive 100% of your accepted quote payout.",
+    a: "No. There is no listing fee, no signup fee and no commission deducted from vendors. Eventalogy earns a planning fee from the client only, and you receive 100% of your accepted quote (subject to refunds, chargebacks, adjustments or statutory deductions).",
   },
   {
-    q: "How does DigiLocker KYC work?",
-    a: "During onboarding in the Partner app you choose DigiLocker verification. You sign in to DigiLocker and give consent to share your business or identity documents (such as PAN, GST or Aadhaar-linked business proof). Eventalogy receives the verified document details directly and you do not have to upload blurry photos.",
+    q: "How does document verification work?",
+    a: "Right now our admin team manually reviews the documents you upload in the Partner app (ID, GST/PAN, business registration and relevant licences). DigiLocker verification is shown as \u201cComing Soon\u201d and is not live yet. A verified badge means our team reviewed the submitted documents; it is not a government certification or a guarantee of bookings.",
   },
   {
-    q: "What if my licence or document is not on DigiLocker?",
-    a: "Upload the licence or registration document as a clear photo or PDF instead. Our admin team reviews manual documents and marks the record verified once it matches your business name. You can keep building your inventory while the review is pending.",
+    q: "What documents should I upload?",
+    a: "Upload clear photos or PDFs of your identity proof, business registration, GST certificate or a not-applicable declaration, and any licence relevant to your services (trade licence, FSSAI, PSRA, DGCA, vehicle RC, fire permission, ownership or lease documents). Keep them current and renew expired licences.",
   },
   {
     q: "Can I upload my rate card and inventory in bulk?",
@@ -87,7 +87,7 @@ export const VENUE_FAQ: FaqItem[] = [
   },
   {
     q: "How do you verify my venue?",
-    a: "Complete DigiLocker KYC in the Partner app to share ownership or lease documents and business registration. If a licence (fire NOC, trade licence, etc.) is not available on DigiLocker, upload it manually and our admin team reviews it before adding the verified badge.",
+    a: "Upload ownership or lease documents, business registration and relevant licences (such as fire NOC or trade licence) in the Partner app. Our admin team reviews them manually before adding the verified badge. DigiLocker verification is \u201cComing Soon\u201d and is not active yet.",
   },
   {
     q: "How do I add my spaces, capacities and pricing?",
@@ -95,7 +95,7 @@ export const VENUE_FAQ: FaqItem[] = [
   },
   {
     q: "What does the verified badge mean?",
-    a: "Verified means our team has matched your live business details and approved documents. Verified venues and vendors are the only partners shown to clients in Studio suggestions and in work-order matching.",
+    a: "Verified means our admin team matched your submitted business details and documents at review time. It is not a government certificate or a guarantee of quality or safety. Admin-approved verified venues and vendors are the partners shown to clients in Studio suggestions and work-order matching.",
   },
   {
     q: "How fast do I need to respond?",

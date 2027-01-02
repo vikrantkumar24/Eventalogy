@@ -62,10 +62,10 @@ export default function CompetitionEscrowDemo() {
           </span>
           <div>
             <h3 className="font-display text-lg font-bold text-white sm:text-xl">
-              Escrow Release Curve
+              Milestone Release Curve
             </h3>
             <p className="text-xs text-white/55">
-              Test-mode Escrow Curve · 25 / 50 / 25 milestone walkthrough
+              Test-mode milestone curve · 25 / 50 / 25 walkthrough
             </p>
           </div>
         </div>
@@ -87,7 +87,7 @@ export default function CompetitionEscrowDemo() {
               viewBox="0 0 360 190"
               className="w-full overflow-visible"
               role="img"
-              aria-label="Test-mode sample escrow release curve showing 25 percent booking, 50 percent production and 25 percent event day milestones"
+              aria-label="Test-mode sample milestone release curve showing 25 percent booking, 50 percent production and 25 percent event day milestones"
             >
               {[36, 78, 120, 160].map((y, idx) => (
                 <g key={y}>
@@ -182,7 +182,7 @@ export default function CompetitionEscrowDemo() {
 
             <div className="mt-3 flex flex-wrap gap-4 border-t border-white/10 pt-3 text-[10px] text-white/60">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-4 rounded bg-accent" /> Test-mode escrow sample
+                <span className="h-0.5 w-4 rounded bg-accent" /> Test-mode milestone sample
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" /> Typical
@@ -241,7 +241,7 @@ export default function CompetitionEscrowDemo() {
             <h4 className="mt-1 font-display text-lg font-bold text-white">{active.title}</h4>
             <dl className="mt-3 space-y-2.5 text-xs">
               <div>
-                <dt className="font-bold uppercase tracking-wide text-white/40">Release trigger</dt>
+                <dt className="font-bold uppercase tracking-wide text-white/40">Milestone trigger</dt>
                 <dd className="mt-0.5 font-semibold text-white/85">{active.trigger}</dd>
               </div>
               <div>
@@ -258,7 +258,7 @@ export default function CompetitionEscrowDemo() {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-white/55">
-        <span>Escrow illustration only · test mode · no real money moves.</span>
+        <span>Milestone illustration only · test mode · no real money moves. This is not a regulated escrow service.</span>
         <span className="font-semibold text-white/75">
           Production supports 4 payment models, default 30-50-20
         </span>

@@ -35,20 +35,20 @@ const PARTNER_APP_URL = "https://app.eventalogy.com";
 export const metadata: Metadata = {
   title: "Partner with Eventalogy | Grow Your Venue or Event Business",
   description:
-    "Eventalogy partners earn with zero listing fee, zero signup fee and 100% vendor payouts. Onboard in the Partner app with DigiLocker KYC, CSV/XLSX inventory upload and admin verification. Free for venues, vendors and event crews across India.",
+    "Eventalogy partners get zero listing fee, zero signup fee and keep 100% of their accepted quote. Onboard in the Partner app with manual admin document verification (DigiLocker coming soon) and CSV/XLSX inventory upload.",
   keywords: [
     "Eventalogy partner",
     "event vendor onboarding",
     "venue listing India",
     "wedding venue partner",
     "event planner vendor network",
-    "DigiLocker business KYC",
+    "partner document verification",
   ],
   alternates: { canonical: "/partner" },
   openGraph: {
     title: "Partner with Eventalogy | Venues & Event Vendors",
     description:
-      "Get verified, receive AI-scoped work orders and keep 100% of your payout. No listing fee, no signup fee, no vendor commission. Register in the Eventalogy Partner app.",
+      "Get verified, receive AI-scoped work orders and keep 100% of your accepted quote. No listing fee, no signup fee, no vendor commission. Register in the Eventalogy Partner app.",
     url: "https://eventalogy.com/partner",
     siteName: "Eventalogy",
     type: "website",
@@ -57,7 +57,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Partner with Eventalogy | Venues & Event Vendors",
     description:
-      "Zero listing fee, zero signup fee, 100% vendor payout. Onboard in the Eventalogy Partner app.",
+      "Zero listing fee, zero signup fee, 100% of accepted quote to vendors. Onboard in the Eventalogy Partner app.",
   },
 };
 
@@ -84,13 +84,13 @@ const OFFERINGS = [
   },
   {
     icon: Wallet,
-    title: "100% vendor payout",
+    title: "100% of accepted quote",
     body: "Eventalogy does not deduct commission from vendors. We earn a planning fee from the client only.",
   },
   {
     icon: BadgeCheck,
     title: "Verified badge",
-    body: "DigiLocker KYC plus admin review gives clients confidence and places you in verified-only suggestions.",
+    body: "Admin review of your business documents places you in verified-only suggestions. A verified badge is an admin check, not a government certification.",
   },
   {
     icon: LayoutDashboard,
@@ -120,8 +120,8 @@ const REGISTER_STEPS = [
   {
     step: "03",
     icon: ShieldCheck,
-    title: "DigiLocker KYC",
-    body: "Share GST, PAN or business registration through DigiLocker, or upload a licence for manual admin review.",
+    title: "Business documents",
+    body: "Upload ID, GST/PAN, business registration and licences for manual admin review. DigiLocker verification is coming soon.",
   },
   {
     step: "04",
@@ -334,8 +334,8 @@ export default function PartnerPage() {
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-relaxed text-[#b8aa93] sm:text-base">
                 Get discovered by clients planning real events, receive AI-scoped work orders and
-                keep 100% of your payout. There is no listing fee and no signup fee — Eventalogy
-                earns a planning fee from the client only.
+                keep 100% of your accepted quote. There is no listing fee and no signup fee —
+                Eventalogy earns a planning fee from the client only.
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <AppLink>
@@ -351,9 +351,16 @@ export default function PartnerPage() {
               </div>
               <p className="mt-4 flex items-center gap-2 text-[11px] text-[#8f8069]">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#c9a24f]" />
-                All registration, KYC and inventory upload happen in the Partner app at{" "}
-                <span className="font-semibold text-[#c9a24f]">app.eventalogy.com</span>. This page
-                is information only and collects no details.
+                All registration, document review and inventory upload happen in the Partner app
+                at <span className="font-semibold text-[#c9a24f]">app.eventalogy.com</span>. This
+                page is information only and collects no details. By registering you agree to our{" "}
+                <Link
+                  href="/partner-terms"
+                  className="font-semibold text-[#e4bf72] underline decoration-[#6b5529] underline-offset-2 hover:text-[#f2d593]"
+                >
+                  Partner Terms
+                </Link>
+                .
               </p>
             </div>
 
@@ -371,7 +378,7 @@ export default function PartnerPage() {
                 {[
                   ["₹0", "Listing fee"],
                   ["₹0", "Signup fee"],
-                  ["100%", "Vendor payout"],
+                  ["100%", "Of accepted quote"],
                 ].map(([value, label]) => (
                   <div key={label} className="rounded-xl border border-[#2f281f] bg-[#15110d] px-2 py-2.5">
                     <p className="text-base font-extrabold text-[#f2d593]">{value}</p>
@@ -498,11 +505,12 @@ export default function PartnerPage() {
 
           <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[#2f281f] bg-[#120f0c] px-5 py-4 text-[11px] text-[#a99c88]">
             <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#8fe3b3]" /> DigiLocker KYC supported
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#8fe3b3]" /> Manual admin document review
+              (DigiLocker coming soon)
             </span>
             <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#8fe3b3]" /> Manual licence upload if not on
-              DigiLocker (admin reviewed)
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#8fe3b3]" /> Upload ID, GST/PAN, licences
+              and portfolio
             </span>
             <span className="inline-flex items-center gap-2">
               <CheckCircle2 className="h-3.5 w-3.5 text-[#8fe3b3]" /> CSV / XLSX or in-app inventory
@@ -739,7 +747,7 @@ export default function PartnerPage() {
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#3f5a48] bg-[#13241a] px-2.5 py-0.5 text-[9.5px] font-semibold text-[#8fe3b3]">
                     <BadgeCheck className="h-3 w-3" /> Verified partner
                   </span>
-                  <span className="text-[9.5px] text-[#7d705e]">DigiLocker KYC</span>
+                  <span className="text-[9.5px] text-[#7d705e]">Admin reviewed</span>
                 </div>
                 <p className="mt-3 text-sm font-bold text-[#f7f0e2]">February 2027</p>
                 <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[9px] text-[#8f8069]">
@@ -816,8 +824,9 @@ export default function PartnerPage() {
                 Ready to get verified and receive work orders?
               </h2>
               <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#b8aa93]">
-                Create your account, complete DigiLocker KYC, upload your inventory and submit for
-                review. It all happens at app.eventalogy.com.
+                Create your account, upload your business documents for manual admin verification
+                (DigiLocker is coming soon), add your inventory and submit for review. It all
+                happens at app.eventalogy.com.
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <AppLink>
@@ -831,7 +840,21 @@ export default function PartnerPage() {
                 </Link>
               </div>
               <p className="mt-5 text-[11px] text-[#8f8069]">
-                Questions? Email{" "}
+                Read the{" "}
+                <Link
+                  href="/partner-terms"
+                  className="font-semibold text-[#c9a24f] underline decoration-[#6b5529] underline-offset-2 hover:text-[#f2d593]"
+                >
+                  Partner Terms
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href="/privacy"
+                  className="font-semibold text-[#c9a24f] underline decoration-[#6b5529] underline-offset-2 hover:text-[#f2d593]"
+                >
+                  Privacy Policy
+                </Link>
+                . Questions? Email{" "}
                 <a
                   href="mailto:contact@eventalogy.com?subject=Partnership%20enquiry"
                   className="font-semibold text-[#c9a24f] underline decoration-[#6b5529] underline-offset-2 hover:text-[#f2d593]"

@@ -371,7 +371,7 @@ export default function ProofModals({
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-borderLight bg-white p-3.5">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-textMuted">
-                    Release trigger
+                    Milestone trigger
                   </p>
                   <p className="mt-1 text-sm font-semibold text-textPrimary">
                     {currentEscrow.trigger}
@@ -403,7 +403,7 @@ export default function ProofModals({
                 onClick={onClose}
                 className="gradient-cta inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-bold text-white"
               >
-                Plan with protected payments <ArrowRight className="h-3.5 w-3.5" />
+                Plan with clear milestones <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>

@@ -337,7 +337,7 @@ export default function CompetitionPage() {
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-textSecondary sm:text-base">
               Inspect sample venue and partner detail areas, a planning-aid layout check, and the
-              test-mode 25/50/25 Escrow Curve. Nothing here touches production data or moves real
+              test-mode 25/50/25 milestone curve. Nothing here touches production data or moves real
               money.
             </p>
           </div>
@@ -386,7 +386,7 @@ export default function CompetitionPage() {
                 {[
                   "Uses curated sample venue, partner, layout and booking content.",
                   "Does not query or write production Firestore data.",
-                  "Runs payments and escrow in test mode only — no real money moves.",
+                  "Runs the milestone payment demo in test mode only - no real money moves.",
                 ].map((line) => (
                   <li key={line} className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
@@ -718,12 +718,12 @@ export default function CompetitionPage() {
             </div>
           </div>
 
-          {/* Payments / test-mode escrow block */}
+          {/* Payments / test-mode milestone block */}
           <div className="mt-12 rounded-[1.8rem] border border-ink/10 bg-background p-5 sm:p-7">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
               <div className="max-w-3xl">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-                  Payments &amp; escrow · #demo
+                  Payments &amp; milestones · #demo
                 </p>
                 <h3 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-textPrimary sm:text-3xl">
                   25/50/25 milestone flow — test mode only
@@ -995,7 +995,7 @@ export default function CompetitionPage() {
                 <LockKeyhole className="h-3.5 w-3.5" /> Test mode in this demo
               </p>
               <p className="mt-1.5">
-                The 25/50/25 Escrow Curve on this page runs in{" "}
+                The 25/50/25 milestone curve on this page runs in{" "}
                 <strong>test mode</strong> only. No real money moves. Production supports four
                 payment models — 30-50-20 (default), 80-20, 50-50 and 100%.
               </p>
@@ -1031,7 +1031,7 @@ export default function CompetitionPage() {
               Straight answers for judges and customers
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-textSecondary">
-              Short answers on the sandbox badge, production catalog, test-mode escrow, listing and
+              Short answers on the sandbox badge, production catalog, test-mode milestone flow, listing and
               safety disclaimers, traction and known limits.
             </p>
 

@@ -225,7 +225,7 @@ export default function WebAppGatewayPage() {
                 </div>
               </div>
 
-              {/* Operations & Escrow */}
+              {/* Operations & milestone ledger */}
               <div className="rounded-3xl border border-[#E8E2D5] bg-white p-7 flex flex-col justify-between shadow-sm hover:border-[#D4AF37] transition-colors">
                 <div className="space-y-4">
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 border border-slate-200 text-[#18181B]">
@@ -236,7 +236,7 @@ export default function WebAppGatewayPage() {
                       For Directors &amp; Ops
                     </p>
                     <h3 className="font-outfit text-xl font-bold text-[#18181B] mt-1">
-                      Production &amp; Protected Payments
+                      Production &amp; Milestone Payments
                     </h3>
                   </div>
                   <ul className="space-y-2 text-xs sm:text-sm text-slate-600">

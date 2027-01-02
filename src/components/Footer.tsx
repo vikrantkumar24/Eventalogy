@@ -42,6 +42,8 @@ const FOOTER_LINKS = [
       { label: "FAQs", href: "/support#faqs" },
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Terms of Service", href: "/terms" },
+      { label: "Partner Terms", href: "/partner-terms" },
+      { label: "Account Deletion", href: "/account-deletion" },
     ],
   },
 ];
@@ -176,7 +178,7 @@ export default function Footer() {
               Privacy
             </Link>
             <Link href="/pricing#payments" className="text-slate-300 transition-colors hover:text-white">
-              Protected Payments
+              How payments work
             </Link>
             <Link href="/releases" className="text-slate-400 transition-colors hover:text-white">
               Releases

@@ -444,7 +444,7 @@ export default function AboutPage() {
             <span>Reviews &amp; customer stories</span>
           </div>
           <h2 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-textPrimary sm:text-3xl">
-            Verified honesty on reviews
+            Honest review policy
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-textSecondary">
             We only publish reviews shared directly by customers — no invented quotes or stories.
