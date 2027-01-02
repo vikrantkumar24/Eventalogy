@@ -95,8 +95,14 @@ body {
     linear-gradient(to right, rgba(17, 17, 20, 0.055) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(17, 17, 20, 0.055) 1px, transparent 1px);
   background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 35%, transparent 100%);
+}
+
+.tech-grid-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 78% 68% at 50% 30%, transparent 32%, #FAF8F5 98%);
 }
 
 .tech-grid-dark {
@@ -115,9 +121,43 @@ body {
   box-shadow: 0 24px 55px -28px rgba(17, 17, 20, 0.35);
 }
 
-.marquee-mask {
-  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
-  -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+.marquee-mask,
+.marquee-mask-light,
+.marquee-mask-dark {
+  position: relative;
+}
+
+.marquee-mask-light::before,
+.marquee-mask-light::after,
+.marquee-mask-dark::before,
+.marquee-mask-dark::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.marquee-mask-light::before {
+  left: 0;
+  background: linear-gradient(to right, #FFFFFF 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.marquee-mask-light::after {
+  right: 0;
+  background: linear-gradient(to left, #FFFFFF 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.marquee-mask-dark::before {
+  left: 0;
+  background: linear-gradient(to right, #141518 0%, rgba(20, 21, 24, 0) 100%);
+}
+
+.marquee-mask-dark::after {
+  right: 0;
+  background: linear-gradient(to left, #141518 0%, rgba(20, 21, 24, 0) 100%);
 }
 
 @keyframes ev-marquee-left {
@@ -140,16 +180,63 @@ body {
 
 .animate-ev-marquee-left {
   animation: ev-marquee-left 36s linear infinite;
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style paint;
 }
 
 .animate-ev-marquee-right {
   animation: ev-marquee-right 42s linear infinite;
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style paint;
+}
+
+.animate-marquee {
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style paint;
+}
+
+@keyframes ev-wall-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes ev-wall-down {
+  0% {
+    transform: translate3d(0, -50%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-ev-wall-up {
+  animation: ev-wall-up 34s linear infinite;
+  will-change: transform;
+  contain: layout style paint;
+}
+
+.animate-ev-wall-down {
+  animation: ev-wall-down 38s linear infinite;
+  will-change: transform;
+  contain: layout style paint;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee,
   .animate-ev-marquee-left,
   .animate-ev-marquee-right,
+  .animate-ev-wall-up,
+  .animate-ev-wall-down,
   .animate-float {
     animation: none !important;
   }

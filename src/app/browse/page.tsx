@@ -334,8 +334,13 @@ function BrowseContent() {
       {/* Unified Partners Header */}
       <section className="relative overflow-hidden border-b border-ink/10 bg-background px-4 pb-10 pt-12 sm:px-6 lg:px-8">
         <div className="pointer-events-none absolute inset-0 tech-grid-light" />
-        <div className="pointer-events-none absolute -left-24 top-0 h-64 w-64 rounded-full bg-[#D4AF37]/25 blur-[100px]" />
-        <div className="pointer-events-none absolute right-0 top-8 h-72 w-72 rounded-full bg-[#C59B27]/20 blur-[110px]" />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(circle 320px at 8% 12%, rgba(212,175,55,0.20) 0%, transparent 72%), radial-gradient(circle 340px at 92% 24%, rgba(197,155,39,0.16) 0%, transparent 72%)",
+          }}
+        />
         <div className="relative mx-auto max-w-7xl space-y-7">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div className="space-y-3">

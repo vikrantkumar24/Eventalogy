@@ -10,6 +10,8 @@ interface BudgetProfile {
   label: string;
   defaultBudget: number;
   note: string;
+  checklistLabel: string;
+  checklistItems: string[];
   slices: Array<{
     key: string;
     label: string;
@@ -23,13 +25,17 @@ const BUDGET_PROFILES: BudgetProfile[] = [
   {
     id: "wedding",
     label: "Wedding",
-    defaultBudget: 1800000,
-    note: "Typical 400–500 guest wedding split",
+    defaultBudget: 2500000,
+    note: "Full wedding split — beyond just stage & venue",
+    checklistLabel: "Beyond event setup, also track",
+    checklistItems: ["Jewellery & gold", "Gifting & trousseau", "Bridal/groom outfits", "Catering tastings", "Guest stay & travel"],
     slices: [
-      { key: "venue", label: "Venue & hospitality", pct: 42, color: "#996515", detail: "Hall, lawn, rooms & parking" },
-      { key: "prod", label: "Stage, sound & lights", pct: 26, color: "#D4AF37", detail: "Mandap rig, audio & lighting" },
-      { key: "cater", label: "Catering & decor", pct: 22, color: "#18181B", detail: "Florals, seating & menu" },
-      { key: "buf", label: "Buffer & contingency", pct: 10, color: "#059669", detail: "On-day extras & backup" },
+      { key: "venue", label: "Venue & hospitality", pct: 26, color: "#996515", detail: "Hall, lawn, guest rooms & parking" },
+      { key: "cater", label: "Catering & F&B", pct: 22, color: "#D4AF37", detail: "Menus, live counters & service crew" },
+      { key: "prod", label: "Decor, stage & lights", pct: 16, color: "#18181B", detail: "Mandap rig, florals, audio & DJ" },
+      { key: "jewel", label: "Jewellery & outfits", pct: 18, color: "#B45309", detail: "Jewellery, bridal/groom attire & styling" },
+      { key: "gift", label: "Gifting & favours", pct: 10, color: "#7C3AED", detail: "Return gifts, mithai & trousseau packing" },
+      { key: "buf", label: "Buffer & contingency", pct: 8, color: "#059669", detail: "On-day extras, photo & backup" },
     ],
   },
   {
@@ -37,10 +43,13 @@ const BUDGET_PROFILES: BudgetProfile[] = [
     label: "Corporate",
     defaultBudget: 1200000,
     note: "Typical 250–350 delegate summit split",
+    checklistLabel: "Vendor & ops details to confirm",
+    checklistItems: ["GST invoices & SLA", "AV & LED crew roster", "Power load & rigging", "Speaker/stage schedule", "Payment milestones"],
     slices: [
-      { key: "venue", label: "Convention hall & stay", pct: 38, color: "#996515", detail: "Hall, breakout rooms & F&B" },
-      { key: "prod", label: "AV, LED & stage", pct: 32, color: "#D4AF37", detail: "Screens, mics, livestream & crew" },
-      { key: "cater", label: "Branding & hospitality", pct: 20, color: "#18181B", detail: "Signage, kits & lounge setup" },
+      { key: "venue", label: "Convention hall & stay", pct: 30, color: "#996515", detail: "Main hall, breakout rooms & parking" },
+      { key: "prod", label: "AV, LED & stage", pct: 26, color: "#D4AF37", detail: "Screens, mics, livestream & crew" },
+      { key: "cater", label: "Delegate F&B & kits", pct: 18, color: "#18181B", detail: "Lunches, coffee breaks & swag bags" },
+      { key: "vendor", label: "Vendor & ops info", pct: 16, color: "#7C3AED", detail: "Verified crew, GST, SLA & power setup" },
       { key: "buf", label: "Buffer & contingency", pct: 10, color: "#059669", detail: "Last-minute speaker/tech needs" },
     ],
   },
@@ -49,10 +58,13 @@ const BUDGET_PROFILES: BudgetProfile[] = [
     label: "Concert / Show",
     defaultBudget: 2500000,
     note: "Typical live-music / festival production split",
+    checklistLabel: "Vendor & compliance details to confirm",
+    checklistItems: ["Sound & police NOC", "Security & bouncer crew", "DG power backup", "Artist tech rider", "Emergency & medical desk"],
     slices: [
-      { key: "venue", label: "Ground & permissions", pct: 28, color: "#996515", detail: "Arena rental, barricades & safety" },
-      { key: "prod", label: "Sound, truss & lighting", pct: 42, color: "#D4AF37", detail: "Line arrays, power DG & stage" },
-      { key: "cater", label: "Artist, gating & ops", pct: 20, color: "#18181B", detail: "Backstage, entry & crew" },
+      { key: "prod", label: "Sound, truss & lighting", pct: 36, color: "#D4AF37", detail: "Line arrays, rigging & main stage" },
+      { key: "venue", label: "Ground & permissions", pct: 24, color: "#996515", detail: "Arena rental, barricades & NOC permits" },
+      { key: "ops", label: "Artist, gating & ops", pct: 18, color: "#18181B", detail: "Backstage, entry & crowd control" },
+      { key: "vendor", label: "Vendor & safety crew", pct: 12, color: "#7C3AED", detail: "Security, DG backup, medical & contacts" },
       { key: "buf", label: "Buffer & contingency", pct: 10, color: "#059669", detail: "Weather & power backup" },
     ],
   },
@@ -61,11 +73,14 @@ const BUDGET_PROFILES: BudgetProfile[] = [
     label: "Campus / Govt",
     defaultBudget: 800000,
     note: "Typical summit, fest or institutional split",
+    checklistLabel: "Institutional & vendor info to confirm",
+    checklistItems: ["Institute approvals", "GST / vendor bills", "Security roster", "Power & audio check", "Run-of-show sheet"],
     slices: [
-      { key: "venue", label: "Auditorium & logistics", pct: 30, color: "#996515", detail: "Venue setup, seating & tents" },
-      { key: "prod", label: "Stage, audio & LED", pct: 35, color: "#D4AF37", detail: "Main stage & tech support" },
-      { key: "cater", label: "Registration & F&B", pct: 25, color: "#18181B", detail: "Delegate kits & refreshments" },
-      { key: "buf", label: "Buffer & contingency", pct: 10, color: "#059669", detail: "Security & contingency" },
+      { key: "prod", label: "Stage, audio & LED", pct: 30, color: "#D4AF37", detail: "Main stage & tech support" },
+      { key: "venue", label: "Auditorium & logistics", pct: 26, color: "#996515", detail: "Venue setup, seating & tents" },
+      { key: "cater", label: "Registration & F&B", pct: 22, color: "#18181B", detail: "Delegate kits & refreshments" },
+      { key: "vendor", label: "Vendor & compliance", pct: 12, color: "#7C3AED", detail: "Verified quotes, bills & security" },
+      { key: "buf", label: "Buffer & contingency", pct: 10, color: "#059669", detail: "Backup crew & extras" },
     ],
   },
 ];
@@ -144,7 +159,7 @@ function formatShortInr(val: number): string {
 
 export default function EventVisuals() {
   const [profileId, setProfileId] = useState("wedding");
-  const [totalBudget, setTotalBudget] = useState(1800000);
+  const [totalBudget, setTotalBudget] = useState(2500000);
   const [hoverSlice, setHoverSlice] = useState<string | null>(null);
   const [selectedSlice, setSelectedSlice] = useState<string | null>(null);
   const [planId, setPlanId] = useState("30-50-20");
@@ -305,6 +320,21 @@ export default function EventVisuals() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Category-Specific Checklist / Vendor Info Strip */}
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-ink/10 bg-background/70 px-3.5 py-2.5">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-accent-dark">
+                {profile.checklistLabel}:
+              </span>
+              {profile.checklistItems.map((item) => (
+                <span
+                  key={item}
+                  className="rounded-full border border-borderLight bg-white px-2.5 py-0.5 text-[11px] font-semibold text-textSecondary"
+                >
+                  {item}
+                </span>
+              ))}
             </div>
 
             {/* Minimalist Budget Slider + Quick Presets */}

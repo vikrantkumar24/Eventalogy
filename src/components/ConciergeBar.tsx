@@ -36,7 +36,7 @@ export default function ConciergeBar() {
 
       {/* Mobile sticky action bar */}
       {!hideBarOn && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 px-3 pb-[calc(0.65rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_30px_-18px_rgba(24,24,27,0.35)] backdrop-blur-xl md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 px-3 pb-[calc(0.65rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_30px_-18px_rgba(24,24,27,0.35)] backdrop-blur-md md:hidden">
           <div className="mx-auto flex max-w-lg items-center gap-2">
             <Link
               href="/app"

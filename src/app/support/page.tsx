@@ -353,10 +353,27 @@ export default function SupportPage() {
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 shrink-0 text-brand-goldDark" />
                   <a
-                    href="mailto:contact@eventalogy.com"
+                    href="mailto:support@eventalogy.com"
                     className="font-semibold text-textPrimary hover:text-brand-goldDark"
                   >
-                    contact@eventalogy.com
+                    support@eventalogy.com
+                  </a>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-ink/10 pt-3 text-xs text-textSecondary">
+                  <a href="mailto:plan@eventalogy.com" className="hover:text-brand-goldDark">
+                    <strong className="text-textPrimary">Clients:</strong> plan@eventalogy.com
+                  </a>
+                  <a href="mailto:partners@eventalogy.com" className="hover:text-brand-goldDark">
+                    <strong className="text-textPrimary">Partners:</strong> partners@eventalogy.com
+                  </a>
+                  <a href="mailto:sponsorship@eventalogy.com" className="hover:text-brand-goldDark">
+                    <strong className="text-textPrimary">Sponsorship:</strong> sponsorship@eventalogy.com
+                  </a>
+                  <a href="mailto:hr@eventalogy.com" className="hover:text-brand-goldDark">
+                    <strong className="text-textPrimary">HR / Careers:</strong> hr@eventalogy.com
+                  </a>
+                  <a href="mailto:privacy@eventalogy.com" className="hover:text-brand-goldDark">
+                    <strong className="text-textPrimary">Privacy:</strong> privacy@eventalogy.com
                   </a>
                 </div>
               </div>
