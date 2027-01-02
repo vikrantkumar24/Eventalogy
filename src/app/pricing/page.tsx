@@ -17,12 +17,12 @@ import PricingClientView from "@/components/PricingClientView";
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://eventalogy.com").replace(/\/+$/, "");
 
 export const metadata: Metadata = {
-  title: "Pricing, Event Cost Guide & Protected Payments",
+  title: "Pricing, Event Cost Guide & Milestone Payments",
   description:
     "Explore event packages on Eventalogy, understand how budgets split across venue, production and catering, and choose from 4 flexible Razorpay payment plans.",
   alternates: { canonical: "/pricing" },
   openGraph: {
-    title: "Pricing, Cost Guide & Protected Payments — Eventalogy",
+    title: "Pricing, Cost Guide & Milestone Payments — Eventalogy",
     description:
       "Packages, transparent line-by-line budget breakdown, and 4 flexible payment schedules in one place.",
     url: `${SITE_URL}/pricing`,
@@ -100,7 +100,7 @@ const PAYMENT_STEPS = [
   },
   {
     icon: CreditCard,
-    title: "2. Pay securely",
+    title: "2. Pay through Razorpay",
     body: "You pay through Razorpay checkout. Your booking is marked paid only after the payment is verified on our server.",
   },
   {
@@ -117,7 +117,7 @@ const PRICING_JSON_LD = {
       "@type": "WebPage",
       "@id": `${SITE_URL}/pricing#page`,
       url: `${SITE_URL}/pricing`,
-      name: "Pricing, Event Cost Guide & Protected Payments — Eventalogy",
+      name: "Pricing, Event Cost Guide & Milestone Payments — Eventalogy",
       isPartOf: { "@id": `${SITE_URL}/#website` },
     },
     {
@@ -143,7 +143,7 @@ export default function PricingPage() {
       <PageHero
         eyebrow="Pricing, budgets & payments"
         title="Packages, costs & how payments work"
-        subtitle="Everything about what an event costs and how you pay safely — compare partner packages, see how budgets break down, and choose from 4 flexible payment schedules."
+        subtitle="Everything about what an event costs and how milestone payments work — compare partner packages, see how budgets break down, and choose from 4 flexible payment schedules."
       >
         <div className="flex flex-wrap items-center gap-2.5">
           <a
@@ -162,7 +162,7 @@ export default function PricingPage() {
             href="#payments"
             className="rounded-full border border-ink/15 bg-white/85 px-4 py-2 text-xs font-bold text-textPrimary transition-colors hover:border-accent hover:bg-white"
           >
-            Protected Payments
+            Milestone payments
           </a>
           <Link
             href="/checkout"
@@ -223,7 +223,7 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Protected Payments (#payments) */}
+      {/* Milestone payments (#payments) */}
       <section
         id="payments"
         className="scroll-mt-24 border-t border-ink/10 bg-background py-16 lg:py-24"
@@ -231,7 +231,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-6xl space-y-14 px-4 sm:px-6 lg:px-8">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-dark">
-              Protected Payments &amp; milestones
+              Milestone payments &amp; platform ledger
             </p>
             <h2 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-textPrimary sm:text-3xl">
               4 payment models at checkout
@@ -327,10 +327,9 @@ export default function PricingPage() {
                 How vendor settlements are tracked
               </h3>
               <p className="text-sm leading-relaxed text-textSecondary">
-                Vendor payouts are tracked against each completed booking, including platform fees
-                and tax deductions where they apply. Approval records the settlement on the platform
-                ledger; the actual bank transfer depends on the payout details a vendor has
-                provided.
+                Vendor payouts are tracked against each completed booking. Approval records the
+                settlement on the platform ledger; the actual bank transfer depends on the payout
+                details a vendor has provided and on RazorpayX payout setup being enabled.
               </p>
               <p className="text-sm leading-relaxed text-textSecondary">
                 If something looks wrong on a booking, share the booking reference and contact us

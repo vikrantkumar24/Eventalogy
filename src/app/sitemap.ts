@@ -22,6 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/masoom-sharma", priority: 0.85, changeFrequency: "daily" },
     { path: "/privacy", priority: 0.3, changeFrequency: "monthly" },
     { path: "/terms", priority: 0.3, changeFrequency: "monthly" },
+    { path: "/partner-terms", priority: 0.3, changeFrequency: "monthly" },
+    { path: "/account-deletion", priority: 0.3, changeFrequency: "monthly" },
   ];
 
   const entries: MetadataRoute.Sitemap = routes.map((r) => ({

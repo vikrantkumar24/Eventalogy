@@ -194,16 +194,24 @@ export default function SupportPage() {
                   privacy@eventalogy.com
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-textSecondary">
-                  To request a copy or correction of your personal data, or reach our Grievance
-                  Officer.
+                  To request a copy, correction or deletion of your personal data, or reach our
+                  Grievance Officer.
                 </p>
               </div>
-              <Link
-                href="/privacy#grievance"
-                className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
-              >
-                Grievance Officer <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
+                <Link
+                  href="/privacy#grievance"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
+                >
+                  Grievance Officer <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/account-deletion"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
+                >
+                  Delete account <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
             <div className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-surface p-5">
               <div>
@@ -214,16 +222,24 @@ export default function SupportPage() {
                   Terms &amp; Refund Policy
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-textSecondary">
-                  Rules for using Eventalogy, cancellation review steps and 5–7 business day bank
-                  settlement timelines.
+                  Rules for using Eventalogy, cancellation review steps, 5–7 business day bank
+                  settlement timelines and partner terms.
                 </p>
               </div>
-              <Link
-                href="/terms#refund-policy"
-                className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
-              >
-                Read policy <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
+                <Link
+                  href="/terms#refund-policy"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
+                >
+                  Read policy <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/partner-terms"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-accent-dark hover:text-textPrimary"
+                >
+                  Partner Terms <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
             <div className="flex flex-col justify-between rounded-2xl border border-ink/10 bg-surface p-5">
               <div>
@@ -234,8 +250,8 @@ export default function SupportPage() {
                   Milestones &amp; settlement
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-textSecondary">
-                  Understand our 4 flexible payment plans and how
-                  payments are verified.
+                  Understand our 4 flexible payment plans and how milestone payments are
+                  recorded and verified.
                 </p>
               </div>
               <Link

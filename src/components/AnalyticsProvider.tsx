@@ -272,8 +272,8 @@ export default function AnalyticsProvider() {
               </p>
               <p className="text-xs leading-relaxed text-slate-600 sm:text-[13px]">
                 We use essential cookies to keep your session and shortlist working, plus
-                optional first-party analytics to improve Eventalogy. No ad trackers or form
-                data are collected. Review our{" "}
+                optional analytics (Google Analytics 4 and our self-hosted Matomo) to improve
+                Eventalogy. No ad trackers or form data are collected. Review our{" "}
                 <Link href="/privacy" className="font-semibold text-[#B8860B] hover:underline">
                   Privacy Policy
                 </Link>{" "}
@@ -324,9 +324,9 @@ export default function AnalyticsProvider() {
               </div>
               <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl bg-[#FAF8F5] px-3.5 py-2.5">
                 <div>
-                  <p className="text-xs font-bold text-[#18181B]">First-party analytics</p>
+                  <p className="text-xs font-bold text-[#18181B]">Optional analytics (GA4 &amp; Matomo)</p>
                   <p className="text-[11px] text-slate-500">
-                    Optional page-view counts to improve planning.
+                    Page views and clicks only after you allow it. No ad trackers.
                   </p>
                 </div>
                 <input

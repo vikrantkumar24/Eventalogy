@@ -526,7 +526,7 @@ export default function ReleasesClientView({
               <div className="flex items-start sm:items-center gap-2.5 text-xs text-emerald-900">
                 <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
                 <span>
-                  <strong>Two-Step Checkout Guarantee:</strong> MCP clients can prepare draft checkouts via{" "}
+                  <strong>Two-Step Checkout Flow:</strong> MCP clients can prepare draft checkouts via{" "}
                   <code className="font-mono">prepare_booking_checkout</code>, while final payment approval always requires human sign-off in Eventalogy Studio.
                 </span>
               </div>

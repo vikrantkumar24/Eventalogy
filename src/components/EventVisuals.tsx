@@ -164,10 +164,10 @@ export default function EventVisuals() {
             Visual planning clarity
           </p>
           <h2 className="font-display text-3xl font-extrabold tracking-[-0.035em] text-textPrimary sm:text-4xl lg:text-[2.75rem] lg:leading-[1.08]">
-            See where every rupee goes — and how it stays protected
+            See where every rupee goes – and how milestones are tracked
           </h2>
           <p className="text-sm leading-relaxed text-textSecondary sm:text-base">
-            Switch event types, adjust the budget slider, or click any step to inspect how splits and protected payments work.
+            Switch event types, adjust the budget slider, or click any step to inspect how budget splits and milestone payments work. Eventalogy records milestones on a platform ledger; it is not a regulated escrow service.
           </p>
         </div>
 

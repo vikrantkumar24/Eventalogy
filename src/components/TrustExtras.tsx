@@ -57,7 +57,7 @@ const TIMELINE_PHASES = [
     id: "wrap",
     window: "Wrap-up",
     title: "Wrap & Settlement",
-    owner: "You + Protected Payments",
+    owner: "You + milestone ledger",
     startPct: 82,
     widthPct: 18,
     handles: "Completion checklist, invoices & clean closeout inside one workspace.",
@@ -76,7 +76,7 @@ const FAQS = [
   },
   {
     q: "Are venue and partner details checked before I pay?",
-    a: "Listings are added from details shared by venues and partners. Availability, pricing, documents and terms can change, so confirm them directly with the venue or partner and get written quotes before paying any advance.",
+    a: "Listings are added from details shared by venues and partners. A verified badge means our admin team reviewed submitted documents at that time — it is not a government certificate or a guarantee of quality or safety. Availability, pricing, documents and terms can change, so confirm them directly with the venue or partner and get written quotes before paying any advance.",
   },
   {
     q: "Can I book just a venue or a single vendor instead of a full package?",

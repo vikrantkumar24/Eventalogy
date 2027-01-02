@@ -46,10 +46,10 @@ export default function CompetitionFaq({
       ),
     },
     {
-      q: "Are payments and the 25/50/25 escrow flow live on this page?",
+      q: "Are payments and the 25/50/25 milestone flow live on this page?",
       a: (
         <>
-          No. The 25/50/25 milestone flow and Escrow Curve on this page run in{" "}
+          No. The 25/50/25 milestone flow and milestone curve on this page run in{" "}
           <strong>test mode</strong> only and no real money moves. Production supports four payment
           models — <strong>30-50-20 (default)</strong>, 80-20, 50-50 and 100% — through verified
           Razorpay checkout. Confirm listing details directly with the venue or partner before
