@@ -21,29 +21,33 @@ function FaqAccordion({
 }) {
   const [open, setOpen] = useState<number>(defaultOpen);
   return (
-    <div className="rounded-3xl border border-[#3b3123] bg-[#15110d]/95 p-5 sm:p-6">
-      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d6b25e]">{eyebrow}</p>
-      <h3 className="mt-1.5 font-display text-xl font-extrabold text-[#fbf5e8]">{title}</h3>
-      <div className="mt-4 divide-y divide-[#2a231a]">
+    <div className="rounded-3xl border border-ink/10 bg-white p-6 shadow-soft sm:p-7">
+      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent-dark">{eyebrow}</p>
+      <h3 className="mt-1.5 font-display text-xl font-extrabold tracking-tight text-textPrimary">
+        {title}
+      </h3>
+      <div className="mt-5 divide-y divide-ink/10">
         {items.map((item, index) => {
           const isOpen = open === index;
           return (
-            <div key={item.q} className="py-3">
+            <div key={item.q} className="py-3.5">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpen(isOpen ? -1 : index)}
-                className="flex w-full items-start justify-between gap-3 text-left text-sm font-semibold text-[#f4eee2] transition hover:text-[#f2d593]"
+                className="flex w-full items-start justify-between gap-3 text-left text-sm font-bold text-textPrimary transition hover:text-accent-dark"
               >
                 <span>{item.q}</span>
                 <ChevronDown
-                  className={`mt-0.5 h-4 w-4 shrink-0 text-[#d6b25e] transition-transform ${
+                  className={`mt-0.5 h-4 w-4 shrink-0 text-accent-dark transition-transform ${
                     isOpen ? "rotate-180" : ""
                   }`}
                 />
               </button>
               {isOpen && (
-                <p className="mt-2 text-xs leading-relaxed text-[#b8aa93]">{item.a}</p>
+                <p className="mt-2.5 text-xs leading-relaxed text-textSecondary sm:text-[13px]">
+                  {item.a}
+                </p>
               )}
             </div>
           );
@@ -103,7 +107,7 @@ export const VENUE_FAQ: FaqItem[] = [
   },
   {
     q: "Where do I register?",
-    a: "All registration, KYC and inventory management happen inside the Eventalogy Partner app at app.eventalogy.com. This page is information only and does not collect any details.",
+    a: "All registration, document verification and inventory management happen inside the Eventalogy Partner app at app.eventalogy.com. This page is information only and does not collect any details.",
   },
 ];
 
